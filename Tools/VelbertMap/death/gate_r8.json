@@ -1,0 +1,16 @@
+[
+ {
+  "name": "VEL_DTH_Hard",
+  "base": "V:/RR_Velbert/death/textures/r8/T_VEL_DTH_Hard_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/r8/T_VEL_DTH_Hard_N.png",
+  "orm": "V:/RR_Velbert/death/textures/r8/T_VEL_DTH_Hard_ORM.png",
+  "has_metal": true
+ },
+ {
+  "name": "VEL_DTH_Story",
+  "base": "V:/RR_Velbert/death/textures/r8/T_VEL_DTH_Story_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/r8/T_VEL_DTH_Story_N.png",
+  "orm": "V:/RR_Velbert/death/textures/r8/T_VEL_DTH_Story_ORM.png",
+  "has_metal": true
+ }
+]

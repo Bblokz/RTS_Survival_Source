@@ -1,0 +1,55 @@
+# The three stories on the copy of Ger_Velbert. Written by make_scripts.py.
+1.00 exec scalability 3
+1.20 exec ShowFlag.PostProcessMaterial 0
+3.00 view 22400 -12400 0 3000 -58 0 90
+12.00 shot 01_site1_usual
+12.50 view 22400 -12400 0 1700 -42 0 90
+15.50 shot 02_site1_close
+16.00 view 22400 -12400 0 5200 -58 0 90
+19.00 shot 03_site1_wide
+19.50 view 22400 8200 0 3000 -58 0 90
+28.50 shot 04_site2_usual
+29.00 view 22400 8200 0 1700 -42 0 90
+32.00 shot 05_site2_close
+32.50 view 22400 8200 0 5200 -58 0 90
+35.50 shot 06_site2_wide
+36.00 view 24600 30800 0 3000 -58 0 90
+45.00 shot 07_site3_usual
+45.50 view 24600 30800 0 1700 -42 0 90
+48.50 shot 08_site3_close
+49.00 view 24600 30800 0 5200 -58 0 90
+52.00 shot 09_site3_wide
+52.50 view -24300 35200 0 3000 -58 0 90
+61.50 shot 10_dead_usual
+62.00 exec VEL.Death.Light 1
+62.00 view 22400 -12400 0 3000 -58 0 90
+69.00 shot 11_site1_lit
+69.50 exec VEL.Death.Salvo 1
+69.50 view 22400 -12400 0 1700 -42 0 90
+73.50 shot 12_site1_torn
+74.00 view 22400 -12400 0 3000 -58 0 90
+96.00 shot 13_site1_grown
+96.50 exec VEL.Death.Light 2
+96.50 view 22400 8200 0 3000 -58 0 90
+103.50 shot 14_site2_lit
+104.00 exec VEL.Death.Salvo 2
+104.00 view 22400 8200 0 1700 -42 0 90
+108.00 shot 15_site2_torn
+108.50 view 22400 8200 0 3000 -58 0 90
+130.50 shot 16_site2_grown
+131.00 exec VEL.Death.Light 3
+131.00 view 24600 30800 0 3000 -58 0 90
+138.00 shot 17_site3_lit
+138.50 exec VEL.Death.Salvo 3
+138.50 view 24600 30800 0 1700 -42 0 90
+142.50 shot 18_site3_torn
+143.00 view 24600 30800 0 3000 -58 0 90
+165.00 shot 19_site3_grown
+165.50 exec VEL.Death.End
+165.50 view 22400 -12400 0 1700 -42 0 90
+189.50 shot 20_site1_husk
+190.00 view 22400 8200 0 1700 -42 0 90
+196.00 shot 21_site2_husk
+196.50 view 24600 30800 0 1700 -42 0 90
+202.50 shot 22_site3_husk
+204.00 quit

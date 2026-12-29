@@ -1,0 +1,83 @@
+# Waves 2 and 3 on their lane points. Written by make_scripts.py.
+4.00 exec VEL.Death.Salvo 2
+8.00 report l8
+8.00 exec VEL.Death.Report
+10.00 unit tank2 2 21200 2600 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+10.00 unit men2 2 21500 2100 90 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+10.00 report l10
+12.00 report l12
+14.00 report l14
+16.00 move tank2 21400 11000
+16.00 move men2 21400 11000
+16.00 report l16
+16.00 exec VEL.Death.Report
+18.00 report l18
+20.00 report l20
+22.00 report l22
+24.00 report l24
+24.00 exec VEL.Death.Report
+26.00 report l26
+28.00 report l28
+29.00 move tank2 16000 12000
+29.00 move men2 16000 12000
+30.00 report l30
+32.00 report l32
+32.00 exec VEL.Death.Report
+34.00 report l34
+36.00 report l36
+38.00 report l38
+40.00 report l40
+40.00 exec VEL.Death.Report
+42.00 report l42
+44.00 report l44
+46.00 report l46
+48.00 report l48
+48.00 exec VEL.Death.Report
+50.00 report l50
+52.00 report l52
+54.00 report l54
+56.00 report l56
+56.00 exec VEL.Death.Report
+58.00 report l58
+60.00 exec VEL.Death.Salvo 3
+60.00 report l60
+62.00 report l62
+64.00 report l64
+64.00 exec VEL.Death.Report
+66.00 unit tank3 2 23900 25600 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+66.00 unit men3 2 24200 25100 90 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+66.00 report l66
+68.00 report l68
+70.00 report l70
+72.00 move tank3 25000 29600
+72.00 move men3 25000 29600
+72.00 report l72
+72.00 exec VEL.Death.Report
+74.00 report l74
+76.00 move tank3 25200 31900
+76.00 move men3 25200 31900
+76.00 report l76
+78.00 report l78
+80.00 report l80
+80.00 exec VEL.Death.Report
+81.00 move tank3 18600 31900
+81.00 move men3 18600 31900
+82.00 report l82
+84.00 report l84
+86.00 report l86
+88.00 report l88
+88.00 exec VEL.Death.Report
+90.00 report l90
+92.00 report l92
+94.00 report l94
+96.00 report l96
+96.00 exec VEL.Death.Report
+98.00 report l98
+100.00 report l100
+102.00 report l102
+104.00 report l104
+104.00 exec VEL.Death.Report
+106.00 report l106
+108.00 report l108
+110.00 report l110
+113.00 quit

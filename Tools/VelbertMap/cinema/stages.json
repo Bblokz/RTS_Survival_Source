@@ -1,0 +1,310 @@
+{
+  "about": "Stage texts of Ger_Velbert. Made by build_cinema.py from script_stages.py, do not edit. title and description go into MissionWidgetState of the stage Blueprint (properties = import text); liveTexts are the texts the mission sets while the stage runs.",
+  "stages": [
+    {
+      "id": 1,
+      "suffix": "DarkStart",
+      "objective": "Major",
+      "title": "Take the switch room",
+      "description": "It is the old bunker on the first hill. From there you can light the false steelworks.",
+      "hidden": false,
+      "centre": [
+        -7600,
+        -7200
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_DarkStart",
+      "liveTexts": [
+        {
+          "when": "A plane is announced",
+          "title": null,
+          "description": "Spotter plane in <Text_SubTitle>{Time}</>. He shoots at what glows."
+        },
+        {
+          "when": "The valley is dark",
+          "title": null,
+          "description": "The valley is dark. Nothing is built there until the lamps are on again."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Take the switch room\"),MissionDescription=INVTEXT(\"It is the old bunker on the first hill. From there you can light the false steelworks.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 2,
+      "suffix": "Lie1",
+      "objective": "Major",
+      "title": "Light the first lie",
+      "description": "Raise halls, switch on the ring, and let Shield destroy it.",
+      "hidden": false,
+      "centre": [
+        -400,
+        -10800
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_Lie1",
+      "liveTexts": [
+        {
+          "when": "Lie dark",
+          "title": null,
+          "description": "Raise halls, then switch on the ring."
+        },
+        {
+          "when": "Lie lit",
+          "title": null,
+          "description": "Shield believes it: <Text_Accent>{Conviction}%</>\nHalls standing: <Text_SubTitle>{Halls}/4</>\nBurnt halls and wrecks convince him."
+        },
+        {
+          "when": "The valley glows more than the lie",
+          "title": null,
+          "description": "Your valley glows more than the lie. He will shoot at the valley."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Light the first lie\"),MissionDescription=INVTEXT(\"Raise halls, switch on the ring, and let Shield destroy it.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 3,
+      "suffix": "Lie2",
+      "objective": "Major",
+      "title": "Light the second lie",
+      "description": "The guns have moved. Give them something to shoot at.",
+      "hidden": false,
+      "centre": [
+        4200,
+        11200
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_Lie2",
+      "liveTexts": [
+        {
+          "when": "Lie dark",
+          "title": null,
+          "description": "Raise halls, then switch on the ring."
+        },
+        {
+          "when": "Lie lit",
+          "title": null,
+          "description": "Shield believes it: <Text_Accent>{Conviction}%</>\nHalls standing: <Text_SubTitle>{Halls}/4</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Light the second lie\"),MissionDescription=INVTEXT(\"The guns have moved. Give them something to shoot at.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 4,
+      "suffix": "Lie3",
+      "objective": "Major",
+      "title": "Light the third lie",
+      "description": "The last one. It stands beside Shield's own road.",
+      "hidden": false,
+      "centre": [
+        11000,
+        32000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_Lie3",
+      "liveTexts": [
+        {
+          "when": "Lie dark",
+          "title": null,
+          "description": "Raise halls, then switch on the ring."
+        },
+        {
+          "when": "Lie lit",
+          "title": null,
+          "description": "Shield believes it: <Text_Accent>{Conviction}%</>\nHalls standing: <Text_SubTitle>{Halls}/4</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Light the third lie\"),MissionDescription=INVTEXT(\"The last one. It stands beside Shield's own road.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 5,
+      "suffix": "GoHome",
+      "objective": "Major",
+      "title": "Let them go home",
+      "description": "Shield sends people to look at the ruins. They must get home alive.",
+      "hidden": false,
+      "centre": [
+        18600,
+        32200
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_GoHome",
+      "liveTexts": [
+        {
+          "when": "Column announced",
+          "title": null,
+          "description": "The column comes in <Text_SubTitle>{Time}</>. Clear the marked road."
+        },
+        {
+          "when": "Column on the map",
+          "title": null,
+          "description": "Do not shoot. Stay away from the marked road. Keep the valley dark.\nClues: <Text_Accent>{Clues}/3</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Let them go home\"),MissionDescription=INVTEXT(\"Shield sends people to look at the ruins. They must get home alive.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 6,
+      "suffix": "HoldWorkshop",
+      "objective": "Major",
+      "title": "Hold the workshop",
+      "description": "He knows. Keep Shield off the mills until the tanks drive out.",
+      "hidden": false,
+      "centre": [
+        -4400,
+        -30000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_HoldWorkshop",
+      "liveTexts": [
+        {
+          "when": "Always",
+          "title": null,
+          "description": "The tanks drive out in <Text_SubTitle>{Time}</>\nMills standing: <Text_Accent>{Mills}/3</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Hold the workshop\"),MissionDescription=INVTEXT(\"He knows. Keep Shield off the mills until the tanks drive out.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 7,
+      "suffix": "KeepWorkshop",
+      "objective": "Major",
+      "title": "Keep the HQ and the workshop",
+      "description": "The mission is lost without the HQ, or without the last of the three mills.",
+      "hidden": false,
+      "centre": [
+        -4400,
+        -30000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_KeepWorkshop",
+      "liveTexts": [
+        {
+          "when": "HQ or a mill under attack",
+          "title": null,
+          "description": "HQ: <Text_Accent>{Health}%</>\nMills standing: <Text_SubTitle>{Mills}/3</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Keep the HQ and the workshop\"),MissionDescription=INVTEXT(\"The mission is lost without the HQ, or without the last of the three mills.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 8,
+      "suffix": "ObservationPost",
+      "objective": "Bonus",
+      "title": "Take the observation post",
+      "description": "It shows every flight a minute earlier, and what the spotter would report.",
+      "hidden": false,
+      "centre": [
+        -19400,
+        30600
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_ObservationPost",
+      "liveTexts": [
+        {
+          "when": "Taken",
+          "title": "Observation post",
+          "description": "Next flight: <Text_SubTitle>{Line}</>, in <Text_SubTitle>{Time}</>\nHe would report: <Text_Accent>{Place}</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Take the observation post\"),MissionDescription=INVTEXT(\"It shows every flight a minute earlier, and what the spotter would report.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 9,
+      "suffix": "AmmoRoad",
+      "objective": "Bonus",
+      "title": "Burn the ammunition trucks",
+      "description": "A burnt truck makes his next salvo smaller.",
+      "hidden": false,
+      "centre": [
+        23600,
+        -34000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_AmmoRoad",
+      "liveTexts": [
+        {
+          "when": "A truck was destroyed",
+          "title": null,
+          "description": "Next salvo: <Text_SubTitle>{Shells}</> shells"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Burn the ammunition trucks\"),MissionDescription=INVTEXT(\"A burnt truck makes his next salvo smaller.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 10,
+      "suffix": "BrokenBridge",
+      "objective": "Bonus",
+      "title": "Mend the broken bridge",
+      "description": "Until then only light vehicles can cross to the third hill.",
+      "hidden": false,
+      "centre": [
+        -7400,
+        21200
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_BrokenBridge",
+      "liveTexts": [
+        {
+          "when": "Mended",
+          "title": "Bridge mended",
+          "description": "Tanks can cross."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Mend the broken bridge\"),MissionDescription=INVTEXT(\"Until then only light vehicles can cross to the third hill.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 11,
+      "suffix": "FireBaskets",
+      "objective": "Bonus",
+      "title": "The fire baskets",
+      "description": "Light a fire basket, and his guns dig up the Purple Death.",
+      "hidden": false,
+      "centre": [
+        22400,
+        -12400
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_FireBaskets",
+      "liveTexts": [
+        {
+          "when": "A basket is lit",
+          "title": null,
+          "description": "The basket burns for <Text_SubTitle>{Time}</>. Keep away from it."
+        },
+        {
+          "when": "A growth lives",
+          "title": null,
+          "description": "It dries out in <Text_SubTitle>{Time}</>."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"The fire baskets\"),MissionDescription=INVTEXT(\"Light a fire basket, and his guns dig up the Purple Death.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 12,
+      "suffix": "BombGraveyard",
+      "objective": "Bonus",
+      "title": "The bomb graveyard",
+      "description": "Bombs of 1943 that never went off. They were meant for Essen.",
+      "hidden": true,
+      "centre": [
+        -25000,
+        34600
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/Mission_Velbert_BombGraveyard",
+      "liveTexts": [],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"The bomb graveyard\"),MissionDescription=INVTEXT(\"Bombs of 1943 that never went off. They were meant for Essen.\"),ObjectiveType=Bonus)"
+      }
+    }
+  ]
+}

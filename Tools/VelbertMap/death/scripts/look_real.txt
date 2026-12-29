@@ -1,0 +1,30 @@
+# The picture batch on the copy of Ger_Velbert, camera looks north. MAP=.../Tests/VEL_DTH_RealMap bash play_script.sh look_real gpu The never explored ground is black, so the post materials are off.
+1 exec scalability 3
+1.2 exec ShowFlag.PostProcessMaterial 0
+3 view -24300 35200 60 2200 -48 0 60
+11 shot 01_graveyard_hint
+11.5 view 22400 -12400 0 6000 -52 0 60
+18 shot 02_site1_cold_60m
+18.5 view 22400 -12500 60 2400 -48 0 60
+21 shot 03_site1_cold_24m
+21.5 view 22400 8200 0 6000 -52 0 60
+27 shot 04_site2_cold_60m
+27.5 view 24600 30800 0 6000 -52 0 60
+33 shot 05_site3_cold_60m
+33.5 exec VEL.Death.Light 1
+34 view 22400 -12400 0 6000 -52 0 60
+39 shot 06_lit_60m
+39.5 view 22400 -12500 60 2400 -48 0 60
+42 shot 07_lit_24m
+42.5 exec VEL.Death.Salvo 1
+51 shot 08_warning
+51.5 view 22400 -12400 0 6000 -52 0 60
+75 shot 09_growth_60m
+75.5 view 22400 -12400 0 3800 -50 0 60
+78 shot 10_growth_38m
+78.5 view 22400 -12800 60 1800 -46 0 60
+81 shot 11_growth_18m
+81.5 exec VEL.Death.End
+82 view 22400 -12400 0 3800 -50 0 60
+106 shot 12_husk_38m
+107 quit

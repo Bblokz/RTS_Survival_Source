@@ -1,0 +1,122 @@
+# A tank and a squad straight at canister 1, cold and grown. Written by make_scripts.py.
+10.00 unit tankc 2 26800 -13412 167 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+10.00 unit menc 2 27300 -13527 167 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+12.00 report a12
+13.00 report a13
+14.00 move tankc 17600 -11302
+14.00 move menc 17600 -11302
+14.00 report a14
+15.00 report a15
+16.00 report a16
+17.00 report a17
+18.00 report a18
+19.00 report a19
+20.00 report a20
+21.00 report a21
+22.00 report a22
+23.00 report a23
+24.00 report a24
+25.00 report a25
+26.00 report a26
+27.00 report a27
+28.00 report a28
+29.00 report a29
+30.00 report a30
+31.00 report a31
+32.00 report a32
+33.00 report a33
+34.00 report a34
+35.00 report a35
+36.00 report a36
+37.00 report a37
+38.00 report a38
+39.00 report a39
+40.00 report a40
+41.00 report a41
+42.00 report a42
+43.00 report a43
+44.00 report a44
+45.00 report a45
+46.00 report a46
+47.00 report a47
+48.00 report a48
+49.00 report a49
+50.00 report a50
+51.00 report a51
+52.00 report a52
+53.00 report a53
+54.00 report a54
+55.00 report a55
+56.00 exec VEL.Death.Salvo 1
+56.00 report a56
+57.00 report a57
+58.00 report a58
+59.00 report a59
+60.00 report a60
+60.00 exec VEL.Death.Report
+61.00 report a61
+62.00 report a62
+63.00 report a63
+64.00 report a64
+65.00 report a65
+66.00 unit tankg 2 26800 -13412 167 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+66.00 unit meng 2 27300 -13527 167 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+66.00 report a66
+67.00 report a67
+68.00 report a68
+68.00 exec VEL.Death.Report
+69.00 report a69
+70.00 move tankg 17600 -11302
+70.00 move meng 17600 -11302
+70.00 report a70
+71.00 report a71
+72.00 report a72
+73.00 report a73
+74.00 report a74
+75.00 report a75
+76.00 report a76
+76.00 exec VEL.Death.Report
+77.00 report a77
+78.00 report a78
+79.00 report a79
+80.00 report a80
+81.00 report a81
+82.00 report a82
+83.00 report a83
+84.00 report a84
+84.00 exec VEL.Death.Report
+85.00 report a85
+86.00 report a86
+87.00 report a87
+88.00 report a88
+89.00 report a89
+90.00 report a90
+91.00 report a91
+92.00 report a92
+92.00 exec VEL.Death.Report
+93.00 report a93
+94.00 report a94
+95.00 report a95
+96.00 report a96
+97.00 report a97
+98.00 report a98
+99.00 report a99
+100.00 report a100
+100.00 exec VEL.Death.Report
+101.00 report a101
+102.00 report a102
+103.00 report a103
+104.00 report a104
+105.00 report a105
+106.00 report a106
+107.00 report a107
+108.00 report a108
+108.00 exec VEL.Death.Report
+109.00 report a109
+110.00 report a110
+111.00 report a111
+112.00 report a112
+113.00 report a113
+114.00 report a114
+115.00 report a115
+117.00 quit

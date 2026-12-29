@@ -1,0 +1,39 @@
+{
+ "about": "What DA_Velbert_Tuning gets on top of the C++ defaults of FVelbertNumbers, FVelbertWorldNumbers and FVelbertFighterNumbers. import_layout.py adds the places, gun places, flight lines and ring radii.",
+ "difficulties": {
+  "NewToRTS": {"EnemyUnits": 0.7,  "ExtraShells": -1, "FlightPause": 1.2},
+  "Normal":   {"EnemyUnits": 1.0,  "ExtraShells": 0,  "FlightPause": 1.0},
+  "Hard":     {"EnemyUnits": 1.25, "ExtraShells": 1,  "FlightPause": 0.9},
+  "Brutal":   {"EnemyUnits": 1.5,  "ExtraShells": 2,  "FlightPause": 0.8},
+  "Ironman":  {"EnemyUnits": 1.5,  "ExtraShells": 2,  "FlightPause": 0.8}
+ },
+ "about_attacks": "Seconds after the usual 110, per lie: the roads of attacks 2 and 3 are 88 and 89 m shorter since they start east of the gun places.",
+ "attacks_later": [0, 15, 15],
+ "payout": {"PerMill": 4, "WhenLieHeld": 4},
+ "dummy_cost": {"Resource_Radixite": 150},
+ "bridge_cost": {"Resource_Radixite": 250, "Resource_Metal": 100},
+ "about_flights": "Lines are counted from 1 here. 1 crosses the workshop, 2 to 4 one lie each, 5 the workshop and all three lies.",
+ "extra_line": [[-5800, -37400], [9600, 37400]],
+ "flights": {"DarkStart": [1], "Lie1": [2, 5, 1], "Lie2": [3, 5], "Lie3": [4, 5], "GoHome": [1]},
+ "about_spots": "Extra points for the forces of checkpoints, cm (north, east).",
+ "spots": {
+  "cp_valley":       [-15000, -25500],
+  "cp_hill1_foot":   [-16800, -14600],
+  "cp_hill1":        [-5800, -13600],
+  "cp_hill1_north":  [5600, -8400],
+  "cp_hill2":        [-1800, 9200],
+  "cp_hill3":        [6800, 31000],
+  "cp_fob":          [-16800, 12000],
+  "cp_ambush":       [21600, -34400],
+  "cp_bridge":       [-9000, 15800],
+  "basket_1_foot":   [21200, -11600],
+  "basket_3_foot":   [25000, 32200],
+  "basket_3_away":   [19400, 32200],
+  "radixite_3":      [17100, -17600],
+  "bridge_side_a":   [-8000, 16700],
+  "bridge_side_b":   [-6800, 25700],
+  "cp_post_road":    [-17600, 23500],
+  "cp_graveyard":    [-21500, 35500],
+  "cp_guns_1":       [17800, -23500]
+ }
+}

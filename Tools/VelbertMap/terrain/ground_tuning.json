@@ -1,0 +1,124 @@
+{
+ "scalars": {
+  "Ground_Blend": 0.1,
+  "Ground_Drift": 0.5,
+  "Ground_Damp": 0.6,
+  "Ground_Rough": 1.0,
+  "Ground_Bright": 1.0,
+  "Ground_Detail": 0.66
+ },
+ "vectors": {
+  "VelBurnt_Tint": [
+   0.947,
+   0.956,
+   0.994,
+   0.75
+  ],
+  "VelGrass_Tint": [
+   0.609,
+   0.615,
+   0.828,
+   0.72
+  ],
+  "VelHeath_Tint": [
+   0.972,
+   0.923,
+   1.12,
+   0.75
+  ],
+  "VelField_Tint": [
+   0.844,
+   0.876,
+   0.982,
+   0.7
+  ],
+  "VelSlag_Tint": [
+   1.04,
+   1.0,
+   0.844,
+   0.75
+  ],
+  "VelGravel_Tint": [
+   0.969,
+   0.893,
+   0.807,
+   0.85
+  ],
+  "VelRoad_Tint": [
+   1.196,
+   1.116,
+   1.017,
+   0.8
+  ],
+  "VelSlate_Tint": [
+   0.965,
+   0.86,
+   0.773,
+   0.95
+  ],
+  "Ground_TILE_A": [
+   9.0,
+   7.5,
+   9.0,
+   12.0
+  ],
+  "Ground_TILE_B": [
+   9.0,
+   8.5,
+   12.0,
+   10.0
+  ]
+ },
+ "means": {
+  "VelBurnt": [
+   0.06994,
+   0.05166,
+   0.03601
+  ],
+  "VelGrass": [
+   0.11352,
+   0.09247,
+   0.04349
+  ],
+  "VelHeath": [
+   0.06344,
+   0.04866,
+   0.02916
+  ],
+  "VelField": [
+   0.07247,
+   0.05206,
+   0.03366
+  ],
+  "VelSlag": [
+   0.05816,
+   0.04814,
+   0.04424
+  ],
+  "VelGravel": [
+   0.08078,
+   0.07173,
+   0.06059
+  ],
+  "VelRoad": [
+   0.08271,
+   0.07102,
+   0.0586
+  ],
+  "VelSlate": [
+   0.07238,
+   0.0709,
+   0.0636
+  ]
+ },
+ "layer_light": {
+  "VelBurnt": 0.052,
+  "VelGrass": 0.058,
+  "VelHeath": 0.048,
+  "VelField": 0.048,
+  "VelSlag": 0.05,
+  "VelGravel": 0.066,
+  "VelRoad": 0.082,
+  "VelSlate": 0.062
+ }
+}

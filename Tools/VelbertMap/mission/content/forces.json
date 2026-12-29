@@ -1,0 +1,37 @@
+{
+ "about": "Every unit list of Ger_Velbert. A unit is its subtype name from Units/Enums/Enum_UnitType.h, *N repeats it. build_data.py writes this file into DA_Velbert_Forces. First fill, not balanced.",
+ "garrisons": {
+  "g_control": {"units": ["Squad_Rus_Mosin", "Squad_Rus_Maxim"]},
+  "g_guns":    {"units": ["Squad_Rus_53K_45MM", "Squad_Rus_Maxim", "Tank_T34_85", "Tank_T34_76*2", "Squad_Rus_Mosin*2"]},
+  "g_south":   {"units": ["Squad_Rus_Mosin*2", "Tank_Ba12"]},
+  "g_north":   {"units": ["Squad_Rus_Maxim", "Tank_T34_76", "Tank_T70", "Squad_Rus_Mosin*2"]},
+  "g_post":    {"units": ["Squad_Rus_Maxim", "Tank_T26", "Tank_Ba14", "Squad_Rus_Mosin", "Squad_Rus_Okhotnik"]}
+ },
+ "about_attacks": "One list per lie. The first ones come 110 s after the stage began, the small ones every 210 s after that.",
+ "attacks": [
+  ["Tank_BT7", "Tank_T26", "Tank_T70", "Squad_Rus_Mosin*2"],
+  ["Tank_T34_76*2", "Tank_SU_76", "Tank_T70", "Squad_Rus_Mosin*2", "Squad_Rus_Okhotnik"],
+  ["Tank_T34_85*2", "Tank_T34_76", "Tank_SU_85", "Tank_KV_1", "Squad_Rus_Mosin*2", "Squad_Rus_LargePTRS"]
+ ],
+ "small_attacks": [
+  ["Tank_T26", "Tank_Ba14", "Squad_Rus_Mosin"],
+  ["Tank_T34_76", "Tank_T70", "Squad_Rus_Mosin"],
+  ["Tank_T34_85", "Tank_SU_76", "Squad_Rus_Mosin*2"]
+ ],
+ "division": ["Tank_T34_85*3", "Tank_T34_76*2", "Tank_KV_1", "Tank_SU_100", "Tank_IS_1", "Squad_Rus_Mosin*3", "Squad_Rus_RedHammer"],
+ "division_reserve": ["Tank_T34_85", "Tank_T34_76", "Squad_Rus_Mosin*2"],
+ "about_howitzers": "They drive by themselves: the towed howitzer of the project is a team weapon that its crew pushes at walking pace, 500 m would take minutes.",
+ "howitzers": ["Tank_ISU_152*3"],
+ "howitzer_escort": ["Tank_T34_76", "Tank_Ba14"],
+ "ammo_truck": ["Tank_ZilAmmo"],
+ "about_repaired_tanks": "What the workshop gives, first to last: Panzer IV, StuG, Panzer IV, Panther, StuG, Panther. Only tanks from the menus of the division (TrainingLayoutDataAsset.cpp); where it has none of these, the nearest one. Checked by the test RTS.Velbert.Repair.OnTheMenu.",
+ "repaired_tanks": {
+  "GerStrikeDivision": ["Tank_PzIII_M", "Tank_Stug", "Tank_PzIII_M", "Tank_PantherD", "Tank_Stug", "Tank_PantherD"],
+  "GerBreakthroughDoctrine": ["Tank_PzIV_G", "Tank_PzIV_70", "Tank_PzIV_H", "Tank_TigerH1", "Tank_PzIV_70", "Tank_TigerH1"]
+ },
+ "about_column": "Six vehicles in the order they drive. The first one climbs the third lie.",
+ "column": ["Tank_BTR152A", "Tank_Ba14", "Tank_BTR152A", "Tank_ZilAmmo", "Tank_BTR152A", "Tank_Ba12"],
+ "about_rescue_squad": "Comes once, when the player has no infantry for the control bunker and nothing that trains any.",
+ "rescue_squad": ["Squad_Ger_JagerTruppKar98k"],
+ "spotter_plane": "/Game/RTS_Survival/Blueprints/Aircraft/RusAircraft/PO2/Rus_PO2_Aircraft_Recon"
+}

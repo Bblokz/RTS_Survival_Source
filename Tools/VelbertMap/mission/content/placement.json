@@ -1,0 +1,23 @@
+{
+ "package": "Mission",
+ "prefix": "VEL_MISSION_",
+ "actors": [
+  {
+   "label": "VEL_MISSION_Director",
+   "class": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Velbert/BP_VelbertDirector.BP_VelbertDirector_C",
+   "at": [
+    -21000,
+    -29600,
+    0
+   ],
+   "yaw": 0,
+   "scale": 1,
+   "ground": true,
+   "dz": 1500,
+   "tags": [
+    "VEL_Director"
+   ],
+   "props": {}
+  }
+ ]
+}

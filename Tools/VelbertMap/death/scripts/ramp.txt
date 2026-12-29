@@ -1,0 +1,60 @@
+# The foot of the ramp. Written by make_scripts.py.
+3.00 exec ke * SetVelbertState 0 true
+3.50 unit man0 1 -11650 12650 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+3.50 unit tank0 1 -12700 12900 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+9.00 report before0
+9.00 exec VEL.Death.Salvo 1
+13.00 move man0 -11500 16600
+13.00 move tank0 -12700 16600
+19.00 report at0_10
+23.00 report at0_14
+27.00 report at0_18
+33.00 report at0_24
+39.00 report at0_30
+43.00 exec VEL.Death.End
+44.00 move man0 14000 -14000
+44.00 move tank0 12000 -14000
+73.00 exec ke * SetVelbertState 0 true
+73.50 unit man1 1 -11650 12650 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+73.50 unit tank1 1 -12700 12900 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+79.00 report before1
+79.00 exec VEL.Death.Salvo 1
+86.00 move man1 -11500 16600
+86.00 move tank1 -12700 16600
+89.00 report at1_10
+93.00 report at1_14
+97.00 report at1_18
+103.00 report at1_24
+109.00 report at1_30
+113.00 exec VEL.Death.End
+114.00 move man1 14000 -13100
+114.00 move tank1 12000 -13100
+143.00 exec ke * SetVelbertState 0 true
+143.50 unit man2 1 -11650 12650 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+143.50 unit tank2 1 -12700 12900 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+149.00 report before2
+149.00 exec VEL.Death.Salvo 1
+158.50 move man2 -11500 16600
+158.50 move tank2 -12700 16600
+159.00 report at2_10
+163.00 report at2_14
+167.00 report at2_18
+173.00 report at2_24
+179.00 report at2_30
+183.00 exec VEL.Death.End
+184.00 move man2 14000 -12200
+184.00 move tank2 12000 -12200
+213.00 exec ke * SetVelbertState 0 true
+213.50 unit man3 1 -11650 12650 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+213.50 unit tank3 1 -12700 12900 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+219.00 report before3
+219.00 exec VEL.Death.Salvo 1
+229.00 report at3_10
+233.00 report at3_14
+237.00 report at3_18
+243.00 report at3_24
+249.00 report at3_30
+253.00 exec VEL.Death.End
+254.00 move man3 14000 -11300
+254.00 move tank3 12000 -11300
+283.00 quit

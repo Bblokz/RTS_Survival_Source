@@ -1,0 +1,30 @@
+[
+ {
+  "name": "VEL_DTH_Hard",
+  "base": "V:/RR_Velbert/death/textures/T_VEL_DTH_Hard_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/T_VEL_DTH_Hard_N.png",
+  "orm": "V:/RR_Velbert/death/textures/T_VEL_DTH_Hard_ORM.png",
+  "has_metal": true
+ },
+ {
+  "name": "VEL_DTH_Knot",
+  "base": "V:/RR_Velbert/death/textures/T_VEL_DTH_Knot_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/T_VEL_DTH_Knot_N.png",
+  "orm": "V:/RR_Velbert/death/textures/T_VEL_DTH_Knot_ORM.png",
+  "has_metal": false
+ },
+ {
+  "name": "VEL_DTH_Bark",
+  "base": "V:/RR_Velbert/death/textures/T_VEL_DTH_Bark_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/T_VEL_DTH_Bark_N.png",
+  "orm": "V:/RR_Velbert/death/textures/T_VEL_DTH_Bark_ORM.png",
+  "has_metal": false
+ },
+ {
+  "name": "VEL_DTH_Earth",
+  "base": "V:/RR_Velbert/death/textures/T_VEL_DTH_Earth_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/T_VEL_DTH_Earth_N.png",
+  "orm": "V:/RR_Velbert/death/textures/T_VEL_DTH_Earth_ORM.png",
+  "has_metal": false
+ }
+]

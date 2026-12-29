@@ -1,0 +1,31 @@
+# Pictures from the game camera, looking north, under light rig 2. Run: MAP=.../Tests/VEL_DTH_LookMap bash play_script.sh look gpu
+1 exec scalability 3
+2 unit harv 1 -10900 13300 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer1/Ger_Harvester_Panzer1.Ger_Harvester_Panzer1_C
+3 view -12000 12000 0 6000 -52 0 60
+12 shot 01_cold_60m
+12.5 view -12000 11800 60 2400 -48 0 60
+14 shot 02_cold_24m
+14.5 exec VEL.Death.Light 1
+15 view -12000 12000 0 6000 -52 0 60
+20 shot 03_lit_60m
+20.5 view -12000 11800 60 2400 -48 0 60
+22 shot 04_lit_24m
+22.5 exec VEL.Death.Salvo 1
+25.5 shot 05_warning_3s
+31.5 shot 06_warning_9s
+32 view -12000 12000 0 3800 -50 0 60
+38 shot 07_growth_38m_5s
+56 shot 08_growth_38m
+56.5 view -12000 12000 0 6000 -52 0 60
+58 shot 09_growth_60m
+58.5 view -12000 11600 60 1800 -46 0 60
+60 shot 10_growth_18m
+60.5 exec VEL.Death.End
+61 view -12000 12000 0 3800 -50 0 60
+64 shot 11_withers
+85 shot 12_husk_38m
+85.5 view -12000 11800 60 1800 -46 0 60
+87 shot 13_husk_18m
+87.5 view -3000 16500 60 1800 -46 0 60
+89 shot 14_dead_canister
+90 quit

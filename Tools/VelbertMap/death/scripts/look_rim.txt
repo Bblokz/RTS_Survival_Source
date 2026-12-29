@@ -1,0 +1,20 @@
+# The earth mounds of all four canisters on the copy of Ger_Velbert, camera looks north. The post materials are off: never explored ground is black.
+1 exec scalability 3
+1.2 exec ShowFlag.PostProcessMaterial 0
+3 view -24300 35200 60 2200 -48 0 60
+14 shot 01_dead_24m
+14.5 view -24300 35200 60 1100 -45 0 60
+18 shot 02_dead_12m
+18.5 view -24300 35200 0 5000 -52 0 60
+23 shot 03_graveyard_50m
+23.5 view 22400 -12500 60 2200 -48 0 60
+31 shot 04_site1_24m
+31.5 view 22400 -12500 60 1100 -45 0 60
+35 shot 05_site1_12m
+35.5 view 22400 8100 60 2200 -48 0 60
+43 shot 06_site2_24m
+43.5 view 24600 30700 60 2200 -48 0 60
+51 shot 07_site3_24m
+51.5 view 24600 30800 0 6000 -52 0 60
+56 shot 08_site3_60m
+57 quit

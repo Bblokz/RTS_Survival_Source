@@ -1,0 +1,7 @@
+{
+ "about": "Messages the voice line script does not have: text only, no recording.",
+ "entries": [
+  {"group": "Velbert_Rescue", "portrait": "GermanAnnouncer", "priority": 1, "seconds": 5.0, "repeat": 0,
+   "text": "One squad has found its way to us, Kommandant. Take the bunker with it."}
+ ]
+}

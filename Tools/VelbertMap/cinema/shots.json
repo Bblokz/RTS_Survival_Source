@@ -1,0 +1,1845 @@
+{
+  "about": "Films of Ger_Velbert for UMissionBase::PlayCameraTour. Made by build_cinema.py from script_films.py, do not edit. source = per film the Shots and Settings pins; storyboard = one row per shot for people; events = what the mission does at a second of the film, and what must be true after a skip; properties = import text.",
+  "source": {
+    "Opening": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 400,
+            "Y": -21600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 400,
+            "Y": -21600,
+            "Z": 0
+          },
+          "YawStart": 20,
+          "YawEnd": 52,
+          "PitchStart": 26,
+          "PitchEnd": 22,
+          "ArmLengthStart": 2700,
+          "ArmLengthEnd": 5600,
+          "Seconds": 13.4,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Lamp.Velbert_Open_Lamp",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 4.7
+        },
+        {
+          "FocusStart": {
+            "X": 23700,
+            "Y": -21500,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 23750,
+            "Y": -21900,
+            "Z": 0
+          },
+          "YawStart": 206,
+          "YawEnd": 196,
+          "PitchStart": 25,
+          "PitchEnd": 28,
+          "ArmLengthStart": 4300,
+          "ArmLengthEnd": 3600,
+          "Seconds": 5.7,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Shield howitzers",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Magpie.Velbert_Open_Magpie",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": 600,
+            "Y": -20600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -300,
+            "Y": -11800,
+            "Z": 900
+          },
+          "YawStart": 84,
+          "YawEnd": 72,
+          "PitchStart": 25,
+          "PitchEnd": 30,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 9000,
+          "Seconds": 6.8,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "The Rottberg",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Works.Velbert_Open_Works",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": 900,
+            "Y": -12500,
+            "Z": 900
+          },
+          "FocusEnd": {
+            "X": 300,
+            "Y": -9000,
+            "Z": 900
+          },
+          "YawStart": 52,
+          "YawEnd": 18,
+          "PitchStart": 26,
+          "PitchEnd": 24,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 3900,
+          "Seconds": 9.0,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_1941.Velbert_Open_1941",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": -26300,
+            "Y": 32700,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -25600,
+            "Y": 34500,
+            "Z": 0
+          },
+          "YawStart": -34,
+          "YawEnd": -14,
+          "PitchStart": 26,
+          "PitchEnd": 22,
+          "ArmLengthStart": 4400,
+          "ArmLengthEnd": 3700,
+          "Seconds": 9.3,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Cause.Velbert_Open_Cause",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": -6900,
+            "Y": -32600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -6500,
+            "Y": -28800,
+            "Z": 0
+          },
+          "YawStart": 34,
+          "YawEnd": 20,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 6200,
+          "ArmLengthEnd": 6400,
+          "Seconds": 7.4,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "The workshop",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Workshop.Velbert_Open_Workshop",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": -7800,
+            "Y": -5800,
+            "Z": 900
+          },
+          "FocusEnd": {
+            "X": -1800,
+            "Y": 6800,
+            "Z": 900
+          },
+          "YawStart": 26,
+          "YawEnd": 62,
+          "PitchStart": 24,
+          "PitchEnd": 30,
+          "ArmLengthStart": 4200,
+          "ArmLengthEnd": 10500,
+          "Seconds": 7.8,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "The old switch room",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Bunker.Velbert_Open_Bunker",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": -21000,
+            "Y": -30000,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -21000,
+            "Y": -29500,
+            "Z": 0
+          },
+          "YawStart": 26,
+          "YawEnd": 0,
+          "PitchStart": 26,
+          "PitchEnd": 24,
+          "ArmLengthStart": 6400,
+          "ArmLengthEnd": 5600,
+          "Seconds": 2.6,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.4
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.2,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true,
+        "OpeningTitle": {
+          "bShowTitle": true,
+          "Texts": {
+            "Location": "Velbert",
+            "LocationSubtitle": "South edge of the Ruhr",
+            "Date": "1976"
+          },
+          "Presentation": {
+            "bFadeFromBlack": true
+          },
+          "DurationSeconds": 4.7
+        }
+      }
+    },
+    "LieFalls1": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -300,
+            "Y": -10900,
+            "Z": 900
+          },
+          "FocusEnd": {
+            "X": 400,
+            "Y": -9800,
+            "Z": 900
+          },
+          "YawStart": 46,
+          "YawEnd": 14,
+          "PitchStart": 24,
+          "PitchEnd": 28,
+          "ArmLengthStart": 6200,
+          "ArmLengthEnd": 8800,
+          "Seconds": 8.3,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "The first lie is dead",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Fall_1.Velbert_Fall_1",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 1.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.0,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieFalls2": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 4300,
+            "Y": 10800,
+            "Z": 900
+          },
+          "FocusEnd": {
+            "X": 4900,
+            "Y": 11800,
+            "Z": 900
+          },
+          "YawStart": -38,
+          "YawEnd": -10,
+          "PitchStart": 24,
+          "PitchEnd": 28,
+          "ArmLengthStart": 6200,
+          "ArmLengthEnd": 9000,
+          "Seconds": 7.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "The second lie is dead",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Fall_2.Velbert_Fall_2",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 1.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.0,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieFalls3": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 11200,
+            "Y": 31500,
+            "Z": 900
+          },
+          "FocusEnd": {
+            "X": 10900,
+            "Y": 32000,
+            "Z": 900
+          },
+          "YawStart": -56,
+          "YawEnd": -36,
+          "PitchStart": 24,
+          "PitchEnd": 26,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 7000,
+          "Seconds": 8.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "The third lie is dead",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Fall_3.Velbert_Fall_3",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 1.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.0,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "GunsMove": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 24900,
+            "Y": -18000,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25300,
+            "Y": -15400,
+            "Z": 0
+          },
+          "YawStart": 70,
+          "YawEnd": 38,
+          "PitchStart": 16,
+          "PitchEnd": 10,
+          "ArmLengthStart": 4400,
+          "ArmLengthEnd": 4600,
+          "Seconds": 8.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "The guns are moving",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Guns_1.Velbert_Guns_1",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 1.0
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.0,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "ColumnArrives": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 26600,
+            "Y": -13400,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25400,
+            "Y": -12700,
+            "Z": 0
+          },
+          "YawStart": 126,
+          "YawEnd": 112,
+          "PitchStart": 25,
+          "PitchEnd": 25,
+          "ArmLengthStart": 4700,
+          "ArmLengthEnd": 4900,
+          "Seconds": 3.8,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "The inspection column",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": 22700,
+            "Y": -5800,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 21500,
+            "Y": 1800,
+            "Z": 0
+          },
+          "YawStart": 72,
+          "YawEnd": 40,
+          "PitchStart": 22,
+          "PitchEnd": 16,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6400,
+          "Seconds": 6.9,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Hold your fire",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Column_Hold.Velbert_Column_Hold",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.8,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieBreaksClue": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 26600,
+            "Y": -14600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25000,
+            "Y": -13600,
+            "Z": 0
+          },
+          "YawStart": 132,
+          "YawEnd": 112,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 4700,
+          "ArmLengthEnd": 5800,
+          "Seconds": 6.2,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "He knows",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Clue.Velbert_Break_Clue",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -6600,
+            "Y": -31500,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -6200,
+            "Y": -29000,
+            "Z": 0
+          },
+          "YawStart": 16,
+          "YawEnd": 4,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6000,
+          "Seconds": 4.7,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Hold the workshop",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieBreaksSeen": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 26600,
+            "Y": -14600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25000,
+            "Y": -13600,
+            "Z": 0
+          },
+          "YawStart": 132,
+          "YawEnd": 112,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 4700,
+          "ArmLengthEnd": 5800,
+          "Seconds": 5.4,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "He knows",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Seen.Velbert_Break_Seen",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -6600,
+            "Y": -31500,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -6200,
+            "Y": -29000,
+            "Z": 0
+          },
+          "YawStart": 16,
+          "YawEnd": 4,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6000,
+          "Seconds": 4.7,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Hold the workshop",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieBreaksLight": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 26600,
+            "Y": -14600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25000,
+            "Y": -13600,
+            "Z": 0
+          },
+          "YawStart": 132,
+          "YawEnd": 112,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 4700,
+          "ArmLengthEnd": 5800,
+          "Seconds": 6.8,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "He knows",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Light.Velbert_Break_Light",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -6600,
+            "Y": -31500,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -6200,
+            "Y": -29000,
+            "Z": 0
+          },
+          "YawStart": 16,
+          "YawEnd": 4,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6000,
+          "Seconds": 4.7,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Hold the workshop",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieBreaksShot": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 26600,
+            "Y": -14600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25000,
+            "Y": -13600,
+            "Z": 0
+          },
+          "YawStart": 132,
+          "YawEnd": 112,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 4700,
+          "ArmLengthEnd": 5800,
+          "Seconds": 6.5,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "He knows",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Shot.Velbert_Break_Shot",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -6600,
+            "Y": -31500,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -6200,
+            "Y": -29000,
+            "Z": 0
+          },
+          "YawStart": 16,
+          "YawEnd": 4,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6000,
+          "Seconds": 4.7,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Hold the workshop",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LieBreaksGuns": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 26600,
+            "Y": -14600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 25000,
+            "Y": -13600,
+            "Z": 0
+          },
+          "YawStart": 132,
+          "YawEnd": 112,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 4700,
+          "ArmLengthEnd": 5800,
+          "Seconds": 6.2,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "He knows",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Guns.Velbert_Break_Guns",
+          "VoiceLinePortrait": "SovietSturmovikPilot",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -6600,
+            "Y": -31500,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -6200,
+            "Y": -29000,
+            "Z": 0
+          },
+          "YawStart": 16,
+          "YawEnd": 4,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6000,
+          "Seconds": 4.7,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "Hold the workshop",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "VictoryHeld": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 23800,
+            "Y": 33000,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 23750,
+            "Y": 34600,
+            "Z": 0
+          },
+          "YawStart": 108,
+          "YawEnd": 98,
+          "PitchStart": 16,
+          "PitchEnd": 14,
+          "ArmLengthStart": 4200,
+          "ArmLengthEnd": 4600,
+          "Seconds": 3.2,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "They are going home",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": 11000,
+            "Y": 32000,
+            "Z": 900
+          },
+          "FocusEnd": {
+            "X": 10600,
+            "Y": 31400,
+            "Z": 900
+          },
+          "YawStart": -54,
+          "YawEnd": -44,
+          "PitchStart": 26,
+          "PitchEnd": 29,
+          "ArmLengthStart": 6600,
+          "ArmLengthEnd": 7600,
+          "Seconds": 2.4,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": -4900,
+            "Y": -30200,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -5200,
+            "Y": -29900,
+            "Z": 0
+          },
+          "YawStart": 10,
+          "YawEnd": 4,
+          "PitchStart": 26,
+          "PitchEnd": 27,
+          "ArmLengthStart": 3400,
+          "ArmLengthEnd": 4700,
+          "Seconds": 5.0,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Win_Held.Velbert_Win_Held",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "VictoryHard": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -6900,
+            "Y": -30800,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -8000,
+            "Y": -31600,
+            "Z": 0
+          },
+          "YawStart": 34,
+          "YawEnd": 52,
+          "PitchStart": 25,
+          "PitchEnd": 26,
+          "ArmLengthStart": 4600,
+          "ArmLengthEnd": 5600,
+          "Seconds": 4.0,
+          "BlendInSeconds": 0.8,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.4
+        },
+        {
+          "FocusStart": {
+            "X": -11600,
+            "Y": -31800,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -11800,
+            "Y": -31000,
+            "Z": 0
+          },
+          "YawStart": 58,
+          "YawEnd": 34,
+          "PitchStart": 25,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 6800,
+          "Seconds": 6.4,
+          "BlendInSeconds": 0.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Win_Hard.Velbert_Win_Hard",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.4
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DefeatHQ": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -21000,
+            "Y": -29600,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -20400,
+            "Y": -28900,
+            "Z": 0
+          },
+          "YawStart": 48,
+          "YawEnd": 14,
+          "PitchStart": 24,
+          "PitchEnd": 28,
+          "ArmLengthStart": 3600,
+          "ArmLengthEnd": 6800,
+          "Seconds": 8.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "HQ destroyed",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Lose_HQ.Velbert_Lose_HQ",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 1.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DefeatMills": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -4600,
+            "Y": -30000,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -5400,
+            "Y": -29600,
+            "Z": 0
+          },
+          "YawStart": 34,
+          "YawEnd": 8,
+          "PitchStart": 25,
+          "PitchEnd": 29,
+          "ArmLengthStart": 5200,
+          "ArmLengthEnd": 8000,
+          "Seconds": 8.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "The workshop is lost",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Lose_Mills.Velbert_Lose_Mills",
+          "VoiceLinePortrait": "GermanScavengers",
+          "VoiceLineDelaySeconds": 1.6
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DeathLoose1": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 22400,
+            "Y": -12400,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 22100,
+            "Y": -12200,
+            "Z": 0
+          },
+          "YawStart": 44,
+          "YawEnd": 16,
+          "PitchStart": 22,
+          "PitchEnd": 22,
+          "ArmLengthStart": 3000,
+          "ArmLengthEnd": 4200,
+          "Seconds": 6.1,
+          "BlendInSeconds": 0.7,
+          "RevealRadius": 9000,
+          "Title": "The Purple Death",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Death_First.Velbert_Death_First",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.7
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.7,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DeathLoose2": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 22400,
+            "Y": 8200,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 22200,
+            "Y": 8400,
+            "Z": 0
+          },
+          "YawStart": 44,
+          "YawEnd": 16,
+          "PitchStart": 24,
+          "PitchEnd": 26,
+          "ArmLengthStart": 3000,
+          "ArmLengthEnd": 4300,
+          "Seconds": 6.1,
+          "BlendInSeconds": 0.7,
+          "RevealRadius": 9000,
+          "Title": "The Purple Death",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Death_First.Velbert_Death_First",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.7
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.7,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DeathLoose3": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 24600,
+            "Y": 30800,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 24200,
+            "Y": 31000,
+            "Z": 0
+          },
+          "YawStart": -40,
+          "YawEnd": -12,
+          "PitchStart": 22,
+          "PitchEnd": 22,
+          "ArmLengthStart": 3000,
+          "ArmLengthEnd": 4200,
+          "Seconds": 6.1,
+          "BlendInSeconds": 0.7,
+          "RevealRadius": 9000,
+          "Title": "The Purple Death",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Death_First.Velbert_Death_First",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.7
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.7,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    }
+  },
+  "storyboard": {
+    "Opening": {
+      "starts": "Begin play, after Press To Start",
+      "rows": [
+        {
+          "minSeconds": 13.4,
+          "sees": "Black, then one small warm light: a lamp on a pole in an empty field. Nothing else is lit. The camera backs away and up, and the field gets bigger and emptier.",
+          "light": "The lamp is the only warm light, about 12 m wide. Moon on the grass, weak. The shells are the first bright thing; after them only the moon is left.",
+          "moves": "A plane crosses from the north and does not turn. A red ring appears on the grass around the pole. Then six shells, and the lamp is gone.",
+          "sound": "Wind, a loose chain on the pole. The plane comes and goes. Two seconds of nothing. Shells.",
+          "music": "None.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "Three heavy self-propelled howitzers of Shield from behind (ISU-152), their smoke drifting south. Past the barrels lies the valley, dark.",
+          "light": "Moon from the front right, so the barrels stand dark against pale smoke. A little light from one open hatch.",
+          "moves": "The barrels run back and the hulls rock on their tracks. A roof hatch opens, an empty case flies out, the hatch shuts.",
+          "sound": "Breech blocks and idling diesels, then his radio voice.",
+          "music": "One low held note.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The field again, six craters where the pole stood. The camera flies on over the edge of the hill, and there stands a whole steelworks: halls, chimneys, a gasometer, a railway.",
+          "light": "Moon from behind the camera, flat on the fronts, so that they look real. No lamp burns in the works.",
+          "moves": "Smoke over the craters. The works does not move at all.",
+          "sound": "Earth still falling, wind.",
+          "music": "The note opens into slow strings.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 6.0,
+          "sees": "Low and close past the hall and the gasometer. The walls are canvas on poles and move in the wind. Behind the front there is only grass.",
+          "light": "The moon falls across the canvas and shows every fold. No lamp.",
+          "moves": "Canvas flaps, a loose sheet of felt lifts and falls.",
+          "sound": "Canvas, a rope that knocks on wood.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 6.0,
+          "sees": "The far corner of the map: old bomb craters rim to rim in dead grass, and fins that still stick out of the ground.",
+          "light": "Moon from the left: one side of each crater is black. The coldest and darkest picture of the film, but not below the brightness limit.",
+          "moves": "Nothing moves except grass.",
+          "sound": "Wind only.",
+          "music": "None. The strings stop for this line.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The real thing, and much smaller: three old mills in a narrow valley, nets over the yard, tanks without tracks and turrets.",
+          "light": "Mostly moon and nets. A crack of amber at a door, one blue-white welding flicker.",
+          "moves": "One welding light behind a curtain, a turret on a crane.",
+          "sound": "A trip hammer, slow, under everything.",
+          "music": "The strings come back, low.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The concrete bunker on the edge of the hill from its entrance side, light in the open door, two Shield guards on its roof. The camera rises and looks east: behind the first works stands a second one, and behind that a third.",
+          "light": "Two amber lamps of Shield at the bunker. The works behind stay dark; only the searchlight touches them.",
+          "moves": "A guard walks. A searchlight passes over the second hill and finds canvas.",
+          "sound": "Boots on concrete, a generator.",
+          "music": "The strings climb.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.6,
+          "sees": "The player's HQ truck in the dark, facing the valley road.",
+          "light": "Moon from behind the camera, one shaded headlight on the road.",
+          "moves": "Engine starts, one shaded headlight.",
+          "sound": "The engine.",
+          "music": "The mission's own music takes over.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieFalls1": {
+      "starts": "Lie 1 is believed dead (LieFallen)",
+      "rows": [
+        {
+          "minSeconds": 7.0,
+          "sees": "The first works burns from end to end. The gasometer folds in on itself. The camera backs away until the hill is one fire in a dark land.",
+          "light": "The fire lights the hill and the smoke from below, orange against the blue land. All lamps of the lie go out in the first second.",
+          "moves": "The little train leaves its ring and lies down on its side. Sparks go up.",
+          "sound": "Canvas and felt burn fast and loud. The spotter on the radio.",
+          "music": "One bar of the theme, slow.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieFalls2": {
+      "starts": "Lie 2 is believed dead (LieFallen)",
+      "rows": [
+        {
+          "minSeconds": 7.0,
+          "sees": "The second works burns. A chimney of planks leans, thinks about it and falls. The camera backs away until the hill is one fire in a dark land.",
+          "light": "The fire lights the hill and the smoke from below, orange against the blue land. All lamps of the lie go out in the first second.",
+          "moves": "The little train leaves its ring and lies down on its side. Sparks go up.",
+          "sound": "Canvas and felt burn fast and loud. The spotter on the radio.",
+          "music": "One bar of the theme, slow.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieFalls3": {
+      "starts": "Lie 3 is believed dead (LieFallen)",
+      "rows": [
+        {
+          "minSeconds": 7.0,
+          "sees": "The third works burns, the biggest fire of the night. Nothing on the hill stands. The camera backs away until the hill is one fire in a dark land.",
+          "light": "The fire lights the hill and the smoke from below, orange against the blue land. All lamps of the lie go out in the first second.",
+          "moves": "The little train leaves its ring and lies down on its side. Sparks go up.",
+          "sound": "Canvas and felt burn fast and loud. The spotter on the radio.",
+          "music": "The theme, slow, once through.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "GunsMove": {
+      "starts": "The howitzers drive off for the first time (GunsLeave, Number 1), 4 s after LieFalls1 ended",
+      "rows": [
+        {
+          "minSeconds": 2.5,
+          "sees": "The first gun place empties. Three self-propelled howitzers drive off to the east in a line, along the edge of the plateau, barrels forward.",
+          "light": "Moon from behind, long shadows ahead of the guns. One shaded lamp on each hull.",
+          "moves": "Tracks throw earth, exhaust smoke, hatches shut one after the other. The emplacements stay behind, open.",
+          "sound": "Heavy diesels, tracks on stone.",
+          "music": "A low drum.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "ColumnArrives": {
+      "starts": "The inspection column enters the map (ColumnEnters)",
+      "rows": [
+        {
+          "minSeconds": 3.8,
+          "sees": "Six vehicles come over the plateau with their lamps on, slowly, close together. They are not looking for a fight.",
+          "light": "White headlamps, the first ones Shield shows openly. They cross the grass before the vehicles do.",
+          "moves": "The lamps of the column move over burnt grass. An officer stands in the second car.",
+          "sound": "Engines in low gear.",
+          "music": "One held note.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The road ahead of them, over the bridge and on to the east, with the strip on the ground that no unit may stand in.",
+          "light": "Moon only, and the glow of the strip. The bridge must be readable without lamps.",
+          "moves": "The strip lights up along the road, bridge first, then the bend.",
+          "sound": "The engines are behind us now.",
+          "music": "The same note.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieBreaksClue": {
+      "starts": "Three clues, the last one a unit of the player, and the column has stood at the canvas (LieBroken)",
+      "rows": [
+        {
+          "minSeconds": 2.5,
+          "sees": "The north entry of the map. Trucks and tanks turn off the road, all at once, to the south-west.",
+          "light": "Many headlamps in dust, white. No fire yet.",
+          "moves": "Every lamp on. Behind the first tanks there are more.",
+          "sound": "Engines, many. His voice, not bored any more.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The workshop yard with every lamp on. Nets come down, turrets drop into place, men run.",
+          "light": "Every lamp of the workshop at once, amber. For the first time nobody hides it.",
+          "moves": "Engines start one after the other.",
+          "sound": "The trip hammer stops.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieBreaksSeen": {
+      "starts": "The same before the column has reached the canvas (LieBroken)",
+      "rows": [
+        {
+          "minSeconds": 2.5,
+          "sees": "The north entry of the map. Trucks and tanks turn off the road, all at once, to the south-west.",
+          "light": "Many headlamps in dust, white. No fire yet.",
+          "moves": "Every lamp on. Behind the first tanks there are more.",
+          "sound": "Engines, many. His voice, not bored any more.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The workshop yard with every lamp on. Nets come down, turrets drop into place, men run.",
+          "light": "Every lamp of the workshop at once, amber. For the first time nobody hides it.",
+          "moves": "Engines start one after the other.",
+          "sound": "The trip hammer stops.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieBreaksLight": {
+      "starts": "Three clues, the last one a light of the workshop (LieBroken)",
+      "rows": [
+        {
+          "minSeconds": 2.5,
+          "sees": "The north entry of the map. Trucks and tanks turn off the road, all at once, to the south-west.",
+          "light": "Many headlamps in dust, white. No fire yet.",
+          "moves": "Every lamp on. Behind the first tanks there are more.",
+          "sound": "Engines, many. His voice, not bored any more.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The workshop yard with every lamp on. Nets come down, turrets drop into place, men run.",
+          "light": "Every lamp of the workshop at once, amber. For the first time nobody hides it.",
+          "moves": "Engines start one after the other.",
+          "sound": "The trip hammer stops.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieBreaksShot": {
+      "starts": "The player attacked the column (LieBroken)",
+      "rows": [
+        {
+          "minSeconds": 2.5,
+          "sees": "The north entry of the map. Trucks and tanks turn off the road, all at once, to the south-west.",
+          "light": "Many headlamps in dust, white. No fire yet.",
+          "moves": "Every lamp on. Behind the first tanks there are more.",
+          "sound": "Engines, many. His voice, not bored any more.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The workshop yard with every lamp on. Nets come down, turrets drop into place, men run.",
+          "light": "Every lamp of the workshop at once, amber. For the first time nobody hides it.",
+          "moves": "Engines start one after the other.",
+          "sound": "The trip hammer stops.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LieBreaksGuns": {
+      "starts": "The howitzers were destroyed (LieBroken)",
+      "rows": [
+        {
+          "minSeconds": 2.5,
+          "sees": "The north entry of the map. Tanks and trucks come over the plateau in one wide line.",
+          "light": "Many headlamps in dust, white. No fire yet.",
+          "moves": "Every lamp on. Behind the first tanks there are more.",
+          "sound": "Engines, many. His voice, not bored any more.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The workshop yard with every lamp on. Nets come down, turrets drop into place, men run.",
+          "light": "Every lamp of the workshop at once, amber. For the first time nobody hides it.",
+          "moves": "Engines start one after the other.",
+          "sound": "The trip hammer stops.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "VictoryHeld": {
+      "starts": "The column has left and the lie held (Won)",
+      "rows": [
+        {
+          "minSeconds": 3.2,
+          "sees": "The last truck of the column drives out over the east edge. Its red tail lamp gets small.",
+          "light": "One red tail lamp and the moon.",
+          "moves": "One soldier on the truck is asleep.",
+          "sound": "One engine, going away.",
+          "music": "Starts: PostApoOrchestra/PostApoOrchestra_LastofUs_Wav",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.4,
+          "sees": "The third hill, still burning. Nobody on it.",
+          "light": "Low red embers, no high flames. Darker than the film of the falling lie.",
+          "moves": "The last piece of the gasometer falls in.",
+          "sound": "Fire, no voices.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The workshop in the dark. The big door of the middle mill opens, and warm light falls across the yard and over the tanks.",
+          "light": "Starts with the moon alone. Then a door of amber light, the warmest picture of the mission.",
+          "moves": "The door opens at the start of the shot; the lamps of the yard follow, one by one.",
+          "sound": "A bolt, a door on rollers, then the hammer starts again.",
+          "music": "The theme, warm.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "VictoryHard": {
+      "starts": "The lie broke, but the workshop held for six minutes (WorkshopSafe, Won)",
+      "rows": [
+        {
+          "minSeconds": 4.0,
+          "sees": "The tanks drive out of the yard under their own power, some without paint, one without a turret.",
+          "light": "Lamps of the workshop from behind the tanks, muzzle flashes far off.",
+          "moves": "They keep coming.",
+          "sound": "Engines, tracks on stone.",
+          "music": "Starts: TopSecret_WW2Music/wav/Themes/Victory",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 2.5,
+          "sees": "The column of tanks on the valley road, towards the camera and past it, to the west. Behind it the mills stand empty.",
+          "light": "Headlamps on the road, the mills behind them already dark.",
+          "moves": "The last truck stops, somebody jumps on.",
+          "sound": "Engines, thinner. Guns far behind.",
+          "music": "Goes on.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "DefeatHQ": {
+      "starts": "The HQ is destroyed (Lost)",
+      "rows": [
+        {
+          "minSeconds": 8.0,
+          "sees": "The burning HQ, low from the side. The camera backs away until the dark valley behind it is in the picture.",
+          "light": "The fire is the only light near the camera; the valley behind it is moonlit.",
+          "moves": "Fire, falling parts. Two trucks leave without lamps.",
+          "sound": "One late explosion, then fire and wind.",
+          "music": "Starts at 1 s: PostApoOrchestra/PostApoOrchestra_Dystopia_Wav",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "DefeatMills": {
+      "starts": "The third mill is destroyed (Lost)",
+      "rows": [
+        {
+          "minSeconds": 8.0,
+          "sees": "Three burning mills in a row, very bright. The camera backs away. It is the brightest thing on the whole map.",
+          "light": "Three fires. Brighter than any lie was.",
+          "moves": "A roof falls in. In the yard stand tanks that nobody will finish.",
+          "sound": "Fire, then one long creak of wood.",
+          "music": "Starts at 1 s: PostApoOrchestra/PostApoOrchestra_Dystopia_Wav",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "DeathLoose1": {
+      "starts": "The first canister is torn open, at fire basket 1 (OnDeathFreed, first time in the mission)",
+      "rows": [
+        {
+          "minSeconds": 5.0,
+          "sees": "A fresh crater beside the fire basket. In it lies a torn canister, and something wet and black swells out of it.",
+          "light": "The basket burns beside it: orange from one side, moon from the other. No purple lamp; the growth is dark and wet.",
+          "moves": "Hissing vapour, the knot grows and splits. The first briars feel for the ground.",
+          "sound": "A thin hiss, then something that sounds like wet rope.",
+          "music": "None.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "DeathLoose2": {
+      "starts": "The first canister is torn open, at fire basket 2 (OnDeathFreed, first time in the mission)",
+      "rows": [
+        {
+          "minSeconds": 5.0,
+          "sees": "A fresh crater beside the fire basket. In it lies a torn canister, and something wet and black swells out of it.",
+          "light": "The basket burns beside it: orange from one side, moon from the other. No purple lamp; the growth is dark and wet.",
+          "moves": "Hissing vapour, the knot grows and splits. The first briars feel for the ground.",
+          "sound": "A thin hiss, then something that sounds like wet rope.",
+          "music": "None.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "DeathLoose3": {
+      "starts": "The first canister is torn open, at fire basket 3 (OnDeathFreed, first time in the mission)",
+      "rows": [
+        {
+          "minSeconds": 5.0,
+          "sees": "A fresh crater beside the fire basket. In it lies a torn canister, and something wet and black swells out of it.",
+          "light": "The basket burns beside it: orange from one side, moon from the other. No purple lamp; the growth is dark and wet.",
+          "moves": "Hissing vapour, the knot grows and splits. The first briars feel for the ground.",
+          "sound": "A thin hiss, then something that sounds like wet rope.",
+          "music": "None.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    }
+  },
+  "events": {
+    "Opening": [
+      {
+        "second": 0.0,
+        "do": "VEL_OpeningLamp to 1: a lamp on a pole, lit, at (400, -21600). Mills dark (VEL_Mill_1..3 state 1), lies dark (state 0).",
+        "skip": "VEL_OpeningLamp 2 (gone), mills lit (state 0)."
+      },
+      {
+        "second": 2.2,
+        "do": "A spotter plane crosses over the lamp from north to south, and flies on over the south edge.",
+        "skip": "No plane."
+      },
+      {
+        "second": 6.0,
+        "do": "The usual ring for a target on the ground around the lamp, without seconds.",
+        "skip": "No ring."
+      },
+      {
+        "second": 12.0,
+        "do": "Six shells within 1.6 s inside the ring, the normal effect without damage. First shell: VEL_OpeningLamp to 2, ring gone.",
+        "skip": "VEL_OpeningLamp 2. Six craters or none, no damage."
+      },
+      {
+        "second": 13.4,
+        "do": "Muzzle smoke at the three howitzers.",
+        "skip": "Nothing."
+      },
+      {
+        "second": 51.6,
+        "do": "Mills lit again (state 0), out of the picture; the player's own switch starts at lit.",
+        "skip": "Mills lit (state 0)."
+      }
+    ],
+    "LieFalls1": [
+      {
+        "second": 0.0,
+        "do": "VEL_Lie_1 to 2, every dummy that stands to 3, VEL_Train_1 to 2, all with effects.",
+        "skip": "The same states, instant."
+      }
+    ],
+    "LieFalls2": [
+      {
+        "second": 0.0,
+        "do": "VEL_Lie_2 to 2, every dummy that stands to 3, VEL_Train_2 to 2, all with effects.",
+        "skip": "The same states, instant."
+      }
+    ],
+    "LieFalls3": [
+      {
+        "second": 0.0,
+        "do": "VEL_Lie_3 to 2, every dummy that stands to 3, VEL_Train_3 to 2, all with effects.",
+        "skip": "The same states, instant."
+      }
+    ],
+    "GunsMove": [
+      {
+        "second": 0.0,
+        "do": "The howitzers drive off by themselves, engines already running. VEL_GunPlace_1 to 0.",
+        "skip": "The guns drive."
+      }
+    ],
+    "ColumnArrives": [
+      {
+        "second": 0.0,
+        "do": "The column drives, lamps on. No player unit fires at it by itself.",
+        "skip": "The same."
+      },
+      {
+        "second": 4.4,
+        "do": "The strip along its road appears, from the north-west to lie 3.",
+        "skip": "The strip is there."
+      }
+    ],
+    "LieBreaksClue": [
+      {
+        "second": 0.0,
+        "do": "The division enters at the north entry.",
+        "skip": "The same."
+      },
+      {
+        "second": 0.2,
+        "do": "Mills lit (state 0), the clock of six minutes starts when the film ends or is skipped.",
+        "skip": "The same."
+      }
+    ],
+    "LieBreaksSeen": [
+      {
+        "second": 0.0,
+        "do": "The division enters at the north entry.",
+        "skip": "The same."
+      },
+      {
+        "second": 0.2,
+        "do": "Mills lit (state 0), the clock of six minutes starts when the film ends or is skipped.",
+        "skip": "The same."
+      }
+    ],
+    "LieBreaksLight": [
+      {
+        "second": 0.0,
+        "do": "The division enters at the north entry.",
+        "skip": "The same."
+      },
+      {
+        "second": 0.2,
+        "do": "Mills lit (state 0), the clock of six minutes starts when the film ends or is skipped.",
+        "skip": "The same."
+      }
+    ],
+    "LieBreaksShot": [
+      {
+        "second": 0.0,
+        "do": "The division enters at the north entry.",
+        "skip": "The same."
+      },
+      {
+        "second": 0.2,
+        "do": "Mills lit (state 0), the clock of six minutes starts when the film ends or is skipped.",
+        "skip": "The same."
+      }
+    ],
+    "LieBreaksGuns": [
+      {
+        "second": 0.0,
+        "do": "The division enters at the north entry.",
+        "skip": "The same."
+      },
+      {
+        "second": 0.2,
+        "do": "Mills lit (state 0), the clock of six minutes starts when the film ends or is skipped.",
+        "skip": "The same."
+      }
+    ],
+    "VictoryHeld": [
+      {
+        "second": 0.0,
+        "do": "Lie 3 burns (state 2). The valley is dark (mills 1) and all evacuation tanks stand ready (VEL_Evacuation 1).",
+        "skip": "The same."
+      },
+      {
+        "second": 5.6,
+        "do": "The door of the middle mill opens, then mills lit (state 0).",
+        "skip": "Mills lit."
+      }
+    ],
+    "VictoryHard": [
+      {
+        "second": 0.0,
+        "do": "VEL_Evacuation to 2 with movement: the tanks drive out of the yard and west on the valley road.",
+        "skip": "VEL_Evacuation 2, instant."
+      }
+    ],
+    "DefeatHQ": [
+      {
+        "second": 0.0,
+        "do": "Look at where the HQ stood: move both focus points by the same distance.",
+        "skip": "Nothing."
+      }
+    ],
+    "DefeatMills": [
+      {
+        "second": 0.0,
+        "do": "VEL_Mill_1..3 at 2.",
+        "skip": "The same."
+      }
+    ],
+    "DeathLoose1": [
+      {
+        "second": 0.0,
+        "do": "The film starts with the 10 s warning of the site. The warning and the growth run on during the film.",
+        "skip": "The same."
+      }
+    ],
+    "DeathLoose2": [
+      {
+        "second": 0.0,
+        "do": "The film starts with the 10 s warning of the site. The warning and the growth run on during the film.",
+        "skip": "The same."
+      }
+    ],
+    "DeathLoose3": [
+      {
+        "second": 0.0,
+        "do": "The film starts with the 10 s warning of the site. The warning and the growth run on during the film.",
+        "skip": "The same."
+      }
+    ]
+  },
+  "properties": {
+    "Opening": {
+      "Shots": "((FocusStart=(X=400,Y=-21600,Z=0),FocusEnd=(X=400,Y=-21600,Z=0),YawStart=20,YawEnd=52,PitchStart=26,PitchEnd=22,ArmLengthStart=2700,ArmLengthEnd=5600,Seconds=13.4,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Lamp.Velbert_Open_Lamp\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=4.7),(FocusStart=(X=23700,Y=-21500,Z=0),FocusEnd=(X=23750,Y=-21900,Z=0),YawStart=206,YawEnd=196,PitchStart=25,PitchEnd=28,ArmLengthStart=4300,ArmLengthEnd=3600,Seconds=5.7,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Shield howitzers\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Magpie.Velbert_Open_Magpie\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=0.4),(FocusStart=(X=600,Y=-20600,Z=0),FocusEnd=(X=-300,Y=-11800,Z=900),YawStart=84,YawEnd=72,PitchStart=25,PitchEnd=30,ArmLengthStart=5600,ArmLengthEnd=9000,Seconds=6.8,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"The Rottberg\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Works.Velbert_Open_Works\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.4),(FocusStart=(X=900,Y=-12500,Z=900),FocusEnd=(X=300,Y=-9000,Z=900),YawStart=52,YawEnd=18,PitchStart=26,PitchEnd=24,ArmLengthStart=5600,ArmLengthEnd=3900,Seconds=9.0,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_1941.Velbert_Open_1941\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.4),(FocusStart=(X=-26300,Y=32700,Z=0),FocusEnd=(X=-25600,Y=34500,Z=0),YawStart=-34,YawEnd=-14,PitchStart=26,PitchEnd=22,ArmLengthStart=4400,ArmLengthEnd=3700,Seconds=9.3,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Cause.Velbert_Open_Cause\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.4),(FocusStart=(X=-6900,Y=-32600,Z=0),FocusEnd=(X=-6500,Y=-28800,Z=0),YawStart=34,YawEnd=20,PitchStart=25,PitchEnd=27,ArmLengthStart=6200,ArmLengthEnd=6400,Seconds=7.4,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"The workshop\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Workshop.Velbert_Open_Workshop\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.4),(FocusStart=(X=-7800,Y=-5800,Z=900),FocusEnd=(X=-1800,Y=6800,Z=900),YawStart=26,YawEnd=62,PitchStart=24,PitchEnd=30,ArmLengthStart=4200,ArmLengthEnd=10500,Seconds=7.8,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"The old switch room\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Open_Bunker.Velbert_Open_Bunker\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.4),(FocusStart=(X=-21000,Y=-30000,Z=0),FocusEnd=(X=-21000,Y=-29500,Z=0),YawStart=26,YawEnd=0,PitchStart=26,PitchEnd=24,ArmLengthStart=6400,ArmLengthEnd=5600,Seconds=2.6,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.4))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.2,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True,OpeningTitle=(bShowTitle=True,Texts=(Location=INVTEXT(\"Velbert\"),LocationSubtitle=INVTEXT(\"South edge of the Ruhr\"),Date=INVTEXT(\"1976\")),Presentation=(bFadeFromBlack=True),DurationSeconds=4.7))"
+    },
+    "LieFalls1": {
+      "Shots": "((FocusStart=(X=-300,Y=-10900,Z=900),FocusEnd=(X=400,Y=-9800,Z=900),YawStart=46,YawEnd=14,PitchStart=24,PitchEnd=28,ArmLengthStart=6200,ArmLengthEnd=8800,Seconds=8.3,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"The first lie is dead\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Fall_1.Velbert_Fall_1\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=1.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.0,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieFalls2": {
+      "Shots": "((FocusStart=(X=4300,Y=10800,Z=900),FocusEnd=(X=4900,Y=11800,Z=900),YawStart=-38,YawEnd=-10,PitchStart=24,PitchEnd=28,ArmLengthStart=6200,ArmLengthEnd=9000,Seconds=7.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"The second lie is dead\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Fall_2.Velbert_Fall_2\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=1.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.0,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieFalls3": {
+      "Shots": "((FocusStart=(X=11200,Y=31500,Z=900),FocusEnd=(X=10900,Y=32000,Z=900),YawStart=-56,YawEnd=-36,PitchStart=24,PitchEnd=26,ArmLengthStart=5600,ArmLengthEnd=7000,Seconds=8.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"The third lie is dead\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Fall_3.Velbert_Fall_3\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=1.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.0,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "GunsMove": {
+      "Shots": "((FocusStart=(X=24900,Y=-18000,Z=0),FocusEnd=(X=25300,Y=-15400,Z=0),YawStart=70,YawEnd=38,PitchStart=16,PitchEnd=10,ArmLengthStart=4400,ArmLengthEnd=4600,Seconds=8.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"The guns are moving\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Guns_1.Velbert_Guns_1\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=1.0))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.0,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "ColumnArrives": {
+      "Shots": "((FocusStart=(X=26600,Y=-13400,Z=0),FocusEnd=(X=25400,Y=-12700,Z=0),YawStart=126,YawEnd=112,PitchStart=25,PitchEnd=25,ArmLengthStart=4700,ArmLengthEnd=4900,Seconds=3.8,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"The inspection column\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.4),(FocusStart=(X=22700,Y=-5800,Z=0),FocusEnd=(X=21500,Y=1800,Z=0),YawStart=72,YawEnd=40,PitchStart=22,PitchEnd=16,ArmLengthStart=5600,ArmLengthEnd=6400,Seconds=6.9,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Hold your fire\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Column_Hold.Velbert_Column_Hold\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.8,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieBreaksClue": {
+      "Shots": "((FocusStart=(X=26600,Y=-14600,Z=0),FocusEnd=(X=25000,Y=-13600,Z=0),YawStart=132,YawEnd=112,PitchStart=25,PitchEnd=27,ArmLengthStart=4700,ArmLengthEnd=5800,Seconds=6.2,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"He knows\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Clue.Velbert_Break_Clue\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-6600,Y=-31500,Z=0),FocusEnd=(X=-6200,Y=-29000,Z=0),YawStart=16,YawEnd=4,PitchStart=25,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=6000,Seconds=4.7,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Hold the workshop\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieBreaksSeen": {
+      "Shots": "((FocusStart=(X=26600,Y=-14600,Z=0),FocusEnd=(X=25000,Y=-13600,Z=0),YawStart=132,YawEnd=112,PitchStart=25,PitchEnd=27,ArmLengthStart=4700,ArmLengthEnd=5800,Seconds=5.4,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"He knows\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Seen.Velbert_Break_Seen\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-6600,Y=-31500,Z=0),FocusEnd=(X=-6200,Y=-29000,Z=0),YawStart=16,YawEnd=4,PitchStart=25,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=6000,Seconds=4.7,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Hold the workshop\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieBreaksLight": {
+      "Shots": "((FocusStart=(X=26600,Y=-14600,Z=0),FocusEnd=(X=25000,Y=-13600,Z=0),YawStart=132,YawEnd=112,PitchStart=25,PitchEnd=27,ArmLengthStart=4700,ArmLengthEnd=5800,Seconds=6.8,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"He knows\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Light.Velbert_Break_Light\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-6600,Y=-31500,Z=0),FocusEnd=(X=-6200,Y=-29000,Z=0),YawStart=16,YawEnd=4,PitchStart=25,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=6000,Seconds=4.7,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Hold the workshop\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieBreaksShot": {
+      "Shots": "((FocusStart=(X=26600,Y=-14600,Z=0),FocusEnd=(X=25000,Y=-13600,Z=0),YawStart=132,YawEnd=112,PitchStart=25,PitchEnd=27,ArmLengthStart=4700,ArmLengthEnd=5800,Seconds=6.5,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"He knows\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Shot.Velbert_Break_Shot\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-6600,Y=-31500,Z=0),FocusEnd=(X=-6200,Y=-29000,Z=0),YawStart=16,YawEnd=4,PitchStart=25,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=6000,Seconds=4.7,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Hold the workshop\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LieBreaksGuns": {
+      "Shots": "((FocusStart=(X=26600,Y=-14600,Z=0),FocusEnd=(X=25000,Y=-13600,Z=0),YawStart=132,YawEnd=112,PitchStart=25,PitchEnd=27,ArmLengthStart=4700,ArmLengthEnd=5800,Seconds=6.2,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"He knows\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Guns.Velbert_Break_Guns\",VoiceLinePortrait=SovietSturmovikPilot,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-6600,Y=-31500,Z=0),FocusEnd=(X=-6200,Y=-29000,Z=0),YawStart=16,YawEnd=4,PitchStart=25,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=6000,Seconds=4.7,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"Hold the workshop\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Break_Workshop.Velbert_Break_Workshop\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "VictoryHeld": {
+      "Shots": "((FocusStart=(X=23800,Y=33000,Z=0),FocusEnd=(X=23750,Y=34600,Z=0),YawStart=108,YawEnd=98,PitchStart=16,PitchEnd=14,ArmLengthStart=4200,ArmLengthEnd=4600,Seconds=3.2,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"They are going home\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.4),(FocusStart=(X=11000,Y=32000,Z=900),FocusEnd=(X=10600,Y=31400,Z=900),YawStart=-54,YawEnd=-44,PitchStart=26,PitchEnd=29,ArmLengthStart=6600,ArmLengthEnd=7600,Seconds=2.4,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.4),(FocusStart=(X=-4900,Y=-30200,Z=0),FocusEnd=(X=-5200,Y=-29900,Z=0),YawStart=10,YawEnd=4,PitchStart=26,PitchEnd=27,ArmLengthStart=3400,ArmLengthEnd=4700,Seconds=5.0,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Win_Held.Velbert_Win_Held\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "VictoryHard": {
+      "Shots": "((FocusStart=(X=-6900,Y=-30800,Z=0),FocusEnd=(X=-8000,Y=-31600,Z=0),YawStart=34,YawEnd=52,PitchStart=25,PitchEnd=26,ArmLengthStart=4600,ArmLengthEnd=5600,Seconds=4.0,BlendInSeconds=0.8,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.4),(FocusStart=(X=-11600,Y=-31800,Z=0),FocusEnd=(X=-11800,Y=-31000,Z=0),YawStart=58,YawEnd=34,PitchStart=25,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=6800,Seconds=6.4,BlendInSeconds=0.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Win_Hard.Velbert_Win_Hard\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.4))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DefeatHQ": {
+      "Shots": "((FocusStart=(X=-21000,Y=-29600,Z=0),FocusEnd=(X=-20400,Y=-28900,Z=0),YawStart=48,YawEnd=14,PitchStart=24,PitchEnd=28,ArmLengthStart=3600,ArmLengthEnd=6800,Seconds=8.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"HQ destroyed\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Lose_HQ.Velbert_Lose_HQ\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=1.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DefeatMills": {
+      "Shots": "((FocusStart=(X=-4600,Y=-30000,Z=0),FocusEnd=(X=-5400,Y=-29600,Z=0),YawStart=34,YawEnd=8,PitchStart=25,PitchEnd=29,ArmLengthStart=5200,ArmLengthEnd=8000,Seconds=8.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"The workshop is lost\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Lose_Mills.Velbert_Lose_Mills\",VoiceLinePortrait=GermanScavengers,VoiceLineDelaySeconds=1.6))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DeathLoose1": {
+      "Shots": "((FocusStart=(X=22400,Y=-12400,Z=0),FocusEnd=(X=22100,Y=-12200,Z=0),YawStart=44,YawEnd=16,PitchStart=22,PitchEnd=22,ArmLengthStart=3000,ArmLengthEnd=4200,Seconds=6.1,BlendInSeconds=0.7,RevealRadius=9000,Title=INVTEXT(\"The Purple Death\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Death_First.Velbert_Death_First\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.7))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.7,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DeathLoose2": {
+      "Shots": "((FocusStart=(X=22400,Y=8200,Z=0),FocusEnd=(X=22200,Y=8400,Z=0),YawStart=44,YawEnd=16,PitchStart=24,PitchEnd=26,ArmLengthStart=3000,ArmLengthEnd=4300,Seconds=6.1,BlendInSeconds=0.7,RevealRadius=9000,Title=INVTEXT(\"The Purple Death\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Death_First.Velbert_Death_First\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.7))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.7,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DeathLoose3": {
+      "Shots": "((FocusStart=(X=24600,Y=30800,Z=0),FocusEnd=(X=24200,Y=31000,Z=0),YawStart=-40,YawEnd=-12,PitchStart=22,PitchEnd=22,ArmLengthStart=3000,ArmLengthEnd=4200,Seconds=6.1,BlendInSeconds=0.7,RevealRadius=9000,Title=INVTEXT(\"The Purple Death\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Velbert/Velbert_Death_First.Velbert_Death_First\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.7))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.7,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    }
+  }
+}

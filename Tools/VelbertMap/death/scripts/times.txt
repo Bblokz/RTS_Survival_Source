@@ -1,0 +1,225 @@
+# Clearing times. Written by make_scripts.py.
+3.00 exec ke * SetVelbertState 0 true
+4.00 exec VEL.Death.Salvo 1
+5.00 unit pz40 1 -9000 12000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+13.00 exec VEL.Death.Report
+18.00 exec VEL.Death.Report
+23.00 exec VEL.Death.Report
+28.00 exec VEL.Death.Report
+33.00 exec VEL.Death.Report
+38.00 exec VEL.Death.Report
+43.00 exec VEL.Death.Report
+48.00 exec VEL.Death.Report
+53.00 exec VEL.Death.Report
+58.00 exec VEL.Death.Report
+63.00 exec VEL.Death.Report
+68.00 exec VEL.Death.Report
+73.00 exec VEL.Death.Report
+78.00 exec VEL.Death.Report
+83.00 exec VEL.Death.Report
+88.00 exec VEL.Death.Report
+93.00 exec VEL.Death.Report
+98.00 exec VEL.Death.Report
+103.00 exec VEL.Death.Report
+108.00 exec VEL.Death.Report
+113.00 exec VEL.Death.Report
+118.00 exec VEL.Death.Report
+123.00 exec VEL.Death.Report
+128.00 exec VEL.Death.Report
+133.00 exec VEL.Death.Report
+138.00 exec VEL.Death.Report
+138.00 report pz4
+139.00 move pz40 14000 -14000
+148.00 exec ke * SetVelbertState 0 true
+149.00 exec VEL.Death.Salvo 1
+150.00 unit three0 1 -9000 12000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+150.00 unit three1 1 -8900 12900 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+150.00 unit three2 1 -8900 11100 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+158.00 exec VEL.Death.Report
+163.00 exec VEL.Death.Report
+168.00 exec VEL.Death.Report
+173.00 exec VEL.Death.Report
+178.00 exec VEL.Death.Report
+183.00 exec VEL.Death.Report
+188.00 exec VEL.Death.Report
+193.00 exec VEL.Death.Report
+198.00 exec VEL.Death.Report
+203.00 exec VEL.Death.Report
+208.00 exec VEL.Death.Report
+213.00 exec VEL.Death.Report
+218.00 exec VEL.Death.Report
+223.00 exec VEL.Death.Report
+228.00 exec VEL.Death.Report
+233.00 exec VEL.Death.Report
+238.00 exec VEL.Death.Report
+243.00 exec VEL.Death.Report
+248.00 exec VEL.Death.Report
+253.00 exec VEL.Death.Report
+258.00 exec VEL.Death.Report
+263.00 exec VEL.Death.Report
+268.00 exec VEL.Death.Report
+273.00 exec VEL.Death.Report
+278.00 exec VEL.Death.Report
+283.00 exec VEL.Death.Report
+283.00 report three
+284.00 move three0 14000 -13100
+284.00 move three1 14000 -12200
+284.00 move three2 14000 -11300
+293.00 exec ke * SetVelbertState 0 true
+294.00 exec VEL.Death.Salvo 1
+295.00 unit jager0 1 -9300 12000 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/JagerTrupp/Squad_Ger_JagerTrupp.Squad_Ger_JagerTrupp_C
+303.00 exec VEL.Death.Report
+305.00 attack jager0 Velbert_Demeter_1_3
+308.00 exec VEL.Death.Report
+313.00 exec VEL.Death.Report
+318.00 exec VEL.Death.Report
+323.00 exec VEL.Death.Report
+328.00 exec VEL.Death.Report
+333.00 exec VEL.Death.Report
+338.00 exec VEL.Death.Report
+343.00 exec VEL.Death.Report
+348.00 exec VEL.Death.Report
+353.00 exec VEL.Death.Report
+358.00 exec VEL.Death.Report
+363.00 exec VEL.Death.Report
+368.00 exec VEL.Death.Report
+373.00 exec VEL.Death.Report
+378.00 exec VEL.Death.Report
+383.00 exec VEL.Death.Report
+388.00 exec VEL.Death.Report
+393.00 exec VEL.Death.Report
+398.00 exec VEL.Death.Report
+403.00 exec VEL.Death.Report
+408.00 exec VEL.Death.Report
+413.00 exec VEL.Death.Report
+418.00 exec VEL.Death.Report
+423.00 exec VEL.Death.Report
+428.00 exec VEL.Death.Report
+428.00 report jager
+429.00 move jager0 14000 -12200
+438.00 exec ke * SetVelbertState 0 true
+439.00 exec VEL.Death.Salvo 1
+440.00 unit lmg0 1 -9300 12000 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+448.00 exec VEL.Death.Report
+450.00 attack lmg0 Velbert_Demeter_1_4
+453.00 exec VEL.Death.Report
+458.00 exec VEL.Death.Report
+463.00 exec VEL.Death.Report
+468.00 exec VEL.Death.Report
+473.00 exec VEL.Death.Report
+478.00 exec VEL.Death.Report
+483.00 exec VEL.Death.Report
+488.00 exec VEL.Death.Report
+493.00 exec VEL.Death.Report
+498.00 exec VEL.Death.Report
+503.00 exec VEL.Death.Report
+508.00 exec VEL.Death.Report
+513.00 exec VEL.Death.Report
+518.00 exec VEL.Death.Report
+523.00 exec VEL.Death.Report
+528.00 exec VEL.Death.Report
+533.00 exec VEL.Death.Report
+538.00 exec VEL.Death.Report
+543.00 exec VEL.Death.Report
+548.00 exec VEL.Death.Report
+553.00 exec VEL.Death.Report
+558.00 exec VEL.Death.Report
+563.00 exec VEL.Death.Report
+568.00 exec VEL.Death.Report
+573.00 exec VEL.Death.Report
+573.00 report lmg
+574.00 move lmg0 14000 -11300
+583.00 exec ke * SetVelbertState 0 true
+584.00 exec VEL.Death.Salvo 1
+585.00 unit flame0 1 -9300 12000 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+593.00 exec VEL.Death.Report
+595.00 attack flame0 Velbert_Demeter_1_5
+598.00 exec VEL.Death.Report
+603.00 exec VEL.Death.Report
+608.00 exec VEL.Death.Report
+613.00 exec VEL.Death.Report
+618.00 exec VEL.Death.Report
+623.00 exec VEL.Death.Report
+628.00 exec VEL.Death.Report
+633.00 exec VEL.Death.Report
+638.00 exec VEL.Death.Report
+643.00 exec VEL.Death.Report
+648.00 exec VEL.Death.Report
+653.00 exec VEL.Death.Report
+658.00 exec VEL.Death.Report
+663.00 exec VEL.Death.Report
+668.00 exec VEL.Death.Report
+673.00 exec VEL.Death.Report
+678.00 exec VEL.Death.Report
+683.00 exec VEL.Death.Report
+688.00 exec VEL.Death.Report
+693.00 exec VEL.Death.Report
+698.00 exec VEL.Death.Report
+703.00 exec VEL.Death.Report
+708.00 exec VEL.Death.Report
+713.00 exec VEL.Death.Report
+718.00 exec VEL.Death.Report
+718.00 report flame
+719.00 move flame0 14000 -10400
+728.00 exec ke * SetVelbertState 0 true
+729.00 exec VEL.Death.Salvo 1
+730.00 unit hetzer0 1 -9300 12000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Flame/Ger_Vehicle_Hetzer_Flame.Ger_Vehicle_Hetzer_Flame_C
+738.00 exec VEL.Death.Report
+740.00 attack hetzer0 Velbert_Demeter_1_6
+743.00 exec VEL.Death.Report
+748.00 exec VEL.Death.Report
+753.00 exec VEL.Death.Report
+758.00 exec VEL.Death.Report
+763.00 exec VEL.Death.Report
+768.00 exec VEL.Death.Report
+773.00 exec VEL.Death.Report
+778.00 exec VEL.Death.Report
+783.00 exec VEL.Death.Report
+788.00 exec VEL.Death.Report
+793.00 exec VEL.Death.Report
+798.00 exec VEL.Death.Report
+803.00 exec VEL.Death.Report
+808.00 exec VEL.Death.Report
+813.00 exec VEL.Death.Report
+818.00 exec VEL.Death.Report
+823.00 exec VEL.Death.Report
+828.00 exec VEL.Death.Report
+833.00 exec VEL.Death.Report
+838.00 exec VEL.Death.Report
+843.00 exec VEL.Death.Report
+848.00 exec VEL.Death.Report
+853.00 exec VEL.Death.Report
+858.00 exec VEL.Death.Report
+863.00 exec VEL.Death.Report
+863.00 report hetzer
+864.00 move hetzer0 14000 -9500
+873.00 exec ke * SetVelbertState 0 true
+874.00 exec VEL.Death.Salvo 1
+883.00 exec VEL.Death.Report
+888.00 exec VEL.Death.Report
+893.00 exec VEL.Death.Report
+898.00 exec VEL.Death.Report
+903.00 exec VEL.Death.Report
+908.00 exec VEL.Death.Report
+913.00 exec VEL.Death.Report
+918.00 exec VEL.Death.Report
+923.00 exec VEL.Death.Report
+928.00 exec VEL.Death.Report
+933.00 exec VEL.Death.Report
+938.00 exec VEL.Death.Report
+943.00 exec VEL.Death.Report
+948.00 exec VEL.Death.Report
+953.00 exec VEL.Death.Report
+958.00 exec VEL.Death.Report
+963.00 exec VEL.Death.Report
+968.00 exec VEL.Death.Report
+973.00 exec VEL.Death.Report
+978.00 exec VEL.Death.Report
+983.00 exec VEL.Death.Report
+988.00 exec VEL.Death.Report
+993.00 exec VEL.Death.Report
+998.00 exec VEL.Death.Report
+1003.00 exec VEL.Death.Report
+1008.00 exec VEL.Death.Report
+1008.00 report nobody
+1018.00 quit

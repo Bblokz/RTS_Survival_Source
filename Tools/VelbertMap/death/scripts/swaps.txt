@@ -1,0 +1,20 @@
+# States of the three new sites. Written by make_scripts.py.
+3.00 exec VEL.Death.Report
+4.00 exec VEL.Death.Light 1
+6.00 exec VEL.Death.Report
+7.00 exec VEL.Death.Salvo 1
+8.00 exec VEL.Death.Report
+9.00 exec VEL.Death.Light 2
+11.00 exec VEL.Death.Report
+12.00 exec VEL.Death.Salvo 2
+13.00 exec VEL.Death.Report
+14.00 exec VEL.Death.Light 3
+16.00 exec VEL.Death.Report
+17.00 exec VEL.Death.Salvo 3
+18.00 exec VEL.Death.Report
+34.00 exec VEL.Death.Report
+35.00 exec VEL.Death.End
+37.00 exec VEL.Death.Report
+38.00 exec ke * SetVelbertState 0 true
+40.00 exec VEL.Death.Report
+41.00 quit

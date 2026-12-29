@@ -1,0 +1,28 @@
+# Tanks over the wagon and the trees. Written by make_scripts.py.
+3.00 exec getall VelbertLivingProp Tags
+3.00 unit wagoner 2 22990 -14200 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+3.00 unit woodman 2 24300 8070 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+8.00 report c8
+9.00 move wagoner 22990 -11200
+9.00 move woodman 22500 7850
+10.00 report c10
+12.00 report c12
+14.00 report c14
+16.00 report c16
+18.00 report c18
+20.00 report c20
+22.00 move woodman 20400 8000
+22.00 report c22
+24.00 report c24
+26.00 report c26
+28.00 report c28
+30.00 report c30
+32.00 report c32
+34.00 report c34
+36.00 report c36
+38.00 report c38
+40.00 report c40
+42.00 report c42
+44.00 report c44
+45.00 exec getall VelbertLivingProp Tags
+46.00 quit

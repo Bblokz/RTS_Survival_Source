@@ -1,0 +1,61 @@
+# The three stories on the copy of Ger_Velbert. Written by make_scripts.py.
+1.00 exec scalability 3
+1.20 exec ShowFlag.PostProcessMaterial 0
+3.00 view 22400 -12400 0 3000 -58 0 90
+12.00 shot 01_site1_usual
+12.50 view 22400 -12400 0 1700 -42 0 90
+15.50 shot 02_site1_close
+16.00 view 22400 -12400 0 5200 -58 0 90
+19.00 shot 03_site1_wide
+19.50 view 22400 8200 0 3000 -58 0 90
+28.50 shot 04_site2_usual
+29.00 view 22400 8200 0 1700 -42 0 90
+32.00 shot 05_site2_close
+32.50 view 22400 8200 0 5200 -58 0 90
+35.50 shot 06_site2_wide
+36.00 view 24600 30800 0 3000 -58 0 90
+45.00 shot 07_site3_usual
+45.50 view 24600 30800 0 1700 -42 0 90
+48.50 shot 08_site3_close
+49.00 view 24600 30800 0 5200 -58 0 90
+52.00 shot 09_site3_wide
+52.50 view -24300 35200 0 3000 -58 0 90
+61.50 shot 10_dead_usual
+62.00 view 24350 30550 0 1300 -45 0 90
+68.00 shot 23_shelter_close
+68.50 view -19400 30600 0 3000 -58 0 90
+77.50 shot 24_post_usual
+78.00 view -19400 30600 0 1700 -42 0 90
+81.50 shot 25_post_close
+83.00 exec VEL.Death.Light 1
+83.00 view 22400 -12400 0 3000 -58 0 90
+90.00 shot 11_site1_lit
+90.50 exec VEL.Death.Salvo 1
+90.50 view 22400 -12400 0 1700 -42 0 90
+94.50 shot 12_site1_torn
+95.00 view 22400 -12400 0 3000 -58 0 90
+117.00 shot 13_site1_grown
+117.50 exec VEL.Death.Light 2
+117.50 view 22400 8200 0 3000 -58 0 90
+124.50 shot 14_site2_lit
+125.00 exec VEL.Death.Salvo 2
+125.00 view 22400 8200 0 1700 -42 0 90
+129.00 shot 15_site2_torn
+129.50 view 22400 8200 0 3000 -58 0 90
+151.50 shot 16_site2_grown
+152.00 exec VEL.Death.Light 3
+152.00 view 24600 30800 0 3000 -58 0 90
+159.00 shot 17_site3_lit
+159.50 exec VEL.Death.Salvo 3
+159.50 view 24600 30800 0 1700 -42 0 90
+163.50 shot 18_site3_torn
+164.00 view 24600 30800 0 3000 -58 0 90
+186.00 shot 19_site3_grown
+186.50 exec VEL.Death.End
+186.50 view 22400 -12400 0 1700 -42 0 90
+210.50 shot 20_site1_husk
+211.00 view 22400 8200 0 1700 -42 0 90
+217.00 shot 21_site2_husk
+217.50 view 24600 30800 0 1700 -42 0 90
+223.50 shot 22_site3_husk
+225.00 quit

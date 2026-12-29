@@ -1,0 +1,18 @@
+# The first seconds of the skin, when its shader is known already. Then sacks, bars and the thicker roots.
+1.00 exec scalability 3
+1.20 exec ShowFlag.PostProcessMaterial 0
+3.00 view 22820 -12900 0 420 -52 0 50
+14.00 shot 01_sacks
+14.50 view 22400 -12400 0 3000 -58 0 90
+15.00 exec VEL.Death.Salvo 1
+24.00 shot 02_warning
+25.20 shot 03_open
+25.60 shot 04_open
+26.20 shot 05_open
+27.50 shot 06_open
+30.00 shot 07_open
+40.00 view 22400 -10900 0 1700 -50 0 90
+48.00 shot 08_rim_east
+48.50 view 20900 -12400 0 1300 -48 0 90
+52.00 shot 09_rim_south
+53.00 quit

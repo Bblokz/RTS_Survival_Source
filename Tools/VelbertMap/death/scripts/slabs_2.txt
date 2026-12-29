@@ -1,0 +1,22 @@
+# The same opening in a new process: its shaders are known on this machine already.
+1.00 exec scalability 3
+1.20 exec ShowFlag.PostProcessMaterial 0
+3.00 view 22400 -12400 0 3000 -58 0 90
+15.00 exec VEL.Death.Salvo 1
+23.50 shot n_08.5
+24.00 shot n_09.0
+24.50 shot n_09.5
+25.00 shot n_10.0
+25.50 shot n_10.5
+26.00 shot n_11.0
+26.50 shot n_11.5
+27.00 shot n_12.0
+27.50 shot n_12.5
+28.00 shot n_13.0
+28.50 shot n_13.5
+29.00 shot n_14.0
+29.50 shot n_14.5
+30.00 shot n_15.0
+30.50 shot n_15.5
+31.00 shot n_16.0
+33.00 quit

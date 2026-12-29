@@ -1,0 +1,16 @@
+[
+ {
+  "name": "SoilOld",
+  "base": "V:/RR_Velbert/death/textures/T_VEL_DTH_SoilOld_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/T_VEL_DTH_SoilOld_N.png",
+  "orm": "V:/RR_Velbert/death/textures/T_VEL_DTH_SoilOld_ORM.png",
+  "has_metal": false
+ },
+ {
+  "name": "VEL_DTH_Story",
+  "base": "V:/RR_Velbert/death/textures/T_VEL_DTH_Story_BC.png",
+  "normal": "V:/RR_Velbert/death/textures/T_VEL_DTH_Story_N.png",
+  "orm": "V:/RR_Velbert/death/textures/T_VEL_DTH_Story_ORM.png",
+  "has_metal": true
+ }
+]

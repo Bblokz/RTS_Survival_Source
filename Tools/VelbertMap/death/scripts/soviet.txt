@@ -1,0 +1,22 @@
+# Only Soviet units in the growth. Written by make_scripts.py.
+3.00 exec VEL.Death.Salvo 1
+4.00 unit squad 2 -11400 12600 180 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+4.00 unit tank 2 -11300 11200 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+12.00 report s12
+12.00 exec VEL.Death.Report
+15.00 report s15
+18.00 report s18
+18.00 exec VEL.Death.Report
+21.00 report s21
+24.00 report s24
+24.00 exec VEL.Death.Report
+27.00 report s27
+30.00 report s30
+30.00 exec VEL.Death.Report
+33.00 report s33
+36.00 report s36
+36.00 exec VEL.Death.Report
+39.00 report s39
+42.00 report s42
+42.00 exec VEL.Death.Report
+45.00 quit

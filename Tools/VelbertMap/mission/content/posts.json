@@ -1,0 +1,53 @@
+{
+ "about": "Every place where a unit of Shield stands, drawn by hand in groups. cm (north, east), yaw 0 = north, 90 = east. Order = order of use. guns_1 to guns_3: the howitzer pads of V:/RR_Velbert/guns/pads.json first, then the escort beside the entry lanes.",
+ "posts": {
+  "g_control": [
+   {"at": [-8700, -8500], "yaw": -130, "fits": "gun", "position": "looks down the ramp of hill 1"},
+   {"at": [-7300, -8700], "yaw": -120, "fits": "squad", "position": "beside the machine gun"},
+   {"at": [-8900, -6900], "yaw": -150, "fits": "squad", "position": "between machine gun and bunker"},
+   {"at": [-6300, -4500], "yaw": 180, "fits": "squad", "position": "behind the bunker"}],
+  "g_guns": [
+   {"at": [20900, -22600], "yaw": -170, "fits": "gun", "position": "west half of the gun line"},
+   {"at": [20800, -20700], "yaw": 175, "fits": "gun", "position": "east half of the gun line"},
+   {"at": [21500, -24900], "yaw": -165, "fits": "vehicle", "position": "left end of the line"},
+   {"at": [21500, -18500], "yaw": 160, "fits": "vehicle", "position": "right end of the line"},
+   {"at": [22600, -16700], "yaw": 150, "fits": "vehicle", "position": "looks to the ramp of hill 1"},
+   {"at": [20300, -23700], "yaw": -170, "fits": "squad", "position": "in front of the left end"},
+   {"at": [20200, -19500], "yaw": 170, "fits": "squad", "position": "in front of the right end"},
+   {"at": [19800, -21600], "yaw": 180, "fits": "squad", "position": "outpost"}],
+  "g_south": [
+   {"at": [-13300, 4300], "yaw": -90, "fits": "squad", "position": "north of the bridge head"},
+   {"at": [-15700, 4300], "yaw": -90, "fits": "squad", "position": "south of the bridge head"},
+   {"at": [-12300, 5900], "yaw": -100, "fits": "vehicle", "position": "second line of the bridge head"}],
+  "g_north": [
+   {"at": [18700, 11900], "yaw": 180, "fits": "gun", "position": "south of the road, looks to hill 2"},
+   {"at": [18900, 10500], "yaw": -170, "fits": "squad", "position": "left of the machine gun"},
+   {"at": [18900, 13300], "yaw": 170, "fits": "squad", "position": "right of the machine gun"},
+   {"at": [23300, 11200], "yaw": -165, "fits": "vehicle", "position": "north of the road"},
+   {"at": [23200, 13000], "yaw": 180, "fits": "vehicle", "position": "north of the road"}],
+  "g_post": [
+   {"at": [-20300, 27500], "yaw": -90, "fits": "gun", "position": "before the tower"},
+   {"at": [-18900, 27700], "yaw": -80, "fits": "vehicle", "position": "north of the machine gun"},
+   {"at": [-18300, 30300], "yaw": -20, "fits": "vehicle", "position": "looks to the road"},
+   {"at": [-21700, 30800], "yaw": -110, "fits": "squad", "position": "south side of the tower"},
+   {"at": [-19300, 31000], "yaw": -40, "fits": "squad", "position": "north side of the tower"}],
+  "guns_1": [
+   {"at": [23600, -23200], "yaw": -166.3, "fits": "vehicle", "position": "pad A"},
+   {"at": [23950, -21800], "yaw": -163.8, "fits": "vehicle", "position": "pad B"},
+   {"at": [23600, -20400], "yaw": -161.0, "fits": "vehicle", "position": "pad C"},
+   {"at": [25300, -18500], "yaw": 180, "fits": "vehicle", "position": "escort, east of the lanes"},
+   {"at": [23200, -18500], "yaw": 170, "fits": "vehicle", "position": "escort, east of the place"}],
+  "guns_2": [
+   {"at": [26500, 1180], "yaw": 155.8, "fits": "vehicle", "position": "pad A"},
+   {"at": [26850, 2620], "yaw": 159.3, "fits": "vehicle", "position": "pad B"},
+   {"at": [26300, 3960], "yaw": 161.9, "fits": "vehicle", "position": "pad C"},
+   {"at": [25600, 6300], "yaw": 180, "fits": "vehicle", "position": "escort, east of the place"},
+   {"at": [27200, 6500], "yaw": 170, "fits": "vehicle", "position": "escort, east of the place"}],
+  "guns_3": [
+   {"at": [28050, 25340], "yaw": 158.7, "fits": "vehicle", "position": "pad A"},
+   {"at": [27650, 26680], "yaw": 162.3, "fits": "vehicle", "position": "pad B"},
+   {"at": [28100, 27940], "yaw": 166.6, "fits": "vehicle", "position": "pad C"},
+   {"at": [28300, 29900], "yaw": 180, "fits": "vehicle", "position": "escort, east of the place"},
+   {"at": [28600, 31500], "yaw": 170, "fits": "vehicle", "position": "escort, east of the place"}]
+ }
+}

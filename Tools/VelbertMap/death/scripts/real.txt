@@ -1,0 +1,119 @@
+# The three attack lanes on the real map. Written by make_scripts.py.
+2.00 unit harv 1 17600 -9900 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer1/Ger_Harvester_Panzer1.Ger_Harvester_Panzer1_C
+2.00 unit guard 1 20300 -12200 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+2.00 unit gtank 1 20300 -11200 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+4.00 exec VEL.Death.Light 1
+8.00 report r8
+8.00 exec VEL.Death.Report
+9.00 exec VEL.Death.Salvo 1
+11.00 report r11
+13.00 move guard 15000 -10900
+13.00 move gtank 14000 -10900
+14.00 report r14
+14.00 exec VEL.Death.Report
+16.00 unit wtank1 2 29000 -14700 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+16.00 unit wmen1 2 29300 -14000 180 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+17.00 report r17
+20.00 report r20
+20.00 exec VEL.Death.Report
+22.00 move wtank1 12000 -10700
+22.00 move wmen1 12000 -10700
+23.00 report r23
+26.00 report r26
+26.00 exec VEL.Death.Report
+29.00 report r29
+32.00 report r32
+32.00 exec VEL.Death.Report
+35.00 report r35
+38.00 report r38
+38.00 exec VEL.Death.Report
+41.00 report r41
+44.00 report r44
+44.00 exec VEL.Death.Report
+47.00 report r47
+50.00 report r50
+50.00 exec VEL.Death.Report
+53.00 report r53
+56.00 report r56
+56.00 exec VEL.Death.Report
+59.00 report r59
+62.00 report r62
+62.00 exec VEL.Death.Report
+64.00 unit dry2 2 21200 3000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+64.00 exec VEL.Death.Light 2
+65.00 move dry2 12000 12200
+65.00 report r65
+68.00 report r68
+68.00 exec VEL.Death.Report
+69.00 exec VEL.Death.Salvo 2
+71.00 report r71
+74.00 report r74
+74.00 exec VEL.Death.Report
+76.00 unit wtank2 2 21200 3000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+76.00 unit wmen2 2 21500 3700 180 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+77.00 report r77
+80.00 report r80
+80.00 exec VEL.Death.Report
+82.00 move wtank2 12000 12200
+82.00 move wmen2 12000 12200
+83.00 report r83
+86.00 report r86
+86.00 exec VEL.Death.Report
+89.00 report r89
+92.00 report r92
+92.00 exec VEL.Death.Report
+95.00 report r95
+98.00 report r98
+98.00 exec VEL.Death.Report
+101.00 report r101
+104.00 report r104
+104.00 exec VEL.Death.Report
+107.00 report r107
+110.00 report r110
+110.00 exec VEL.Death.Report
+113.00 report r113
+116.00 report r116
+116.00 exec VEL.Death.Report
+119.00 report r119
+122.00 report r122
+122.00 exec VEL.Death.Report
+124.00 unit dry3 2 23900 25600 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+124.00 exec VEL.Death.Light 3
+125.00 move dry3 17000 31900
+125.00 report r125
+128.00 report r128
+128.00 exec VEL.Death.Report
+129.00 exec VEL.Death.Salvo 3
+131.00 report r131
+134.00 report r134
+134.00 exec VEL.Death.Report
+136.00 unit wtank3 2 23900 25600 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+136.00 unit wmen3 2 24200 26300 180 /Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C
+137.00 report r137
+140.00 report r140
+140.00 exec VEL.Death.Report
+142.00 move wtank3 17000 31900
+142.00 move wmen3 17000 31900
+143.00 report r143
+146.00 report r146
+146.00 exec VEL.Death.Report
+149.00 report r149
+152.00 report r152
+152.00 exec VEL.Death.Report
+155.00 report r155
+158.00 report r158
+158.00 exec VEL.Death.Report
+161.00 report r161
+164.00 report r164
+164.00 exec VEL.Death.Report
+167.00 report r167
+170.00 report r170
+170.00 exec VEL.Death.Report
+173.00 report r173
+176.00 report r176
+176.00 exec VEL.Death.Report
+179.00 report r179
+182.00 report r182
+182.00 exec VEL.Death.Report
+185.00 report r185
+188.00 quit

@@ -1,0 +1,44 @@
+# Both sides. Written by make_scripts.py.
+3.00 exec VEL.Death.Light 1
+4.00 exec VEL.Death.Report
+5.00 exec VEL.Death.Salvo 1
+6.00 unit ours 1 -10900 12700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+6.00 unit theirs 2 -12700 13100 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+6.00 unit away 1 -11000 16800 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer1/Ger_Harvester_Panzer1.Ger_Harvester_Panzer1_C
+6.00 unit through 1 -7700 11100 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer1/Ger_Harvester_Panzer1.Ger_Harvester_Panzer1_C
+12.00 report t12
+12.00 exec VEL.Death.Report
+16.00 report t16
+16.00 exec VEL.Death.Report
+20.00 report t20
+20.00 exec VEL.Death.Report
+24.00 move through -16300 11100
+24.00 report t24
+24.00 exec VEL.Death.Report
+28.00 report t28
+28.00 exec VEL.Death.Report
+32.00 report t32
+32.00 exec VEL.Death.Report
+36.00 report t36
+36.00 exec VEL.Death.Report
+40.00 report t40
+40.00 exec VEL.Death.Report
+44.00 report t44
+44.00 exec VEL.Death.Report
+48.00 report t48
+48.00 exec VEL.Death.Report
+52.00 report t52
+52.00 exec VEL.Death.Report
+56.00 report t56
+56.00 exec VEL.Death.Report
+60.00 report t60
+60.00 exec VEL.Death.Report
+64.00 report t64
+64.00 exec VEL.Death.Report
+68.00 report t68
+68.00 exec VEL.Death.Report
+72.00 report t72
+72.00 exec VEL.Death.Report
+76.00 report t76
+76.00 exec VEL.Death.Report
+82.00 quit
