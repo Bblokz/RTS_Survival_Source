@@ -1,10 +1,14 @@
 """PIE test of URTSHostBoundSpotSubsystem on Ger_Berlin (throwaway editor built with the subsystem; never saves).
 Kills the three hosts the way the game does: damage for the power bay and the church tower, the scavenge-finish call
 (TriggerDestroyActor Scavenging) for the bus. Then asserts their spots fade out and are destroyed, and that the other
-seven spots keep playing. Prints SND_HOSTTEST lines and a final PASS / FAIL. Run through sc_cmd.py."""
+spots keep playing. The expected links come from sc_links.py, not from the map: a link that is missing on the map is a FAIL. Prints SND_HOSTTEST lines and a final PASS / FAIL. Run through sc_cmd.py."""
+import sys
 import time
 
 import unreal
+
+sys.path.insert(0, "D:/UE5Projects/RTS_Survival/Source/Tools/BerlinMap/soundscape")
+import sc_links
 
 LES = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 UES = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
@@ -28,16 +32,6 @@ def spot_sounds():
     return {a.get_actor_label(): a for a in unreal.GameplayStatics.get_all_actors_with_tag(world(), "BerlinSoundscape")}
 
 
-def linked_labels(labels):
-    """Spot actor label -> host label, from the SpotOf_ tags."""
-    out = {}
-    for label, actor in labels.items():
-        for tag in actor.tags:
-            if str(tag).startswith("SpotOf_"):
-                out[label] = str(tag)[len("SpotOf_"):]
-    return out
-
-
 def tick():
     now = time.time()
     if S["phase"] == "start":
@@ -50,8 +44,10 @@ def tick():
         unreal.GameplayStatics.set_game_paused(world(), False)
         spots = spot_sounds()
         # Only the spots of the three hosts killed here (round 2 spots are linked to other hosts: sc2_test.py).
-        S["linked"] = {l: h for l, h in linked_labels(spots).items() if h in HOSTS}
-        say("spot actors %d, linked %s" % (len(spots), S["linked"]))
+        S["linked"] = {spot: host for host, names in sc_links.ROUND_1.items() for spot in names}
+        S["fails"] += sc_links.problems(by_label().values())
+        S["fails"] += ["%s missing in PIE" % spot for spot in S["linked"] if spot not in spots]
+        say("spot actors %d, to end %s" % (len(spots), S["linked"]))
         for label, actor in sorted(spots.items()):
             if isinstance(actor, unreal.AmbientSound) and not actor.audio_component.is_playing():
                 S["fails"].append("%s not playing before the kills" % label)

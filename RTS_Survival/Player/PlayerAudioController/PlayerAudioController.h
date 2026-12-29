@@ -275,6 +275,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Audio")
 	USoundBase* GetNextVoiceLine(ERTSVoiceLineUnitType UnitType, ERTSVoiceLine VoiceLineType);
 
+	/** @return Whether the crew of this unit has all its recordings of the line. Reports no error when it has not. */
+	bool GetHasVoiceLine(const AActor* Unit, ERTSVoiceLine VoiceLineType) const;
+
 	/**
 	 * @brief Init the pause times for the audio controller.
 	 * @param ExtraPauseTimes Extra time to add after a voice line of a type has finished that indicates how much longer

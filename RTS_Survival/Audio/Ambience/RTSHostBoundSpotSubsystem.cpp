@@ -5,12 +5,15 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 
 #include "Components/AudioComponent.h"
+#include "Components/LightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinFallSubsystem.h"
 #include "RTS_Survival/RTSComponents/HealthInterface/HealthBarOwner.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "TimerManager.h"
 
 namespace RTSHostBoundSpot
 {
@@ -22,6 +25,9 @@ namespace RTSHostBoundSpot
 
 	// Seconds after the host died that the spot actors are destroyed: the fade is done and live particles have ended.
 	constexpr float DestroySpotAfterSeconds = 8.f;
+
+	// Only these spots end in parts. Other things on a ruin (banners, curtains) are let down by the ruin itself.
+	const FString HouseFireKeyPrefix = TEXT("PARATMO_");
 
 	/** The key of a tag with this prefix, or NAME_None. */
 	FName GetKeyFromTag(const FName Tag, const FString& Prefix)
@@ -59,6 +65,11 @@ void URTSHostBoundSpotSubsystem::Deinitialize()
 		{
 			Spot.M_Host->OnDestroyed.RemoveDynamic(this, &URTSHostBoundSpotSubsystem::OnHostDestroyed);
 		}
+	}
+	const UWorld* World = GetWorld();
+	if (URuinFallSubsystem* RuinFall = World ? World->GetSubsystem<URuinFallSubsystem>() : nullptr)
+	{
+		RuinFall->OnSectionLoosened.RemoveAll(this);
 	}
 	M_Spots.Empty();
 	Super::Deinitialize();
@@ -115,6 +126,114 @@ void URTSHostBoundSpotSubsystem::BindSpotsInWorld(UWorld& InWorld)
 		Spot.M_SpotActors = MoveTemp(Pair.Value);
 		const int32 SpotIndex = M_Spots.Add(MoveTemp(Spot));
 		BindHostDeath(SpotIndex);
+	}
+
+	URuinFallSubsystem* RuinFall = InWorld.GetSubsystem<URuinFallSubsystem>();
+	if (not IsValid(RuinFall))
+	{
+		return;
+	}
+	RuinFall->OnSectionLoosened.AddUObject(this, &URTSHostBoundSpotSubsystem::OnRuinSectionLoosened);
+	for (int32 SpotIndex = 0; SpotIndex < M_Spots.Num(); ++SpotIndex)
+	{
+		BindSpotToSections(SpotIndex);
+	}
+}
+
+void URTSHostBoundSpotSubsystem::BindSpotToSections(const int32 SpotIndex)
+{
+	FRTSHostBoundSpot& Spot = M_Spots[SpotIndex];
+	const AActor* Host = Spot.M_Host.Get();
+	const UWorld* World = GetWorld();
+	const URuinFallSubsystem* RuinFall = World ? World->GetSubsystem<URuinFallSubsystem>() : nullptr;
+	if (not IsValid(Host) || not IsValid(RuinFall) || not URuinFallSubsystem::GetIsSectionRuin(*Host)
+		|| not Spot.M_Key.ToString().StartsWith(RTSHostBoundSpot::HouseFireKeyPrefix))
+	{
+		return;
+	}
+	for (const TWeakObjectPtr<AActor>& SpotActor : Spot.M_SpotActors)
+	{
+		Spot.M_ActorSections.Add(SpotActor.IsValid()
+			? RuinFall->GetSectionAt(*Host, SpotActor->GetActorLocation())
+			: INDEX_NONE);
+	}
+	// A guest who joined again can get the old falls before this runs. A copy: ending a section changes the spot.
+	const TArray<int32> Sections = Spot.M_ActorSections;
+	for (const int32 Section : Sections)
+	{
+		if (Section != INDEX_NONE && not RuinFall->GetIsSectionStanding(*Host, Section))
+		{
+			EndSpotOnSection(SpotIndex, Section, true);
+		}
+	}
+}
+
+void URTSHostBoundSpotSubsystem::OnRuinSectionLoosened(const FRuinSectionEvent& Event)
+{
+	const AActor* Ruin = Event.Ruin.Get();
+	if (Ruin == nullptr)
+	{
+		return;
+	}
+	for (int32 SpotIndex = 0; SpotIndex < M_Spots.Num(); ++SpotIndex)
+	{
+		if (M_Spots[SpotIndex].M_Host.Get() != Ruin || M_Spots[SpotIndex].M_ActorSections.IsEmpty())
+		{
+			continue;
+		}
+		if (Event.bWasLast)
+		{
+			EndSpot(SpotIndex, Event.bSilentCopy);
+			continue;
+		}
+		EndSpotOnSection(SpotIndex, Event.Section, Event.bSilentCopy);
+	}
+}
+
+void URTSHostBoundSpotSubsystem::EndSpotOnSection(const int32 SpotIndex, const int32 Section, const bool bIsSilentCopy)
+{
+	FRTSHostBoundSpot& Spot = M_Spots[SpotIndex];
+	if (Spot.bM_HasEnded || Section == INDEX_NONE)
+	{
+		return;
+	}
+	TArray<int32> Parts;
+	for (int32 Index = 0; Index < Spot.M_ActorSections.Num(); ++Index)
+	{
+		AActor* SpotActor = Spot.M_SpotActors[Index].Get();
+		if (Spot.M_ActorSections[Index] != Section || not IsValid(SpotActor))
+		{
+			continue;
+		}
+		if (SpotActor->FindComponentByClass<UAudioComponent>() != nullptr)
+		{
+			// The main fire: flames without its light and sound look wrong, so all of it ends.
+			// The house stands on, so the lights would glow in the empty air until the actors go.
+			for (const TWeakObjectPtr<AActor>& WeakActor : Spot.M_SpotActors)
+			{
+				TArray<ULightComponent*> Lights;
+				if (const AActor* Actor = WeakActor.Get())
+				{
+					Actor->GetComponents(Lights);
+				}
+				for (ULightComponent* Light : Lights)
+				{
+					Light->SetVisibility(false);
+				}
+			}
+			EndSpot(SpotIndex, bIsSilentCopy);
+			return;
+		}
+		// The light inside has no effect of its own: it stays as long as the main fire.
+		if (SpotActor->FindComponentByClass<UFXSystemComponent>() != nullptr)
+		{
+			Parts.Add(Index);
+		}
+	}
+	for (const int32 Index : Parts)
+	{
+		EndSpotActor(*Spot.M_SpotActors[Index].Get(), bIsSilentCopy);
+		Spot.M_SpotActors[Index].Reset();
 	}
 }
 
@@ -175,7 +294,7 @@ void URTSHostBoundSpotSubsystem::OnHostDestroyed(AActor* DestroyedActor)
 	}
 }
 
-void URTSHostBoundSpotSubsystem::EndSpot(const int32 SpotIndex)
+void URTSHostBoundSpotSubsystem::EndSpot(const int32 SpotIndex, const bool bIsSilentCopy)
 {
 	if (not M_Spots.IsValidIndex(SpotIndex) || M_Spots[SpotIndex].bM_HasEnded)
 	{
@@ -186,25 +305,45 @@ void URTSHostBoundSpotSubsystem::EndSpot(const int32 SpotIndex)
 
 	for (const TWeakObjectPtr<AActor>& WeakSpotActor : Spot.M_SpotActors)
 	{
-		AActor* SpotActor = WeakSpotActor.Get();
-		if (not IsValid(SpotActor))
+		if (AActor* SpotActor = WeakSpotActor.Get())
 		{
-			continue;
+			EndSpotActor(*SpotActor, bIsSilentCopy);
 		}
-		TArray<UAudioComponent*> AudioComponents;
-		SpotActor->GetComponents(AudioComponents);
-		for (UAudioComponent* Audio : AudioComponents)
-		{
-			// Also stops a looping sound that is virtualised right now: it never restarts.
-			Audio->FadeOut(RTSHostBoundSpot::AudioFadeOutSeconds, 0.f);
-		}
-		TArray<UFXSystemComponent*> EffectComponents;
-		SpotActor->GetComponents(EffectComponents);
-		for (UFXSystemComponent* Effect : EffectComponents)
-		{
-			// Stops spawning; particles already in the air finish their life.
-			Effect->Deactivate();
-		}
-		SpotActor->SetLifeSpan(RTSHostBoundSpot::DestroySpotAfterSeconds);
 	}
+}
+
+void URTSHostBoundSpotSubsystem::EndSpotActor(AActor& SpotActor, const bool bIsSilentCopy)
+{
+	if (bIsSilentCopy)
+	{
+		SpotActor.Destroy();
+		return;
+	}
+	TArray<UAudioComponent*> AudioComponents;
+	SpotActor.GetComponents(AudioComponents);
+	for (UAudioComponent* Audio : AudioComponents)
+	{
+		// Also stops a looping sound that is virtualised right now: it never restarts.
+		Audio->FadeOut(RTSHostBoundSpot::AudioFadeOutSeconds, 0.f);
+	}
+	TArray<UFXSystemComponent*> EffectComponents;
+	SpotActor.GetComponents(EffectComponents);
+	for (UFXSystemComponent* Effect : EffectComponents)
+	{
+		// Stops spawning; particles already in the air finish their life.
+		Effect->Deactivate();
+	}
+	if (SpotActor.GetLocalRole() == ROLE_Authority)
+	{
+		SpotActor.SetLifeSpan(RTSHostBoundSpot::DestroySpotAfterSeconds);
+		return;
+	}
+	// On a guest a map actor has no authority, and SetLifeSpan starts no timer there: its light would glow for ever.
+	FTimerHandle UnusedHandle;
+	SpotActor.GetWorldTimerManager().SetTimer(UnusedHandle, FTimerDelegate::CreateWeakLambda(&SpotActor, [&SpotActor]()
+	{
+		// Hidden first: the engine refuses to destroy a replicated actor here.
+		SpotActor.SetActorHiddenInGame(true);
+		SpotActor.Destroy();
+	}), RTSHostBoundSpot::DestroySpotAfterSeconds, false);
 }

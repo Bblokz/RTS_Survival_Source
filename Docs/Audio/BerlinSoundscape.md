@@ -37,6 +37,10 @@ The subsystem binds the tags at world begin play, on any map, so the same tags w
 `SpotOf_` key with no `SpotHost_` actor is reported as an error. The atmosphere fire `ATM_Fire_1` and its light are not
 part of the BusFire spot: they belong to the atmosphere pass and keep burning after the bus is gone, as before.
 
+The three links were missing in both saved maps until 2026-12-26 (`Ger_Berlin` saved 11:52, `Coop_Berlin` 12:06); the maps before that are
+in `Saved/BerlinSoundscape/backup/*_before_hostlinks_1226.umap`. Both now hold 19 hosts with 20 linked spot actors.
+`SND_BusFire2` (cemetery, at the free fire `ATM_Fire_3`) has no host that can die and plays on.
+
 The nearest two spots are 75 m apart (power station and bus fire). All others are more than 84 m apart.
 
 ## How it is built
@@ -70,9 +74,14 @@ The nearest two spots are 75 m apart (power station and bus fire). All others ar
 | `sc_build_assets.py` | Headless asset build (`run_headless.sh ".../sc_build_assets.py [fx\|sounds]"`). `PICKS` maps each spot to its take and attenuation. |
 | `sc_server.py` / `sc_cmd.py` | The Berlin throwaway-editor command loop, on its own folder `Saved/BerlinSoundscape/cmd`. |
 | `sc_place.py`        | Places the spots (re-runnable: removes every `SND_` actor first) and prints a check. `place(dry=True)` prints the plan only. Run `sc_link_hosts.py` after it. |
-| `sc_link_hosts.py`   | Tags the three mortal hosts and their spot actors (`SpotHost_` / `SpotOf_`). Re-runnable. |
-| `sc_host_death_test.py` | PIE: kills the three hosts (damage, scavenge finish) and checks that their spots fade and go while the other seven keep playing. Needs an editor built with the subsystem. |
-| `sc_save.py`         | Saves the map once the navmesh is built (`save_map`; `save_current_level` returned False there). |
+| `sc_links.py`        | The list of all links (host and its spots), and what is wrong with the links of an open map. |
+| `sc_link_hosts.py`   | Tags the three mortal hosts of round 1 and their spot actors (`SpotHost_` / `SpotOf_`), on `Ger_Berlin` or `Coop_Berlin`. Re-runnable. |
+| `sc_check_links.py`  | Read-only, headless (`run_headless.sh <path>/sc_check_links.py links`): are all links in both saved maps? PASS or FAIL for each. |
+| `sc_file_facts.py`   | The same question in a second, from the file alone (plain python), with size, md5 and number of navmesh tiles. |
+| `sc_census.py`, `sc_census_compare.py`, `sc_census_noise.py` | Writes down every actor of both maps with all its properties, and compares two such folders: what did a save change? Trees, logs, poles, fences and hand weapons roll new numbers at every load; `sc_census_noise.py` takes the unsaved map as the measure for that. |
+| `sc_host_death_test.py` | PIE: kills the three hosts (damage, scavenge finish) and checks that their spots fade and go while the others keep playing. A missing link is a FAIL (until 2026-12-26 it took the links from the map and passed without them). Needs an editor built with the subsystem. |
+| `coop_probe/init_unreal.py` | The same check in a two-player match on `Coop_Berlin`, on host and guest. Start it with `coop_probe/run.sh`. Run once, 12-26: the host passed; on the guest all four spots ended too, but the probe crashed before its verdict (repaired, not run again). It does not measure how the fade sounds. |
+| `sc_save.py`         | Saves the open Berlin map once the navmesh is built (`save_map`; `save_current_level` returned False there). Refuses when the navmesh is not ready or a link is missing. A `-nullrhi` editor is enough. |
 | `sc_pie_check.py`    | PIE: is every sound playing, is every effect active. |
 | `sc_shots.py`        | Rendered PIE pictures of the effects: game camera (`GAME_SHOTS` frames, 2.5 s apart) plus a close-up. Frames taken 0.5 to 1.7 s apart, or through a CameraActor with the pawn moved away, came out with other exposure and no Niagara. The cause is not known. The pictures that worked were taken through the camera pawn, 2.5 s apart. |
 | `sc_arc_frames.py`   | A frame sequence of one effect (debugging). |

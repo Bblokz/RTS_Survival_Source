@@ -81,14 +81,26 @@ python menu_cmd.py step2_strip.py
 | `nav_rebuild.py` | Rebuilds the navmesh; prepend `SAVE_AFTER = True` to save. |
 | `step6_swap.py` | Deletes the old `StartGame`, saves the open copy as `StartGame`. Delete `StartGame_Berlin` afterwards. |
 | `step7_shadows.py` | Sun shadows up to 600 m in six cascades. The copy keeps Ger_Berlin's 70 m otherwise, and the menu's 50 to 200 m shots look flat. |
+| `step8_edges.py` | The city past the map's edge: blocks of ruins (`MenuEdge_Ruin_*`) and two belts of fog (`MenuEdge_Fog_*`), see below. `EDGE_PARTS = ("fog",)` prepended redoes only the fog. |
 
 `arena_search.py` scores arena candidates (slots on the heavy tank navmesh with nothing built on them, the lines
 joined by a medium tank path). `capture_sites.py`, `overlay_sites.py` and `capture_vistas.py` render check sheets.
 
-To change the map in place, open `StartGame` in the throwaway editor and run the step you need: steps 3 to 5 and 7 work on
+To change the map in place, open `StartGame` in the throwaway editor and run the step you need: steps 3 to 5, 7 and 8 work on
 the open map; step 2 needs `MENU_COPY = "/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame"` prepended. Save
 with `nav_rebuild.py` (`SAVE_AFTER = True`). The map must stay under 100 MB
 (GitHub's file limit); it is about 81 MB.
+
+### The edges
+
+- **Ruins:** about 2,000 pieces of the Berlin ruin kit in street blocks, 330 m out from the city on every side, one instanced
+  component per mesh and tint. No collision and no navigation: units and the camera's clear-view test ignore them, so
+  the step keeps them 26 m off the vista cameras itself. Past 130 m they cast no shadow.
+- **Fog:** engine Local Fog Volumes in two belts, 18 volumes: middle (covers 95 %) and bank (closed). They need no height fog,
+  which the owner does not want on Berlin. `BELTS` in the step holds distance, radius, optical depth and height.
+- **At most 32 fog volumes in the whole map.** The engine keeps only the nearest 32 in a view
+  (`r.LocalFogVolume.TileMaxInstanceCount`); with 51 the far bank vanished. The step stops above that.
+- `capture_edges.py` renders check views over every side; `edge_survey.py` lists what stands where.
 
 ## Testing headlessly
 

@@ -24,6 +24,7 @@
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDUnits.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -347,6 +348,22 @@ UAudioComponent* UPlayerAudioController::PlaySpatialVoiceLine(
 }
 
 
+bool UPlayerAudioController::GetHasVoiceLine(const AActor* Unit, const ERTSVoiceLine VoiceLineType) const
+{
+	ERTSVoiceLineUnitType UnitType = ERTSVoiceLineUnitType::None;
+	// The look for the voice of a unit reports an error for these two.
+	const bool bIsUnit = IsValid(Unit) && IsValid(Unit->FindComponentByClass<URTSComponent>());
+	if (not bIsUnit || not GetValidVoiceLineTypeForUnit(Unit, UnitType))
+	{
+		return false;
+	}
+	const FUnitVoiceLinesData* const UnitData = M_UnitVoiceLineData.Find(UnitType);
+	const FVoiceLineData* const Line = UnitData != nullptr ? UnitData->VoiceLines.Find(VoiceLineType) : nullptr;
+	// Entries whose sound is gone cost an error report each.
+	return Line != nullptr && not Line->VoiceLines.IsEmpty() &&
+		not Line->VoiceLines.ContainsByPredicate([](const USoundBase* const Sound) { return not IsValid(Sound); });
+}
+
 USoundBase* UPlayerAudioController::GetNextVoiceLine(
 	const ERTSVoiceLineUnitType UnitType,
 	const ERTSVoiceLine VoiceLineType)
@@ -592,6 +609,13 @@ bool UPlayerAudioController::GetValidVoiceLineTypeForUnit(
 	{
 		RTSFunctionLibrary::ReportError(
 			TEXT("Invalid primary unit provided for GetValidVoiceLine"));
+		return false;
+	}
+
+	if (PDUnits::GetIsOfGrowth(PrimarySelectedUnit))
+	{
+		// Creatures do not speak.
+		OutVoiceLineUnitType = ERTSVoiceLineUnitType::None;
 		return false;
 	}
 
