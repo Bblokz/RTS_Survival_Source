@@ -1,0 +1,43 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/BS3_100MM/Mesh/SK_TW_BS3",
+ "used_by": [
+  "Rus_TW_BS3_100mm"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/BS3_100MM/DeployPacked/Anim_BS3_Packed.Anim_BS3_Packed",
+ "axles": [
+  {
+   "left_bone": "B_LeftWheel",
+   "right_bone": "B_RightWheel",
+   "left_centre": [
+    0.1,
+    -88.13,
+    37.86
+   ],
+   "right_centre": [
+    0.12,
+    84.98,
+    37.86
+   ],
+   "radius": 38.67,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -406.48,
+  -0.77,
+  15.61
+ ],
+ "centre_of_mass": [
+  -32.42,
+  0.0,
+  45.59
+ ],
+ "hull_size": [
+  220.0,
+  143.0,
+  113.0
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

@@ -1,0 +1,46 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/120Mortar/Mesh/SK_TW_mortar120",
+ "used_by": [
+  "BP_TW_Rus80MM_Mortar_Soviet",
+  "BP_TW_Rus80MM_Mortar",
+  "BP_TW_Rus120MM_Mortar_Soviet",
+  "BP_TW_Rus120MM_Mortar"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/120Mortar/DeployPacked/Anim_Rus120Mortar_Packed.Anim_Rus120Mortar_Packed",
+ "axles": [
+  {
+   "left_bone": "B_LeftWheel",
+   "right_bone": "B_RightWheel",
+   "left_centre": [
+    0.025,
+    -89.0,
+    34.498
+   ],
+   "right_centre": [
+    0.025,
+    88.995,
+    34.498
+   ],
+   "radius": 34.4,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  183.59,
+  0.0,
+  28.56
+ ],
+ "centre_of_mass": [
+  15.38,
+  0.0,
+  41.28
+ ],
+ "hull_size": [
+  220.0,
+  160.0,
+  103.0
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

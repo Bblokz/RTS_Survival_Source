@@ -1,0 +1,43 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/WheeledMortar/Mesh/SK_Ger_WheeledMortar",
+ "used_by": [
+  "BP_TW_Ger80MM_Mortar"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/WheeledMortar/DeployPack/Anim_GerWheeledMortar_Packed.Anim_GerWheeledMortar_Packed",
+ "axles": [
+  {
+   "left_bone": "B_LeftWheel",
+   "right_bone": "B_RightWheel",
+   "left_centre": [
+    14.3,
+    -101.91,
+    39.5
+   ],
+   "right_centre": [
+    13.07,
+    103.26,
+    39.5
+   ],
+   "radius": 42.04,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -108.92,
+  5.56,
+  41.3
+ ],
+ "centre_of_mass": [
+  -2.25,
+  1.5,
+  45.0
+ ],
+ "hull_size": [
+  230.0,
+  205.0,
+  105.0
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

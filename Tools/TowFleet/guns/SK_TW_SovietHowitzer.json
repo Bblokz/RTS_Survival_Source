@@ -1,0 +1,44 @@
+{
+  "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/SovietHowitzer/Mesh/SK_TW_SovietHowitzer",
+  "used_by": [
+    "BP_TW_M1938_Soviet",
+    "BP_TW_M1938"
+  ],
+  "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/SovietHowitzer/PackDeploy/Anim_SovietHowitzer_Packed.Anim_SovietHowitzer_Packed",
+  "axles": [
+    {
+      "left_bone": "B_LeftWheel",
+      "right_bone": "B_RightWheel",
+      "left_centre": [
+        28.77,
+        -82.77,
+        50.8
+      ],
+      "right_centre": [
+        28.59,
+        83.42,
+        50.98
+      ],
+      "radius": 58.5,
+      "role": "Fixed",
+      "carries_weight": true
+    }
+  ],
+  "tow_eye": [
+    -300,
+    -3.73,
+    28
+  ],
+  "centre_of_mass": [
+    2.0,
+    0,
+    62.59
+  ],
+  "hull_size": [
+    197.3,
+    163.87,
+    156.97
+  ],
+  "drawbar_play": 0.0,
+  "tuning": {}
+}

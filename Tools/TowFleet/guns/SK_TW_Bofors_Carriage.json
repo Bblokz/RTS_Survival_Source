@@ -1,0 +1,60 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/TowCarriage/SK_TW_Bofors_Carriage",
+ "used_by": [
+  "Rus_TW_Bofors"
+ ],
+ "packed_animation": null,
+ "axles": [
+  {
+   "left_bone": "B_FrontLeft",
+   "right_bone": "B_FrontRight",
+   "left_centre": [
+    -116.0,
+    -111.0,
+    36.0
+   ],
+   "right_centre": [
+    -116.0,
+    111.0,
+    36.0
+   ],
+   "radius": 36.0,
+   "role": "Steered",
+   "carries_weight": true
+  },
+  {
+   "left_bone": "B_RearLeft",
+   "right_bone": "B_RearRight",
+   "left_centre": [
+    116.0,
+    -111.0,
+    36.0
+   ],
+   "right_centre": [
+    116.0,
+    111.0,
+    36.0
+   ],
+   "radius": 36.0,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -230.0,
+  0.0,
+  61.0
+ ],
+ "centre_of_mass": [
+  0.0,
+  0.0,
+  85.0
+ ],
+ "hull_size": [
+  304.0,
+  222.0,
+  162.0
+ ],
+ "drawbar_play": 25.0,
+ "tuning": {}
+}

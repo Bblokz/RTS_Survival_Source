@@ -1,0 +1,47 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/MaximMG/Mesh/sk_TW_Maxim",
+ "used_by": [
+  "Rus_TW_Maxim_Soviet",
+  "Rus_TW_Maxim"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/MaximMG/DeployPacked/Anim_TW_Maxim_Packed.Anim_TW_Maxim_Packed",
+ "axles": [
+  {
+   "left_bone": "B_TowLeftWheel",
+   "right_bone": "B_TowRightWheel",
+   "left_centre": [
+    7.858,
+    -23.985,
+    14.823
+   ],
+   "right_centre": [
+    7.921,
+    24.165,
+    14.803
+   ],
+   "radius": 15.15,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -84.5,
+  0.0,
+  2.5
+ ],
+ "centre_of_mass": [
+  0.5,
+  0.0,
+  12.0
+ ],
+ "hull_size": [
+  83.0,
+  48.0,
+  52.0
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {
+  "max_lean_degrees": 10.0,
+  "max_pitch_degrees": 65.0
+ }
+}

@@ -1,0 +1,43 @@
+{
+  "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Pak40_75MM/Mesh/Sk_FullAnimPak40TW",
+  "used_by": [
+    "Ger_TW_Pak40"
+  ],
+  "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Pak40_75MM/Animations/Weapon/Anim_TWPak40_TPose.Anim_TWPak40_TPose",
+  "axles": [
+    {
+      "left_bone": "B_LeftWheel",
+      "right_bone": "B_RightWheel",
+      "left_centre": [
+        3.01,
+        -76.5,
+        40.15
+      ],
+      "right_centre": [
+        3.01,
+        76.2,
+        40.15
+      ],
+      "radius": 40.94,
+      "role": "Fixed",
+      "carries_weight": true
+    }
+  ],
+  "tow_eye": [
+    -290,
+    -1.17,
+    47
+  ],
+  "centre_of_mass": [
+    -23.91,
+    -0.15,
+    48.34
+  ],
+  "hull_size": [
+    196.51,
+    183.81,
+    117.75
+  ],
+  "drawbar_play": 0.0,
+  "tuning": {}
+}

@@ -1,0 +1,43 @@
+{
+  "mesh": "/Game/RTS_Survival/Blueprints/Turrets/EmbeddedTurrets/LeFH_105mm/Mesh/SK_FieldHaubitze",
+  "used_by": [
+    "BP_TW_Lefh"
+  ],
+  "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/LefhHowitzer/PackAnim/Anim_TW_Lefh_Packed.Anim_TW_Lefh_Packed",
+  "axles": [
+    {
+      "left_bone": "B_LeftWheel",
+      "right_bone": "B_RightWheel",
+      "left_centre": [
+        -0.48,
+        -76.99,
+        60.21
+      ],
+      "right_centre": [
+        -0.48,
+        77.11,
+        60.21
+      ],
+      "radius": 60.15,
+      "role": "Fixed",
+      "carries_weight": true
+    }
+  ],
+  "tow_eye": [
+    -372,
+    8.33,
+    48
+  ],
+  "centre_of_mass": [
+    -32.41,
+    0.0,
+    72.24
+  ],
+  "hull_size": [
+    269.4,
+    144.29,
+    140.45
+  ],
+  "drawbar_play": 0.0,
+  "tuning": {}
+}

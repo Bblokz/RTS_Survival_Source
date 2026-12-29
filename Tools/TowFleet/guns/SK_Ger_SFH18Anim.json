@@ -1,0 +1,44 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/LFH18/Mesh/SK_Ger_SFH18Anim",
+ "used_by": [
+  "BP_TW_Sfh18",
+  "BP_TW_Lefh18"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/LFH18/Mesh/Anim_SFH18_Packed.Anim_SFH18_Packed",
+ "axles": [
+  {
+   "left_bone": "Wheel_L",
+   "right_bone": "Wheel_R",
+   "left_centre": [
+    36.98,
+    -87.33,
+    60.69
+   ],
+   "right_centre": [
+    36.98,
+    88.21,
+    60.69
+   ],
+   "radius": 60.64,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -367.46,
+  0.44,
+  107.62
+ ],
+ "centre_of_mass": [
+  4.62,
+  0.44,
+  72.82
+ ],
+ "hull_size": [
+  323.93,
+  171.37,
+  161.36
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

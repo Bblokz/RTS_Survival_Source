@@ -1,0 +1,5 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Turrets/EmbeddedTurrets/Bofors/Meshes/SK_Bofors_WeaponSystem",
+ "travel_carriage": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/TowCarriage/SK_TW_Bofors_Carriage",
+ "height_on_travel_carriage": 51.0
+}

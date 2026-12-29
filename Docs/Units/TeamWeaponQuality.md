@@ -69,7 +69,10 @@ Notes:
   another order (evasion, cargo) are left alone until it ends. Tuning: `M_PushedCrewSettings` on the weapon.
 - **Guards** are moved off crew positions (and back near the gun) every 1.5 s while deployed; an armed operator
   bumped off his post is snapped back.
-- **Tow sway** (`FTeamWeaponTowSwaySimulation`, visual only): the gun pivots about the hook in the truck hull's frame,
+- **Towing with physics** (`UTowedCarriageComponent`, since 2026-12-29): a gun whose mesh has `UTowedCarriageData` hangs on the
+  hook as a rigid body on sprung tyres, and its wheels turn by the way they roll. Guide, tools and numbers:
+  `Source/Tools/TowFleet/GUIDE.md`. `RTS.TowPhysics 0` brings the sway below back.
+- **Tow sway** (`FTeamWeaponTowSwaySimulation`, visual only; for meshes without that data): the gun pivots about the hook in the truck hull's frame,
   trails into turns like a trailer (follow-the-leader axle), is pitched and rolled onto the ground under its wheels
   with damped springs, nods on acceleration and leans in turns. Tyres may press in by `TyreCompressionCm` and hop up
   a little, never sink. With `bPlaceTrailEndOnHook` a short attach offset is lengthened to the trail's reach so the

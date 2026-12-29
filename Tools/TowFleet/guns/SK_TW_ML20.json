@@ -1,0 +1,45 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/Mesh/SK_TW_ML20",
+ "used_by": [
+  "BP_TW_ML20"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/PackDeploy/Anim_ML20_Packed.Anim_ML20_Packed",
+ "axles": [
+  {
+   "left_bone": "B_WheelL",
+   "right_bone": "B_WheelR",
+   "left_centre": [
+    -25.64,
+    -103.14,
+    62.69
+   ],
+   "right_centre": [
+    -25.64,
+    102.18,
+    62.69
+   ],
+   "radius": 66.46,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -440.29,
+  -0.09,
+  36.36
+ ],
+ "centre_of_mass": [
+  -67.11,
+  0.0,
+  79.31
+ ],
+ "hull_size": [
+  377.0,
+  195.0,
+  161.0
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {
+  "spring_frequency_hz": 3.0
+ }
+}

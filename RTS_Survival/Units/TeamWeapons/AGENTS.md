@@ -172,6 +172,8 @@ Run it after any change to movement, deploy, crew placement or towing.
   (any other order) is left alone until that ends.
 - The mover skips path point 0 (the squad's path origin) and turns on the spot above `MaxTurnWhileMovingDegrees`.
   A rotation request still running when a push starts is cancelled; both would turn the gun against each other.
+- Towing with physics: `TowPhysics/UTowedCarriageComponent` places a gun whose mesh has `UTowedCarriageData`; read
+  `Source/Tools/TowFleet/GUIDE.md` before you touch it or add a gun. Everything else uses the sway of the next point.
 - Towing: `FTeamWeaponTowSwaySimulation` moves the attached actor about the hook each controller tick (visual only;
   the attachment stays). The hitch frame uses the truck actor's rotation, not the socket's. Hooking cancels deploy and
   pack timers, post actions, turns and pushes (`CancelPendingDeployForTow`); deploy/pack timer callbacks return when

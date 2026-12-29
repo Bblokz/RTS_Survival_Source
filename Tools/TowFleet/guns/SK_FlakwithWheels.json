@@ -1,0 +1,64 @@
+{
+  "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Flak88Wheels/Mesh/SK_FlakwithWheels",
+  "used_by": [
+    "Ger_TW_Flak88"
+  ],
+  "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Flak88Wheels/Animations/Weapon/Anim_Flak88TW_TPose.Anim_Flak88TW_TPose",
+  "axles": [
+    {
+      "left_bone": "B_RearLeft",
+      "right_bone": "B_RearRight",
+      "left_centre": [
+        -244.29,
+        -134.89,
+        51.89
+      ],
+      "right_centre": [
+        -246.22,
+        131.23,
+        49.38
+      ],
+      "radius": 52.55,
+      "role": "Steered",
+      "carries_weight": true
+    },
+    {
+      "left_bone": "B_FrontLeft",
+      "right_bone": "B_FrontRight",
+      "left_centre": [
+        275.7,
+        -135.71,
+        49.38
+      ],
+      "right_centre": [
+        274.16,
+        120.74,
+        49.38
+      ],
+      "radius": 52.55,
+      "role": "Fixed",
+      "carries_weight": true
+    }
+  ],
+  "tow_eye": [
+    -333.73,
+    -2.51,
+    62.49
+  ],
+  "centre_of_mass": [
+    14.84,
+    -0.46,
+    65.0
+  ],
+  "hull_size": [
+    677.39,
+    276.64,
+    215.86
+  ],
+  "drawbar_play": 25.0,
+  "tuning": {
+    "max_steer_degrees": 25,
+    "max_yaw_degrees": 50,
+    "max_compression": 6.0
+  }
+}

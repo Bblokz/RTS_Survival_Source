@@ -1,0 +1,46 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Morser210MM/Mesh/SK_TW_Morser210mm",
+ "used_by": [
+  "BP_TW_Morser"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Morser210MM/PackDeploy/Anim_Morser_Packed.Anim_Morser_Packed",
+ "axles": [
+  {
+   "left_bone": "B_LeftWheel",
+   "right_bone": "B_RightWheel",
+   "left_centre": [
+    51.72,
+    -53.3,
+    60.58
+   ],
+   "right_centre": [
+    51.77,
+    53.28,
+    60.63
+   ],
+   "radius": 61.18,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -374.43,
+  -0.03,
+  145.8
+ ],
+ "centre_of_mass": [
+  17.65,
+  0.0,
+  57.0
+ ],
+ "hull_size": [
+  337.0,
+  129.0,
+  128.0
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {
+  "spring_frequency_hz": 3.2,
+  "max_compression": 6.0
+ }
+}

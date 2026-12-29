@@ -1,0 +1,44 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Zis_76MM/Mesh/SK_TW_Zis3",
+ "used_by": [
+  "Rus_TW_Zis3_76_Soviet",
+  "Rus_TW_Zis3_76"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Zis_76MM/DeployPacked/Anim_Zis3_Packed.Anim_Zis3_Packed",
+ "axles": [
+  {
+   "left_bone": "B_LeftWheel",
+   "right_bone": "B_RightWheel",
+   "left_centre": [
+    6.32,
+    -109.0,
+    57.75
+   ],
+   "right_centre": [
+    6.32,
+    106.04,
+    57.75
+   ],
+   "radius": 62.43,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -478.26,
+  0.06,
+  37.53
+ ],
+ "centre_of_mass": [
+  -32.44,
+  -1.36,
+  70.24
+ ],
+ "hull_size": [
+  375.26,
+  238.09,
+  176.14
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

@@ -1,0 +1,43 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Nebelwerfer41/Mesh/SK_TW_Nebelwerfer",
+ "used_by": [
+  "BP_TW_Nebelwerfer"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Nebelwerfer41/PackDeploy/Anim_NbW_Packed.Anim_NbW_Packed",
+ "axles": [
+  {
+   "left_bone": "B_WheelL",
+   "right_bone": "B_WheelR",
+   "left_centre": [
+    0.0,
+    -78.0,
+    45.0
+   ],
+   "right_centre": [
+    0.0,
+    78.0,
+    45.0
+   ],
+   "radius": 45.24,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -255.25,
+  23.0,
+  33.92
+ ],
+ "centre_of_mass": [
+  -20.42,
+  0.0,
+  58.8
+ ],
+ "hull_size": [
+  155.2,
+  142.0,
+  131.1
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

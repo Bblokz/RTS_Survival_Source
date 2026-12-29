@@ -1,0 +1,44 @@
+{
+ "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/53K_45MM/Mesh/SK_TW_53K",
+ "used_by": [
+  "Rus_TW_53K_45mm_Soviet",
+  "Rus_TW_53K_45mm"
+ ],
+ "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/53K_45MM/DeployPacked/Anim_53K_Packed.Anim_53K_Packed",
+ "axles": [
+  {
+   "left_bone": "B_LeftWheel",
+   "right_bone": "B_RightWheel",
+   "left_centre": [
+    0.11,
+    -79.89,
+    37.14
+   ],
+   "right_centre": [
+    0.11,
+    80.45,
+    37.14
+   ],
+   "radius": 38.61,
+   "role": "Fixed",
+   "carries_weight": true
+  }
+ ],
+ "tow_eye": [
+  -255.86,
+  0.08,
+  9.1
+ ],
+ "centre_of_mass": [
+  -20.37,
+  0.0,
+  46.33
+ ],
+ "hull_size": [
+  281.99,
+  144.31,
+  74.27
+ ],
+ "drawbar_play": 0.0,
+ "tuning": {}
+}

@@ -1,0 +1,171 @@
+{
+  "mesh": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/B4_203MM/Mesh/SK_TW_B4_Howitzer",
+  "used_by": [
+    "BP_TW_B4_Soviet",
+    "BP_TW_B4"
+  ],
+  "packed_animation": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/B4_203MM/PackDeploy/Anim_B4_Packed.Anim_B4_Packed",
+  "axles": [
+    {
+      "left_bone": "B_WheelL_Back",
+      "right_bone": "B_WheelR_Back",
+      "left_centre": [
+        -122.94,
+        -95.98,
+        46.79
+      ],
+      "right_centre": [
+        -122.95,
+        95.96,
+        46.79
+      ],
+      "radius": 32.48,
+      "role": "Roller",
+      "carries_weight": false
+    },
+    {
+      "left_bone": "B_WheelL_Top1",
+      "right_bone": "B_WheelR_Top1",
+      "left_centre": [
+        -65.07,
+        -95.16,
+        86.76
+      ],
+      "right_centre": [
+        -65.14,
+        95.35,
+        86.89
+      ],
+      "radius": 10.7,
+      "role": "Roller",
+      "carries_weight": false
+    },
+    {
+      "left_bone": "B_WheelL_Road4",
+      "right_bone": "B_WheelR_Road4",
+      "left_centre": [
+        -62.91,
+        -95.9,
+        19.16
+      ],
+      "right_centre": [
+        -62.93,
+        96.12,
+        19.08
+      ],
+      "radius": 14.76,
+      "role": "Roller",
+      "carries_weight": true,
+      "track_thickness": 4.63
+    },
+    {
+      "left_bone": "B_WheelL_Road3",
+      "right_bone": "B_WheelR_Road3",
+      "left_centre": [
+        -20.66,
+        -96.06,
+        19.14
+      ],
+      "right_centre": [
+        -20.6,
+        95.97,
+        19.05
+      ],
+      "radius": 14.69,
+      "role": "Roller",
+      "carries_weight": true,
+      "track_thickness": 4.67
+    },
+    {
+      "left_bone": "B_WheelL_Road2",
+      "right_bone": "B_WheelR_Road2",
+      "left_centre": [
+        18.66,
+        -96.05,
+        19.17
+      ],
+      "right_centre": [
+        18.75,
+        95.72,
+        19.11
+      ],
+      "radius": 14.72,
+      "role": "Roller",
+      "carries_weight": true,
+      "track_thickness": 4.69
+    },
+    {
+      "left_bone": "B_WheelL_Road1",
+      "right_bone": "B_WheelR_Road1",
+      "left_centre": [
+        60.9,
+        -96.39,
+        19.09
+      ],
+      "right_centre": [
+        61.07,
+        95.5,
+        19.17
+      ],
+      "radius": 14.73,
+      "role": "Roller",
+      "carries_weight": true,
+      "track_thickness": 4.67
+    },
+    {
+      "left_bone": "B_WheelL_Top2",
+      "right_bone": "B_WheelR_Top2",
+      "left_centre": [
+        61.69,
+        -95.34,
+        86.49
+      ],
+      "right_centre": [
+        61.67,
+        95.34,
+        86.63
+      ],
+      "radius": 10.76,
+      "role": "Roller",
+      "carries_weight": false
+    },
+    {
+      "left_bone": "B_WheelL_Front",
+      "right_bone": "B_WheelR_Front",
+      "left_centre": [
+        110.89,
+        -96.08,
+        51.24
+      ],
+      "right_centre": [
+        110.98,
+        96.08,
+        51.34
+      ],
+      "radius": 34.34,
+      "role": "Roller",
+      "carries_weight": false
+    }
+  ],
+  "tow_eye": [
+    -547.95,
+    0.0,
+    42.09
+  ],
+  "centre_of_mass": [
+    -28.0,
+    0.0,
+    95.0
+  ],
+  "hull_size": [
+    315.0,
+    245.0,
+    170.0
+  ],
+  "drawbar_play": 12.0,
+  "tuning": {
+    "spring_frequency_hz": 3.2,
+    "max_compression": 6.0,
+    "sideways_grip": 0.55
+  }
+}
