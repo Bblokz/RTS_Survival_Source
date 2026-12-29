@@ -7,6 +7,7 @@
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponState/TeamWeaponState.h"
 #include "TeamWeaponCrewAnimAudit.h"
+#include "RTS_Survival/Units/TeamWeapons/TowPhysics/Tests/TowedWheelProbe.h"
 #include "TeamWeaponQualityTestSubsystem.generated.h"
 
 class ACPPController;
@@ -86,6 +87,7 @@ struct FTWQualityTowMetrics
 	FTWQualityMetric WheelGroundGapCm;
 	FTWQualityMetric TruckSpeedCmPerSec;
 	FTWQualityMetric TruckYawRateDegreesPerSec;
+	FTowedWheelProbe Wheels;
 };
 
 enum class ETWQualitySquadStep : uint8
@@ -394,6 +396,8 @@ private:
 	bool CreateCaptureRig();
 	void RequestPicture(AActor* Focus, const FString& Label);
 	void TickPictures();
+	/** @brief Frames a towed gun and its hook from the sunny side, so that the wheels and the ground below them show. */
+	void AimAtTow(const AActor& Gun, const AActor& Truck, FVector& OutLookAt, FVector& OutCamera) const;
 	/**
 	 * @brief Requests the crew pictures of the reload in progress once its next moment is reached.
 	 * @param Subject Squad whose gun is reloading.

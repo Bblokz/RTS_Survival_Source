@@ -24,6 +24,7 @@ class URTSComponent;
 class UTeamWeaponMover;
 class ATeamWeaponController;
 class UTeamWeaponDigInComponent;
+class UTowedCarriageComponent;
 class UDecalComponent;
 class UMaterialInterface;
 class UCrewPosition;
@@ -330,6 +331,8 @@ public:
 	AActor* GetSpecificEngageTarget() const { return M_SpecificEngageTarget.Get(); }
 	void SetDigInHullRotationLocked(const bool bLocked);
 	UTeamWeaponDigInComponent* GetDigInComponent() const { return M_DigInComponent; }
+	// Null for a gun whose mesh has no carriage: that one keeps the old sway and wheel animation.
+	UTowedCarriageComponent* GetTowedCarriage() const { return M_TowedCarriage; }
 
 	/**
 	 * @brief Sets the weapon on the terrain: origin on the ground and tilted to the slope under its footprint.
@@ -568,6 +571,11 @@ private:
 	FRotator M_GroundTilt = FRotator::ZeroRotator;
 
 	FTeamWeaponTowSwaySimulation M_TowSway;
+
+	UPROPERTY()
+	TObjectPtr<UTowedCarriageComponent> M_TowedCarriage;
+	// True for a gun that rolls on its own wheels, on the hook and pushed by its crew.
+	bool GetRollsOnCarriage() const;
 
 	// Current lift above the ground of a carried gun; added to the grounded height in ConformToGround.
 	float M_CarryLiftCm = 0.f;

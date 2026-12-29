@@ -67,6 +67,8 @@ protected:
 private:
 	void UpdateLegacyMovement();
 	void UpdatePushedMovement(const float DeltaSeconds);
+	/** @brief Finds the place on the path again after the navigation renewed it, so the gun does not stop halfway. */
+	void FollowRenewedPath();
 	void FinalizePushedArrived();
 	void StopPushedMovement();
 	bool GetIsCrewDataValid() const;
@@ -108,6 +110,9 @@ private:
 
 	UPROPERTY()
 	int32 M_CurrentPathPointIndex = 0;
+
+	// The navigation renews a path by itself when the ground around it changes; the points are other ones then.
+	double M_PushedPathTimeStamp = 0.0;
 
 	UPROPERTY()
 	FVector M_LastWeaponLocation = FVector::ZeroVector;

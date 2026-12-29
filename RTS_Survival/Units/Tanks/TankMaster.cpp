@@ -2812,7 +2812,8 @@ bool ATankMaster::GetTowTargetData(AActor* TowTargetActor, const ETowedActorTarg
 	if (TowSubtype == ETowedActorTarget::TowTeamWeapon)
 	{
 		OutTeamWeaponActor = Cast<ATeamWeapon>(TowTargetActor);
-		if (not IsValid(OutTeamWeaponActor))
+		// A gun its crew let go of still knows that squad, but the squad could never unhook it again.
+		if (not IsValid(OutTeamWeaponActor) || OutTeamWeaponActor->GetIsAbandoned())
 		{
 			return false;
 		}

@@ -8,6 +8,7 @@
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
 #include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPosition.h"
 #include "RTS_Survival/Units/TeamWeapons/DigIn/TeamWeaponDigInComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/TowPhysics/TowedCarriageComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/SceneComponent.h"
 #include "RTS_Survival/Collapse/FRTS_Collapse/FRTS_Collapse.h"
@@ -369,6 +370,10 @@ void ATeamWeapon::BeginPlay_InitTeamWeaponCollision()
 		TeamWeaponMeshes,
 		M_RTSComponent->GetOwningPlayer()
 	);
+	if (IsValid(M_TowedCarriage))
+	{
+		M_TowedCarriage->OnGunCollisionReset();
+	}
 }
 
 void ATeamWeapon::BeginPlay_ForceStartPackedState()
@@ -491,7 +496,7 @@ void ATeamWeapon::FoldDeployLegs(const bool bDeployed, const bool bAnimate) cons
 
 void ATeamWeapon::NotifyMoverMovementState(const bool bIsMoving, const FVector& WorldVelocity)
 {
-	if (not GetUsesWheelMovementMontage())
+	if (GetRollsOnCarriage() || not GetUsesWheelMovementMontage())
 	{
 		bM_IsMoverMoving = bIsMoving;
 		return;
@@ -783,15 +788,28 @@ void ATeamWeapon::StartTowSway()
 {
 	M_TowSway.Reset();
 	M_GroundTilt = FRotator::ZeroRotator;
+	if (IsValid(M_TowedCarriage))
+	{
+		M_TowedCarriage->StartTow();
+	}
 }
 
 void ATeamWeapon::TickTowSway(const float DeltaSeconds)
 {
+	if (GetRollsOnCarriage())
+	{
+		M_TowedCarriage->KeepTowing();
+		return;
+	}
 	M_TowSway.Tick(M_TowSwaySettings, *this, DeltaSeconds);
 }
 
 void ATeamWeapon::EndTowSway()
 {
+	if (IsValid(M_TowedCarriage))
+	{
+		M_TowedCarriage->EndTow();
+	}
 	M_TowSway.Reset();
 	M_GroundTilt = FRotator::ZeroRotator;
 	SetActorRotation(FRotator(0.f, GetActorRotation().Yaw, 0.f), ETeleportType::TeleportPhysics);
@@ -1060,7 +1078,17 @@ void ATeamWeapon::BeginPlay_InitAnimInstance()
 	}
 	UTeamWeaponAnimationInstance* AnimInst = Cast<UTeamWeaponAnimationInstance>(M_TeamWeaponMesh->GetAnimInstance());
 	M_AnimInstance = AnimInst;
-	(void)GetIsValidAnimInstance();
+	if (not GetIsValidAnimInstance())
+	{
+		return;
+	}
+	M_TowedCarriage = UTowedCarriageComponent::SetupOn(*this, *M_TeamWeaponMesh);
+	M_AnimInstance->SetCarriage(M_TowedCarriage);
+}
+
+bool ATeamWeapon::GetRollsOnCarriage() const
+{
+	return IsValid(M_TowedCarriage) && UTowedCarriageComponent::GetIsSwitchedOn();
 }
 
 bool ATeamWeapon::GetIsValidAnimInstance() const

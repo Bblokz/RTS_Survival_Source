@@ -145,6 +145,7 @@ void UTeamWeaponMover::StartPushedFollowPath(const FNavPathSharedPtr& InPath)
 	// The first point is where the squad path search started (the squad, not the gun); driving back to it makes the
 	// gun turn round twice before it sets off.
 	M_CurrentPathPointIndex = InPath->GetPathPoints().Num() > 1 ? 1 : 0;
+	M_PushedPathTimeStamp = InPath->GetTimeStamp();
 	M_PushedSpeedScale = 1.f;
 	bM_IsPushedActive = true;
 	M_LastWeaponLocation = M_TeamWeapon->GetActorLocation();
@@ -239,6 +240,7 @@ void UTeamWeaponMover::UpdatePushedMovement(const float DeltaSeconds)
 		return;
 	}
 
+	FollowRenewedPath();
 	const TArray<FNavPathPoint>& PathPoints = M_PushedPath->GetPathPoints();
 	if (M_CurrentPathPointIndex >= PathPoints.Num())
 	{
@@ -299,6 +301,31 @@ void UTeamWeaponMover::UpdatePushedMovement(const float DeltaSeconds)
 	}
 
 	UpdateMovementAnimationState(DeltaSeconds);
+}
+
+void UTeamWeaponMover::FollowRenewedPath()
+{
+	const double TimeStamp = M_PushedPath->GetTimeStamp();
+	if (TimeStamp == M_PushedPathTimeStamp)
+	{
+		return;
+	}
+	M_PushedPathTimeStamp = TimeStamp;
+
+	const TArray<FNavPathPoint>& PathPoints = M_PushedPath->GetPathPoints();
+	const FVector WeaponLocation = M_TeamWeapon->GetActorLocation();
+	float NearestDistance = MAX_flt;
+	M_CurrentPathPointIndex = 0;
+	for (int32 PointIndex = 1; PointIndex < PathPoints.Num(); ++PointIndex)
+	{
+		const float Distance = FMath::PointDistToSegment(
+			WeaponLocation, PathPoints[PointIndex - 1].Location, PathPoints[PointIndex].Location);
+		if (Distance < NearestDistance)
+		{
+			NearestDistance = Distance;
+			M_CurrentPathPointIndex = PointIndex;
+		}
+	}
 }
 
 void UTeamWeaponMover::FinalizePushedArrived()

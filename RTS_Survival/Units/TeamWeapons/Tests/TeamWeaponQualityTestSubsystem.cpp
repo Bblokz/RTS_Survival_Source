@@ -16,6 +16,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
@@ -47,6 +48,7 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Units/TeamWeapons/TowPhysics/TowedCarriageComponent.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -62,6 +64,8 @@ namespace TeamWeaponQualityPrivate
 	const TCHAR* const SquadsSwitch = TEXT("TWQualitySquads=");
 	const TCHAR* const TowsSwitch = TEXT("TWQualityTows=");
 	const TCHAR* const ExitCargoSwitch = TEXT("TWQualityExitCargo");
+	// The crew lets go of the gun while the truck comes for it: the truck must not take it then.
+	const TCHAR* const LoseCrewSwitch = TEXT("TWQualityTowLoseCrew");
 	const TCHAR* const LegLengthSwitch = TEXT("TWQualityLegCm=");
 	const TCHAR* const SearchRadiusSwitch = TEXT("TWQualitySearchCm=");
 	const TCHAR* const CrewAnimsSwitch = TEXT("TWQualityCrewAnims");
@@ -187,6 +191,10 @@ namespace TeamWeaponQualityPrivate
 	constexpr float MaxTowRateP95DegreesPerSec = 120.f;
 	constexpr float MaxTowHitchDriftCm = 12.f;
 	constexpr float MaxTowWheelGapP90Cm = 15.f;
+	// Drawn tyres of a gun with a carriage.
+	constexpr float MaxTyreGapCm = 5.f;
+	constexpr float MaxShareOffGround = 0.05f;
+	constexpr float MaxRollError = 0.05f;
 	constexpr float MaxStoppedRateDegreesPerSec = 12.f;
 
 	// Capture rig.
@@ -197,6 +205,12 @@ namespace TeamWeaponQualityPrivate
 	const FVector PictureLookAtOffset(0.f, 0.f, 60.f);
 	constexpr int32 PictureAimFrames = 4;
 	constexpr float PictureCameraClearanceCm = 300.f;
+	// Pictures of a gun behind its truck, from the side.
+	constexpr float TowPictureClearanceCm = 80.f;
+	constexpr float TowPictureTowardsTruck = 0.35f;
+	constexpr double TowPictureMinDistanceCm = 700.0;
+	constexpr double TowPictureDistanceFactor = 1.35;
+	constexpr double TowPictureHeightFactor = 0.22;
 
 	// Crew close-ups: moments of a reload (fractions) and one camera per reload, offsets in the gun's yaw frame.
 	constexpr float CloseUpReloadFractions[] = {0.04f, 0.18f, 0.32f, 0.46f, 0.58f, 0.70f, 0.82f, 0.95f};
@@ -1718,6 +1732,11 @@ void UTeamWeaponQualityTestSubsystem::SampleTow(FTWQualityTowSubject& Subject, F
 	if (not Subject.bHasRestRelativeTransform)
 	{
 		Subject.RestRelativeTransform = RelativeTransform;
+		// The truck may already have turned by now; a gun in line lies straight behind the hook.
+		FRotator Rest = RelativeTransform.Rotator();
+		const float TurnedAway = (-RelativeTransform.GetLocation()).Rotation().Yaw;
+		Rest.Yaw -= TurnedAway;
+		Subject.RestRelativeTransform.SetRotation(Rest.Quaternion());
 		Subject.bHasRestRelativeTransform = true;
 	}
 	const FQuat DeltaQuat = Subject.RestRelativeTransform.GetRotation().Inverse() * RelativeTransform.GetRotation();
@@ -1730,12 +1749,18 @@ void UTeamWeaponQualityTestSubsystem::SampleTow(FTWQualityTowSubject& Subject, F
 	float GroundZ = 0.f;
 	if (TryGetGroundZ(Weapon->GetActorLocation(), GroundZ))
 	{
-		const float WheelGapCm = Weapon->GetActorLocation().Z - GroundZ;
+		const UTowedCarriageComponent* const Carriage = Weapon->GetTowedCarriage();
+		const float CarriageHeight = IsValid(Carriage) && Carriage->GetIsTowing() ? Carriage->GetHeightOnCarriage() : 0.f;
+		const float WheelGapCm = Weapon->GetActorLocation().Z - CarriageHeight - GroundZ;
 		Metrics.WheelGroundGapCm.Add(WheelGapCm);
 		if (FMath::Abs(WheelGapCm) > TeamWeaponQualityPrivate::LargeTowWheelGapCm)
 		{
 			LogLargeTowWheelGap(Subject, *Weapon, *Truck, WheelGapCm);
 		}
+	}
+	if (USkeletalMeshComponent* Mesh = Weapon->FindComponentByClass<USkeletalMeshComponent>())
+	{
+		Metrics.Wheels.Sample(*Weapon, *Mesh);
 	}
 	const float DeltaSeconds = GetWorld()->GetDeltaSeconds();
 	Metrics.TruckSpeedCmPerSec.Add(Truck->GetVelocity().Size2D());
@@ -1791,6 +1816,15 @@ void UTeamWeaponQualityTestSubsystem::ReportTow(const FString& SubjectName, cons
 	       *SubjectName, *Label, *Metrics.HitchDriftCm.Describe(), *Metrics.WheelGroundGapCm.Describe());
 	UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC metric subject=%s phase=%s truck_speed[%s] truck_yaw_rate[%s]"),
 	       *SubjectName, *Label, *Metrics.TruckSpeedCmPerSec.Describe(), *Metrics.TruckYawRateDegreesPerSec.Describe());
+	if (Metrics.Wheels.GetHasSamples())
+	{
+		UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC metric subject=%s phase=%s wheels %s"),
+		       *SubjectName, *Label, *Metrics.Wheels.Describe());
+		Check(Metrics.Wheels.GetShareOffGround(MaxTyreGapCm) <= MaxShareOffGround, SubjectName,
+		      *(Label + TEXT("_tyres_on_ground")), Metrics.Wheels.Describe());
+		Check(not bExpectSway || FMath::IsNearlyEqual(Metrics.Wheels.GetRolledShare(), 1.f, MaxRollError), SubjectName,
+		      *(Label + TEXT("_wheels_roll")), FString::Printf(TEXT("rolled=%.2f"), Metrics.Wheels.GetRolledShare()));
+	}
 	if (not Metrics.RelativeYawDegrees.GetHasValues())
 	{
 		Check(false, SubjectName, *(Label + TEXT("_sampled")), TEXT(""));
@@ -1955,7 +1989,7 @@ void UTeamWeaponQualityTestSubsystem::TickTowSettlingTowed(FTWQualityTowSubject&
 	// The first sample only takes the rest pose the sway is measured against.
 	SampleTow(Subject, Subject.Drive);
 	Subject.Drive = FTWQualityTowMetrics();
-	RequestPicture(Frame.Truck, Subject.Name + TEXT("_towed_at_spawn"));
+	RequestPicture(Frame.Weapon, Subject.Name + TEXT("_towed_at_spawn"));
 	OrderTruckRoute(Subject, Subject.DriveWaypoints);
 	EnterTowStep(Subject, ETWQualityTowStep::Driving);
 }
@@ -1968,7 +2002,7 @@ void UTeamWeaponQualityTestSubsystem::TickTowDriving(FTWQualityTowSubject& Subje
 	if (Subject.DrivePicturesTaken < UE_ARRAY_COUNT(PictureDriveSeconds) &&
 		Frame.StepSeconds >= PictureDriveSeconds[Subject.DrivePicturesTaken])
 	{
-		RequestPicture(Frame.Truck, Subject.Name + FString::Printf(TEXT("_towing_%.0fs"), Frame.StepSeconds));
+		RequestPicture(Frame.Weapon, Subject.Name + FString::Printf(TEXT("_towing_%.0fs"), Frame.StepSeconds));
 		Subject.DrivePicturesTaken++;
 	}
 	const bool bArrived = Frame.StepSeconds > MinDriveSecondsBeforeIdle && GetIsTruckIdle(Subject);
@@ -1995,7 +2029,7 @@ void UTeamWeaponQualityTestSubsystem::TickTowSettlingStopped(FTWQualityTowSubjec
 		return;
 	}
 	ReportTow(Subject.Name, TEXT("tow_stopped"), Subject.Stopped, false);
-	RequestPicture(Frame.Truck, Subject.Name + TEXT("_tow_stopped"));
+	RequestPicture(Frame.Weapon, Subject.Name + TEXT("_tow_stopped"));
 	const bool bExitCargo = FParse::Param(FCommandLine::Get(), ExitCargoSwitch);
 	const ECommandQueueError Error = bExitCargo ? Frame.Truck->ExitCargo(true) : Frame.Truck->DetachTow(true);
 	UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC order subject=%s %s error=%d"),
@@ -2132,11 +2166,26 @@ void UTeamWeaponQualityTestSubsystem::TickTowMeasuringAfterGunMove(FTWQualityTow
 	const ECommandQueueError Error = Frame.Truck->TowActor(Frame.Weapon, ETowedActorTarget::TowTeamWeapon, true);
 	UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC order subject=%s retow error=%d"),
 	       *Subject.Name, static_cast<int32>(Error));
+	if (FParse::Param(FCommandLine::Get(), TeamWeaponQualityPrivate::LoseCrewSwitch))
+	{
+		(void)Frame.Weapon->ForceSetAbandonedStateForCapture(nullptr);
+	}
 	EnterTowStep(Subject, ETWQualityTowStep::WaitingForRetow);
 }
 
 void UTeamWeaponQualityTestSubsystem::TickTowWaitingForRetow(FTWQualityTowSubject& Subject, const FTWQualityTowFrame& Frame)
 {
+	if (FParse::Param(FCommandLine::Get(), TeamWeaponQualityPrivate::LoseCrewSwitch))
+	{
+		constexpr float SecondsToCome = 20.f;
+		const bool bIsHooked = IsValid(Frame.Weapon->GetAttachParentActor());
+		if (bIsHooked || Frame.StepSeconds > SecondsToCome)
+		{
+			Check(not bIsHooked, Subject.Name, TEXT("abandoned_gun_stays_behind"), TEXT(""));
+			EnterTowStep(Subject, ETWQualityTowStep::Done);
+		}
+		return;
+	}
 	if (Frame.StepSeconds >= Subject.NextRetowDebugLogSeconds)
 	{
 		Subject.NextRetowDebugLogSeconds = Frame.StepSeconds + TeamWeaponQualityPrivate::RetowDebugLogIntervalSeconds;
@@ -2208,7 +2257,7 @@ void UTeamWeaponQualityTestSubsystem::TickTowRetowDriving(FTWQualityTowSubject& 
 		return;
 	}
 	ReportTow(Subject.Name, TEXT("retow_drive"), Subject.Retow, true);
-	RequestPicture(Frame.Truck, Subject.Name + TEXT("_retow_end"));
+	RequestPicture(Frame.Weapon, Subject.Name + TEXT("_retow_end"));
 	EnterTowStep(Subject, ETWQualityTowStep::Done);
 }
 
@@ -2426,6 +2475,26 @@ void UTeamWeaponQualityTestSubsystem::TickFireClip(FTWQualitySquadSubject& Subje
 	UKismetRenderingLibrary::ExportRenderTarget(GetWorld(), M_RenderTarget, M_OutputDirectory, Label + TEXT(".png"));
 }
 
+void UTeamWeaponQualityTestSubsystem::AimAtTow(const AActor& Gun, const AActor& Truck, FVector& OutLookAt,
+                                               FVector& OutCamera) const
+{
+	using namespace TeamWeaponQualityPrivate;
+	const FVector Between = Truck.GetActorLocation() - Gun.GetActorLocation();
+	OutLookAt = Gun.GetActorLocation() + Between * TowPictureTowardsTruck + PictureLookAtOffset;
+	FVector Side = FVector::CrossProduct(FVector::UpVector, Between).GetSafeNormal2D();
+	// From the side the sun shines on.
+	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+	{
+		if (FVector::DotProduct(Side, It->GetActorForwardVector()) > 0.0)
+		{
+			Side = -Side;
+		}
+		break;
+	}
+	const double Distance = FMath::Max(TowPictureMinDistanceCm, Between.Size() * TowPictureDistanceFactor);
+	OutCamera = OutLookAt + Side * Distance + FVector(0.0, 0.0, Distance * TowPictureHeightFactor);
+}
+
 void UTeamWeaponQualityTestSubsystem::TickPictures()
 {
 	using namespace TeamWeaponQualityPrivate;
@@ -2442,10 +2511,16 @@ void UTeamWeaponQualityTestSubsystem::TickPictures()
 	}
 	FVector LookAt = Focus->GetActorLocation() + PictureLookAtOffset;
 	FVector CameraLocation = LookAt + FRotator(0.f, Focus->GetActorRotation().Yaw, 0.f).RotateVector(PictureCameraOffset);
+	float CameraClearance = PictureCameraClearanceCm;
+	if (const AActor* const Truck = Focus->GetAttachParentActor())
+	{
+		AimAtTow(*Focus, *Truck, LookAt, CameraLocation);
+		CameraClearance = TowPictureClearanceCm;
+	}
 	float GroundBelowCameraZ = 0.f;
 	if (TryGetGroundZ(CameraLocation, GroundBelowCameraZ))
 	{
-		CameraLocation.Z = FMath::Max(CameraLocation.Z, GroundBelowCameraZ + PictureCameraClearanceCm);
+		CameraLocation.Z = FMath::Max(CameraLocation.Z, GroundBelowCameraZ + CameraClearance);
 	}
 	Capture->GetCaptureComponent2D()->FOVAngle = PictureFieldOfView;
 	Capture->SetActorLocationAndRotation(CameraLocation, (LookAt - CameraLocation).Rotation());

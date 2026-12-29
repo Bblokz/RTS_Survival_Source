@@ -55,6 +55,7 @@ struct FTeamWeaponAnimSettings
 };
 
 class ATeamWeapon;
+class UTowedCarriageComponent;
 enum class ETeamWeaponState : uint8;
 /**
  * 
@@ -73,7 +74,14 @@ public:
 	void StartMoveLoop(const bool bForward);
 	void StopMoveLoop();
 
+	// The wheels of a gun with a carriage are posed after the animation graph.
+	void SetCarriage(const UTowedCarriageComponent* Carriage);
+	const UTowedCarriageComponent* GetCarriage() const;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+
 protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
+
 	/**
 	 * Threadsafe to allow multiple threads to access the function.
 	 * @return The current aim offset sequence that is the base pose, based on the current aim offset type.
@@ -92,6 +100,10 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<UAnimSequence> M_ActiveSequence;
+
+	TWeakObjectPtr<const UTowedCarriageComponent> M_Carriage;
+	// Where the barrel aimed before its muzzle went on the hook of a truck.
+	TOptional<float> M_PitchBeforeTow;
 
 	bool GetIsWheelsLegsMontage(const ETeamWeaponMontage NewMontage) const;
 

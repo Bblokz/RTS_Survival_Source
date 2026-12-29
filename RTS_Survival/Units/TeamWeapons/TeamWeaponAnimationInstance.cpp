@@ -4,7 +4,43 @@
 #include "TeamWeaponAnimationInstance.h"
 
 #include "TeamWeapon.h"
+#include "RTS_Survival/Units/TeamWeapons/TowPhysics/TeamWeaponAnimProxy.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+
+FAnimInstanceProxy* UTeamWeaponAnimationInstance::CreateAnimInstanceProxy()
+{
+	return new FTeamWeaponAnimProxy(this);
+}
+
+void UTeamWeaponAnimationInstance::SetCarriage(const UTowedCarriageComponent* Carriage)
+{
+	M_Carriage = Carriage;
+}
+
+void UTeamWeaponAnimationInstance::NativeUpdateAnimation(const float DeltaSeconds)
+{
+	Super::NativeUpdateAnimation(DeltaSeconds);
+	const UTowedCarriageComponent* const Carriage = M_Carriage.Get();
+	if (IsValid(Carriage) && Carriage->GetIsHookedByMuzzle())
+	{
+		if (not M_PitchBeforeTow.IsSet())
+		{
+			M_PitchBeforeTow = Pitch;
+		}
+		Pitch = 0.f;
+		return;
+	}
+	if (M_PitchBeforeTow.IsSet())
+	{
+		Pitch = M_PitchBeforeTow.GetValue();
+		M_PitchBeforeTow.Reset();
+	}
+}
+
+const UTowedCarriageComponent* UTeamWeaponAnimationInstance::GetCarriage() const
+{
+	return M_Carriage.Get();
+}
 
 void UTeamWeaponAnimationInstance::InitTeamWeaponAnimInst(const float DeploymentTime)
 {
