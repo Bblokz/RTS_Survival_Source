@@ -4,7 +4,7 @@
 cd /d/UE5Projects/RTS_Survival
 F='D:\UE5Projects\RTS_Survival\Content\RTS_Survival\Blueprints\Turrets\EmbeddedTurrets\LeFH_105mm\Mesh\SK_FieldHaubitze.uasset'
 for i in $(seq ${1:-1}); do
-  [ $i -gt 1 ] && sleep 300
+  [ $i -gt 1 ] && sleep ${WAIT:-300}
   FREE=$(powershell -NoProfile -Command "try { [IO.File]::Open('$F','Open','ReadWrite','None').Close(); 'free' } catch { 'held' }" | tr -d '\r')
   STATUS=$(powershell -NoProfile -File Source/Tools/AgentEditor/status.ps1 | head -1 | tr -d '\r')
   echo "file $FREE, owner $STATUS"

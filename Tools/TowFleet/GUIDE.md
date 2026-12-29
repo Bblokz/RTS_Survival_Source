@@ -111,7 +111,7 @@ Measured on the 53-K behind an SdKfz 250 (2026-12-29):
 | 120 mm mortar, both 80 mm mortars | 0 % / 0 % | 0.99 to 1.00 | The Soviet ones hang on the hook by the muzzle. German one: flat ground only |
 | Flak 37 (3.7 cm) | 0 % / 0 % | 0.99 to 1.00 | Very short drawbar: nods up to 45 degrees when the truck brakes or turns |
 | Flak 88 | 0 % / 4 to 5 % | 1.01 to 1.04 | |
-| leFH 18 | 0 % / 0 % | 1.00 | **Data not saved in the mesh yet** (file held): tested with the data loaded from a file; run `finish_lefh.sh`. Leans up to 49 degrees on hills in 4 of 15 runs |
+| leFH 18 | 0 % / 0 % | 1.00 | Leaned up to 49 degrees on hills in 4 of 15 earlier runs; passes with the saved data |
 | Bofors | 0 % / 1 to 2 % | 1.00 | The three checks on its crew while pushed also fail with the old towing |
 | Maxim | 1 % / 5 % | 0.99 | 92 cm from hook to axle; `max_lean_degrees` 10, `max_pitch_degrees` 65 |
 | B-4 | 7 to 8 % / 20 % | 0.90 to 1.00 | One stiff track unit of four road wheels: it bridges dips, the end wheels hang free |
