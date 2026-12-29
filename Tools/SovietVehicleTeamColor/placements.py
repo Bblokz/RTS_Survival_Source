@@ -42,6 +42,17 @@ FIX = {"SM_Hull_Zil": dict(HullMinZ=92), "SM_Hull_BM13": dict(HullMinZ=85), "SM_
 WIDE_PART = {"SM_MS1_Hull": .6}
 
 
+# Half-tracks and the new GAZ-MM (2026-12-29), set by hand: open carriers have no room behind the cab, so both chevrons lie on bonnet and cab front
+HALF = "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/"
+US = dict(HullFrontTipX=283., HullRearTipX=212., HullArm=25., HullMinZ=140., CentreY=0.)
+ZIS = dict(TurretTipX=162., TurretArm=16., TurretTopZ=210., CentreY=0., HullFrontTipX=303., HullRearTipX=-72., HullArm=26., HullMinZ=120.,
+           BoxMinX=22., BoxMaxX=185., BoxMinZ=110., BoxHalfWidth=100.)
+GAZ = dict(TurretTipX=154., TurretArm=15., TurretTopZ=161., CentreY=0., HullFrontTipX=258.79, HullRearTipX=-51.55, HullArm=22.55, HullMinZ=90.,
+           BoxMinX=25., BoxMaxX=175., BoxMinZ=110., BoxHalfWidth=92.)       # as SM_Hull_GAZMM72K
+BY_HAND = {**{HALF + "Halftracks/%s/SM_Hull_%s.SM_Hull_%s" % (v, v, v): p for v, p in (("ZiS42", ZIS), ("ZiS42AA", ZIS), ("M3", US), ("SU57", US), ("M17", US))},
+           HALF + "GAZMM_72K/Shield/GAZ72K/SM_Hull_GAZ72K.SM_Hull_GAZ72K": GAZ}
+
+
 def load(name):
     a = np.loadtxt(W + "mesh/%s.txt" % name, ndmin=2)
     t = a[:, 1:].reshape(-1, 3, 3)
@@ -116,4 +127,4 @@ def placements():
 
 
 if __name__ == "__main__":
-    p = placements(); json.dump(p, open(W + "placements.json", "w"), indent=1); print(len(p), "meshes")
+    p = {**placements(), **BY_HAND}; json.dump(p, open(W + "placements.json", "w"), indent=1); print(len(p), "meshes")

@@ -1,0 +1,88 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/Halftracks/Us/SK_Us_Chasis"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "End",
+   "radius": 27.5
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 15.0
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 15.0
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 15.0
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 15.0
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "End",
+   "radius": 24.5
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 46.5
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "ReturnRoller",
+   "radius": 9.0
+  }
+ ],
+ "links_per_side": 58,
+ "track_thickness": 4.6,
+ "max_compression": 7.0,
+ "max_droop": 5.0,
+ "upper_run_sag": 3.0,
+ "track_y": {
+  "left": -81.0,
+  "right": 81.0
+ },
+ "half_width": 15.2,
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "rubber band track of the M3, 12 inch wide, 58 pitches of 4 inch (10.16 cm)",
+ "texture": "T_Us_BC",
+ "track_material": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/Halftracks/Us/MI_Us",
+ "free_bones": [],
+ "far_uv": {
+  "outer": [
+   0.52324,
+   0.58414,
+   0.45498,
+   0.47522
+  ],
+  "along": "u",
+  "inner": [
+   0.46239,
+   0.52329,
+   0.45502,
+   0.47526
+  ]
+ }
+}

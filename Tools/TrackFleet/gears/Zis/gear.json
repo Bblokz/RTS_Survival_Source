@@ -1,0 +1,82 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/Halftracks/Zis/SK_Zis_Chasis"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "End",
+   "radius": 33.0
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 14.5
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 14.5
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 14.5
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 14.5
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "End",
+   "radius": 30.5
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 43.2
+  }
+ ],
+ "links_per_side": 52,
+ "track_thickness": 5.0,
+ "max_compression": 7.0,
+ "max_droop": 5.0,
+ "upper_run_sag": 3.0,
+ "track_y": {
+  "left": -85.2,
+  "right": 85.2
+ },
+ "half_width": 20.7,
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "ZiS-42 belt of rubber and canvas with steel plates, 415 mm wide",
+ "texture": "T_Zis_BC",
+ "track_material": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/Halftracks/Zis/MI_Zis",
+ "free_bones": [],
+ "far_uv": {
+  "outer": [
+   0.69862,
+   0.77815,
+   0.49594,
+   0.51724
+  ],
+  "along": "u",
+  "inner": [
+   0.6191,
+   0.69863,
+   0.49594,
+   0.51724
+  ]
+ }
+}
