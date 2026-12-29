@@ -12,6 +12,18 @@ Five half-tracks of the Shield faction, in the "Half-tracks" tab of the vehicle 
 
 The enemy AI does not train them: they are not in its tech list, wave pool or base presets.
 
+## GAZ-MM 72-K
+
+The older 25 mm truck (`GAZMM_72K/`) has the same treatment. Its new models are in `GAZMM_72K/Shield/`; skeletons, sockets, stats and
+animations are the old ones. The Forge version keeps its old models and paint, but shares the new wreck (`Env_Dest_GAZMM72K`).
+
+## Player colour and rank paint
+
+A new Soviet vehicle needs both, or it shows neither:
+
+- Chevron: a place in `BY_HAND` of `Source/Tools/SovietVehicleTeamColor/placements.py`, then `ue/run.sh chevron` (writes `DA_TeamChevron`).
+- Rank paint: a `T_<Set>_Vet_BC` texture, then `ue/run.sh vet` (makes `MI_<Set>_Vet` and its entry in `DA_VeterancyCamo`).
+
 ## Assets
 
 `Content/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/Halftracks/`
@@ -29,4 +41,6 @@ Model sources, the look brief and all scripts: `_AssetSource/SovietHalftracks/` 
   It overwrites hand edits in those Blueprints.
 - Never save `Rus_Turret_M3` in a build without the weapon `M2_12_7MM`: its gun is reset. The script skips the M3 there.
 - `ue/run.sh spawner <all five>` puts them in the list the game spawns from (`RTS_BP_RTSAsyncSpawner`).
-- `ue/test.sh drive|tow|gpu`: driving course, towing, pictures and the `Halftrack_` duel scenarios.
+- `ue/run.sh gaz art wire`: imports the GAZ and switches its Blueprints. It saves nothing if the Forge version would change.
+- `ue/test.sh drive|tow|duel|gpu`: driving course, towing, the `Halftrack_` duel scenarios and pictures.
+- `ue/test.sh looks`: all six in player colour and rank paint, and the GAZ firing. `gazdrive`: the course for the GAZ only.
