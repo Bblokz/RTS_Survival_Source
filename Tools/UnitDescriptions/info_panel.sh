@@ -1,6 +1,6 @@
 #!/bin/sh
-# Pictures of the panel that opens on the info button of a selected unit: a truck, a building that trains, a squad and the
-# first unit of a mixed selection. In Saved/UnitDescriptions/info_*.png. Needs the graphics card.     usage: info_panel.sh [dev]
+# Pictures of the panel that opens on the info button of a selected unit: a truck, a building that trains, a squad and a
+# tank. In Saved/UnitDescriptions/info_*.png. Needs the graphics card.     usage: info_panel.sh [dev]
 export MSYS_NO_PATHCONV=1
 ROOT=D:/UE5Projects/RTS_Survival
 BIN=D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64
@@ -22,4 +22,4 @@ photograph() {
 }
 photograph truck Test_TrainingUI -UISnapshotNonTrainer
 photograph squad RTS_ToCopySmall -UISnapshotNonTrainer
-photograph mixed RTS_ToCopySmall
+photograph tank UT_VehicleObstacle -UISnapshotNonTrainer

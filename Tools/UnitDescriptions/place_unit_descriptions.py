@@ -167,7 +167,9 @@ def edit_unit_widget(blueprint):
             move_into(left, find(blueprint, name), margin(0, 0, 0, 0))
         move_into(tables, find(blueprint, "Border_2"), margin(0, 0, 0, 8))
         move_into(tables, find(blueprint, "HorizontalBox_82"), margin(14, 0, 0, 0))
-    find(blueprint, "DescriptionColumn").slot.set_padding(margin(4, 6, 18, 0))
+    # The frame is drawn over the outer 20 units of the panel.
+    find(blueprint, "DescriptionColumn").slot.set_padding(margin(24, 8, 18, 18))
+    find(blueprint, "TablesColumn").slot.set_padding(margin(0, 8, 24, 18))
     rows = find(blueprint, "TacticalIconRows")
     rows.set_editor_property("catalog", unreal.load_asset(CATALOG))
     rows.slot.set_padding(margin(0, 0, 0, 6))

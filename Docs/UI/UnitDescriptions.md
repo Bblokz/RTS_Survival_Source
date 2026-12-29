@@ -69,7 +69,8 @@ sh Source/Tools/UnitDescriptions/save_in_shared_editor.sh                fill DA
 ```
 
 Every running game and editor keeps both data assets open, which makes a save fail. `save_in_shared_editor.sh` waits for a
-free moment and saves inside the shared editor, so that editor keeps no older copy. A new weapon needs a line in
+free moment and saves inside the shared editor, so that editor keeps no older copy. When other sessions test all the time, run it
+inside the queue's quiet slot (`run_locked.py quiet unit-descriptions --debuggame -- sh ...`), which waits for a pause. A new weapon needs a line in
 `weapon_names.py` first: the fill reports `PROBLEM no name for weapon`.
 
 A new picture needs a line in a plan in `Source/Tools/TacticalIconBackgrounds/plans/`, or its icon rows stay empty:

@@ -25,7 +25,7 @@
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PZIIICommander=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIIICommander.png|T_MediumTankClass_Icon_V2|T_RangeProviderClass_ICon_V2
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PZIIIFLamm=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIIIFLamm.png|T_MediumTankClass_Icon_V2|T_FlameClass_Icon_TankGun
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PZIV_F=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIV_F.png|T_ArtilleryClass_Icon_V3|-
-/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PZIV_H=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIV_H.png|T_MediumTankClass_Icon_V2|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PZIV_H=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIV_H_variants1225.png|T_MediumTankClass_Icon_V2|-
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PZIV_Rockets=inpaint:D:/UE5Projects/RTS_Survival/Saved/UnitPortraits/gaps_icons/T_Ger_MediumTank_PZIV_Rockets.png|T_MediumTankClass_Icon_V2|T_RocketWeaponClass_Icon_V2
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PanzerIII_J=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIII_J.png|T_MediumTankClass_Icon_V2|-
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/MediumTanks/T_Ger_MediumTank_PanzerIV_G=D:/UE_Assets/Icons/TrainingUI/GerTanks/Medium/NoIcon/T_Ger_MediumTank_PZIV_G.png|T_MediumTankClass_Icon_V2|-

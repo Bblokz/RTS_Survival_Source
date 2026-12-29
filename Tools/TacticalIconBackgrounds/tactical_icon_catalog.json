@@ -566,6 +566,10 @@
    "T_ArmoredCar_Icon",
    "T_CargoGarrisionClass_Icon"
   ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz250_37mm": [
+   "T_ArmoredCar_Icon",
+   "T_CargoGarrisionClass_Icon"
+  ],
   "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz234_3": [
    "T_ArtilleryClass_Icon_V3",
    ""

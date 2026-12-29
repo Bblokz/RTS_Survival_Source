@@ -26,7 +26,7 @@ ICONS = {
 
 EFFECTS = {
     # Trucks. Energy and room for expansions are added by the game from the unit tables.
-    "Train_Nomadic_GerHq": [("drop_off", "2 drop-off bays: Radixite, metal")],
+    "Train_Nomadic_GerHq": [("drop_off", "2 drop-off bays")],
     "Train_Nomadic_GerRefinery": [("radixite", "1 drop-off bay: Radixite")],
     "Train_Nomadic_GerMetalVault": [("metal", "1 drop-off bay: metal")],
     "Train_Nomadic_GerCommunicationCenter": [("tech", "Unlocks tier 2 buildings")],
@@ -41,6 +41,7 @@ EFFECTS = {
     "Train_Tank_Brumbar": [("artillery", "Fires over cover")],
     "Train_Tank_Sdkfz251_Mortar": [("artillery", "Fires over cover")],
     "Train_Tank_PanzerV_III": [("laser", "More damage to heavy armor")],
+    "Train_Tank_M3_Halftrack": [("garrison", "Two squads fire from inside")],
     "Train_Aircraft_Bf109": [("aircraft", "Returns to base to reload")],
     "Train_Aircraft_Horten229": [("aircraft", "Returns to base to reload")],
     "Train_Aircraft_Ju87": [("aircraft", "Returns to base to reload")],
