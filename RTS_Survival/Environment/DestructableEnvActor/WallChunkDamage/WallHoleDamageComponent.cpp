@@ -3,7 +3,9 @@
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Components/SlateWrapperTypes.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/DamageType.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -24,6 +26,7 @@ namespace WallHoleDamageConstants
 	constexpr float DebrisMeshFillShare = 0.7f;
 	// Wall cut loose from the ground falls; pieces bigger than this (cm2) throw debris, up to this radius (cm).
 	constexpr float MinIslandAreaForDebris = 400.f;
+	constexpr int32 MaxBreachPiecesWithSection = 8;
 	constexpr float MaxIslandDebrisRadius = 120.f;
 	constexpr float MinPieceScale = 0.15f;
 	constexpr float MaxPieceScale = 1.2f;
@@ -258,9 +261,11 @@ void UWallHoleDamageComponent::OnOwnerDamaged(const float DamageAmount, const FD
 	const float HoleRadius = WallDamageShared::ResolveHoleRadius(HoleSettings, DamageAmount, DamageCauser, OutsideDistance);
 	const float HealthFractionAfter = M_MaxOwnerHealth > 0.f ? HealthAfter / M_MaxOwnerHealth : 1.f;
 	const float Removed = ApplyHit(WorldHit, ShotDirection, HoleRadius, GetAllowedRemovedArea(HealthFractionAfter));
-	UE_LOG(LogWallHoleDamage, Verbose, TEXT("RTS_WALL_HOLES hit %s radius=%.0f direct=%d removed=%.2f m2 holes=%d cells=%d"),
+	UE_LOG(LogWallHoleDamage, Verbose, TEXT("RTS_WALL_HOLES hit %s radius=%.0f direct=%d removed=%.2f m2 holes=%d cells=%d by=%s of=%s direction=%s"),
 	       *GetNameSafe(GetOwner()), HoleRadius, bIsDirectHit ? 1 : 0,
-	       Removed / WallHoleDamageConstants::SquareCentimetresPerSquareMetre, M_Holes.Num(), GetHiddenCellCount());
+	       Removed / WallHoleDamageConstants::SquareCentimetresPerSquareMetre, M_Holes.Num(), GetHiddenCellCount(),
+	       *GetNameSafe(DamageCauser), *GetNameSafe(IsValid(DamageCauser) ? DamageCauser->GetOwner() : nullptr),
+	       *M_LastShotDirection.ToCompactString());
 }
 void UWallHoleDamageComponent::OnOwnerHealed(const float HealthAfter, const float MaxHealth)
 {
@@ -369,6 +374,7 @@ float UWallHoleDamageComponent::ApplyHit(const FVector& WorldHit, const FVector&
                                          const float AllowedArea)
 {
 	EnsureWallShapeIsCurrent();
+	PrepareSectionFalls();
 	const FTransform MeshTransform = M_WallMesh->GetComponentTransform();
 	const FVector MeshSpaceHit = MeshTransform.InverseTransformPosition(WorldHit);
 	// Tank breaches already cost health; they do not use up the shell hole budget.
@@ -408,6 +414,7 @@ float UWallHoleDamageComponent::ApplyHit(const FVector& WorldHit, const FVector&
 		}
 		WallDamageShared::ThrowDebrisPieces(*GetOwner(), M_LoadedDebrisSystem, DebrisMeshes, Pieces,
 		                                    MeshTransform.GetRotation(), WorldHit, ShotDirection, 1.f, ExitNormal);
+		DieWhenWhollyFallen();
 		return FieldRemoved;
 	}
 	const FWallHolePieceAnchor Anchor = MakePieceAnchor(SurfacePoint, MeshTransform, ShotDirection);
@@ -928,6 +935,7 @@ void UWallHoleDamageComponent::WriteMask()
 		{
 			M_Field.Upload(M_FieldTexture);
 		}
+		OnFieldChanged.Broadcast();
 		return;
 	}
 	for (int32 Word = 0; Word < MaxGridFloats; ++Word)
@@ -952,7 +960,7 @@ void UWallHoleDamageComponent::SwapToDamagedMaterials()
 	// Intact walls keep their opaque materials; masked surfaces lose early-Z in the depth and shadow passes.
 	// Checked on every hole, not once: building expansions put their own materials back when construction or
 	// unpacking finishes.
-	if (not GetIsValidWallMesh())
+	if (not GetIsValidWallMesh() || (MayShowHoles.IsBound() && not MayShowHoles.Execute()))
 	{
 		return;
 	}
@@ -970,6 +978,14 @@ void UWallHoleDamageComponent::SwapToDamagedMaterials()
 			M_IntactMaterials[SlotIndex] = M_WallMesh->GetMaterial(SlotIndex);
 			M_WallMesh->SetMaterial(SlotIndex, Damaged);
 		}
+	}
+}
+
+void UWallHoleDamageComponent::ShowHoles()
+{
+	if (not bM_HasCollapsed && GetHoleCount() + GetBreachCount() > 0)
+	{
+		SwapToDamagedMaterials();
 	}
 }
 
@@ -1063,10 +1079,12 @@ void UWallHoleDamageComponent::OnDestructibleOwnerDied()
 
 void UWallHoleDamageComponent::OnDestructibleOwnerDied_KeepOwnDeath()
 {
-	if (bM_KeepDamageOnOwnerDeath)
+	// The breach component may have been told first; it falls once.
+	if (FallOnOwnerDeath() || bM_KeepDamageOnOwnerDeath)
 	{
 		return;
 	}
+	PlaySlotWallCollapse();
 	RestoreIntactMaterials();
 }
 
@@ -1200,6 +1218,9 @@ void UWallHoleDamageComponent::InitField()
 		                        : static_cast<float>(FMath::Min(Size.X, Size.Y));
 	M_Field.Init(PathPoints, Thickness, static_cast<float>(M_MeshBounds.Min.Z), static_cast<float>(M_MeshBounds.Max.Z),
 	             FieldSettings.TexelSize, FieldSettings.MaxTexels);
+	M_Field.SetMasonry(nullptr);
+	bM_KnowsMasonry = false;
+	bM_HasFallenSections = false;
 }
 
 float UWallHoleDamageComponent::CutFieldHole(const FVector& MeshSurfacePoint, const FVector& ShotDirection,
@@ -1366,6 +1387,8 @@ void UWallHoleDamageComponent::RebuildField()
 	{
 		return;
 	}
+	PrepareSectionFalls();
+	bM_HasFallenSections = false;
 	M_Field.Clear();
 	for (const FWallHole& Hole : M_Holes)
 	{
@@ -1382,16 +1405,54 @@ void UWallHoleDamageComponent::RebuildField()
 float UWallHoleDamageComponent::RemoveFieldIslands(TArray<FWallDebrisPiece>* const OutPieces)
 {
 	using namespace WallHoleDamageConstants;
+	// What falls can leave more without support; without falling sections one look has always been enough.
+	constexpr int32 MaxRounds = 4;
+	float Removed = 0.f;
+	bool bSectionFell = false;
+	for (int32 Round = 0; Round < MaxRounds; ++Round)
+	{
+		bool bSectionFellNow = false;
+		Removed += RemoveFieldIslandsOnce(OutPieces, bSectionFellNow);
+		bSectionFell |= bSectionFellNow;
+		if (not bSectionFellNow)
+		{
+			break;
+		}
+	}
+	if (bSectionFell && OutPieces != nullptr)
+	{
+		OnSectionFell.Broadcast();
+	}
+	return Removed;
+}
+
+float UWallHoleDamageComponent::RemoveFieldIslandsOnce(TArray<FWallDebrisPiece>* const OutPieces, bool& bOutSectionFell)
+{
+	using namespace WallHoleDamageConstants;
 	TArray<FWallHoleFieldIsland> Islands;
 	M_Field.FindUnsupportedIslands(Islands);
 	float Removed = 0.f;
 	for (const FWallHoleFieldIsland& Island : Islands)
 	{
+		const bool bIsSection = not Island.bIsSlivers && GetIsSection(M_Field, Island.Texels);
 		if (OutPieces != nullptr && not Island.bIsSlivers && Island.Area >= MinIslandAreaForDebris)
 		{
 			// Debris before the island goes: pieces only start on wall that still stands.
 			const float IslandRadius = FMath::Min(FMath::Sqrt(Island.Area / UE_PI), MaxIslandDebrisRadius);
 			AddFieldRingPieces(Island.CentreU, Island.CentreZ, true, 0.f, IslandRadius, *OutPieces);
+		}
+		if (bIsSection)
+		{
+			constexpr float RubbleShare = 1.f;
+			if (OutPieces != nullptr)
+			{
+				(void)StartSectionFall(M_Field, Island.Texels, EWallFallKind::Loose, M_LastShotDirection, RubbleShare);
+			}
+			M_Field.RemoveSection(Island.Texels);
+			bM_HasFallenSections = true;
+			bOutSectionFell = true;
+			Removed += Island.Area;
+			continue;
 		}
 		M_Field.RemoveIsland(Island);
 		Removed += Island.Area;
@@ -1409,11 +1470,17 @@ float UWallHoleDamageComponent::ApplyBreach(int32& InOutBreachIndex, const FWall
 		return 0.f;
 	}
 	EnsureWallShapeIsCurrent();
+	PrepareSectionFalls();
 	// Debris candidates: a jittered grid over the breach's reach that is still standing before this step.
 	const float PieceSpacing = FMath::Sqrt(FMath::Max(GridSettings.AreaPerDebrisPiece, 1.f)) * BreachPieceSpacingShare;
 	const TArray<FVector2D> StandingCandidates = GetStandingBreachCandidates(Breach, PieceSpacing, NoDebrisZone);
 	const float AreaBefore = M_Field.GetRemovedArea();
 	const bool bIsNewBreach = not M_Breaches.IsValidIndex(InOutBreachIndex);
+	TOptional<FWallHoleField> Before;
+	if (GetDoSectionsFall())
+	{
+		Before = M_Field;
+	}
 	M_Field.AddBreach(Breach);
 	const float Removed = FMath::Max(0.f, M_Field.GetRemovedArea() - AreaBefore);
 	// A tank through an existing gap breaks nothing: no breach is kept for it.
@@ -1447,12 +1514,17 @@ float UWallHoleDamageComponent::ApplyBreach(int32& InOutBreachIndex, const FWall
 		FVector FaceNormal;
 		AddPiece(M_Field.GetMeshPoint(Candidate.X, Candidate.Y, 0.f, FaceNormal), FMath::Square(PieceSpacing), Pieces);
 	}
+	const FVector Travel = FVector(WorldTravelDirection.X, WorldTravelDirection.Y, 0.0).GetSafeNormal();
+	M_LastShotDirection = Travel.IsNearlyZero() ? M_LastShotDirection : Travel;
+	if (Before.IsSet() && StartBreachFall(*Before, Breach))
+	{
+		// The wall itself falls; the chips only go with it.
+		Pieces.SetNum(FMath::Min(Pieces.Num(), MaxBreachPiecesWithSection));
+	}
 	// Tongues and slivers the breach left beside holes fall now, not with the next shell somewhere else on the wall.
 	const float IslandsRemoved = RemoveFieldIslands(&Pieces);
 	SwapToDamagedMaterials();
 	WriteMask();
-	const FVector Travel = FVector(WorldTravelDirection.X, WorldTravelDirection.Y, 0.0).GetSafeNormal();
-	M_LastShotDirection = Travel.IsNearlyZero() ? M_LastShotDirection : Travel;
 	const FTransform MeshTransform = M_WallMesh->GetComponentTransform();
 	FVector FaceNormal;
 	const FVector BreachCentre = MeshTransform.TransformPosition(

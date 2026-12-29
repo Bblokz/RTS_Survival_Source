@@ -91,6 +91,10 @@ def place_all():
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     log(f'editor map {world.get_path_name()}')
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if os.environ.get('FALL_SETUP'):         # the settings of ruin_fall_build.py, in memory only
+        setup = {'__name__': 'berlin_fall_library'}
+        exec(open('D:/UE5Projects/RTS_Survival/Source/Tools/BerlinMap/ruinkit/ruin_fall_build.py').read(), setup)
+        setup['configure_ruin_falls'](sorted({row[1] for row in LANES.values()}), save=False)
     for key, (x, piece, dx, vehicle, _) in LANES.items():
         cls = unreal.load_class(None, f'{BP}BP_BerlinRuin_{piece}.BP_BerlinRuin_{piece}_C')
         actors.spawn_actor_from_class(cls, unreal.Vector(x, 0, ground_z(world, x, 1500)), unreal.Rotator(0, 0, 90))

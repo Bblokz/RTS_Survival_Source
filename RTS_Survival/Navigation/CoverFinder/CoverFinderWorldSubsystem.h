@@ -485,6 +485,16 @@ public:
 	/** @brief Takes an actor's socket cover away while it still stands, such as a hedgehog that was shot down. */
 	void UnregisterSocketCoverOfActor(const AActor* CoverActor);
 
+	/**
+	 * @brief A part of an actor that still stands has fallen, such as one bay of a house: soldiers in cover right behind that
+	 * part leave it now, and its points are not offered again until later scans have seen the gap. Without this call a soldier
+	 * waits for the loss tolerance, because the actor itself still exists. Changes neither scans nor published points.
+	 * @param Provider Actor whose part fell; points of other actors are left alone.
+	 * @param FallenPart World box in which the part stood.
+	 * @return Number of soldiers that lost their cover.
+	 */
+	int32 ForgetCoverAtFallenPart(const AActor& Provider, const FBox& FallenPart);
+
 	// True for a short while after the point's socket was taken away by its actor, such as a wall that fell.
 	bool GetWasCoverPointRevoked(int64 PointId) const;
 	AActor* ResolveBlockingProvider(const FRTSCoverPoint& CoverPoint) const;

@@ -7,6 +7,8 @@
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallDamageShared.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleField.h"
 
+#include "WallSectionFallMotion.h"
+#include "WallSectionFallSettings.h"
 #include "WallHoleDamageComponent.generated.h"
 
 class UHealthComponent;
@@ -256,11 +258,39 @@ public:
 	float ApplyBreach(int32& InOutBreachIndex, const FWallHoleFieldBreach& Breach, const FVector& WorldTravelDirection,
 	                  float DebrisSpeedScale, const FBox2D& NoDebrisZone);
 
+	// ---- Sections that fall as pieces (WallHoleSectionFalls.cpp) ----
+	/** @return Whether parts of this wall that lose their hold come off as large pieces of the wall. */
+	bool GetDoSectionsFall() const;
+	bool GetHasFallenSections() const { return bM_HasFallenSections; }
+	/**
+	 * @brief The dying wall breaks along a ragged line: what is above it topples the way of the last hit. Runs once.
+	 * @return False for walls whose sections do not fall; nothing was done then.
+	 */
+	bool FallOnOwnerDeath();
+	// A section came off by a hit (not a breach, not a repair or a snapshot): collision and sight can follow.
+	FSimpleMulticastDelegate OnSectionFell;
+	// Something of the wall went, or came back: holes, fallen sections and every step of a breach, on host and guests
+	// (field mode only).
+	FSimpleMulticastDelegate OnFieldChanged;
+
 	/** @return True when a tank breach has removed the wall at this world point (field mode). */
 	bool GetIsWorldPointInBreach(const FVector& WorldPoint) const;
 
 	// Pieces the wall breaks into (its debris meshes), for rubble that stays.
 	const TArray<TObjectPtr<UStaticMesh>>& GetDebrisMeshes() const { return DebrisMeshes; }
+
+	// For ruins that change to sections: their holes move along (RuinSections/).
+	const TArray<FWallHole>& GetHoles() const { return M_Holes; }
+	/** @return The holes as the network sends them. A guest has only these; host and guest get the same numbers here. */
+	TArray<FWallHole> GetHolesAsSent() const;
+	const TArray<TObjectPtr<UMaterialInterface>>& GetDamagedMaterials() const { return DamagedMaterials; }
+	const FWallChunkHoleSettings& GetHoleSettings() const { return HoleSettings; }
+
+	// The hole materials are drawn grey until the driver is ready for them. Whoever binds this can keep the whole look until
+	// then and calls ShowHoles afterwards (RuinSections/RuinLookWarmUp). Unbound: they show at once.
+	DECLARE_DELEGATE_RetVal(bool, FMayShowHoles);
+	FMayShowHoles MayShowHoles;
+	void ShowHoles();
 
 	// Direction of the last shell (or tank travel) that struck the wall; zero before the first hit.
 	FVector GetLastShotDirection() const { return M_LastShotDirection; }
@@ -294,6 +324,14 @@ public:
 		Modify();
 		bLetShellsPassThrough = bLetThrough;
 	}
+
+	// Authoring (RTS.WallHoles.SetSectionFall).
+	void Editor_SetSectionFall(const FWallSectionFallSettings& Settings)
+	{
+		Modify();
+		SectionFall = Settings;
+	}
+	const FWallSectionFallSettings& Editor_GetSectionFall() const { return SectionFall; }
 
 	// Authoring: a wall that crumbles in place (UWallTankBreachComponent) must not also collapse and vanish on death.
 	void Editor_SetCollapseIntoChunksOnDeath(const bool bCollapse)
@@ -382,6 +420,9 @@ protected:
 	// their own death.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="WallHoles")
 	FWallChunkCollapseSettings CollapseSettings;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="WallHoles")
+	FWallSectionFallSettings SectionFall;
 
 	// Shells fly through openings that go through the wall. AP-type shells whose own hole goes through fly on;
 	// HE and HEAT only pass through openings already there. Flat walls only: field mode or a grid along X or Y.
@@ -573,6 +614,34 @@ private:
 	 * @return Face area removed, cm².
 	 */
 	float RemoveFieldIslands(TArray<FWallDebrisPiece>* OutPieces);
+	/**
+	 * @brief One look at what hangs loose; RemoveFieldIslands repeats it while sections fall.
+	 * @param OutPieces As RemoveFieldIslands.
+	 * @param bOutSectionFell Set when a part large enough to fall as pieces came off.
+	 */
+	float RemoveFieldIslandsOnce(TArray<FWallDebrisPiece>* OutPieces, bool& bOutSectionFell);
+	/** @brief What a breach step opened falls: shoved ahead of the hull, down over it, or the whole run at once. */
+	bool StartBreachFall(const FWallHoleField& Before, const FWallHoleFieldBreach& Breach);
+	// The span rule and the wall's openings, before the first damage.
+	void PrepareSectionFalls();
+	/** @return Whether these texels are large enough to fall as pieces. */
+	bool GetIsSection(const FWallHoleField& Before, TConstArrayView<int32> Texels) const;
+	/**
+	 * @brief Lets a section fall; the caller takes it out of the field.
+	 * @param Before The field with the section still in it.
+	 * @param Texels Texels of the section.
+	 * @param Kind Why it comes off.
+	 * @param WorldDirection Travel of the shell or the hull; zero when unknown.
+	 * @param RubbleShare How much of its own rubble it leaves (a breach leaves some already).
+	 * @return False when no piece could be made; the wall's debris has to do then.
+	 */
+	bool StartSectionFall(const FWallHoleField& Before, TConstArrayView<int32> Texels, EWallFallKind Kind,
+	                      const FVector& WorldDirection, float RubbleShare);
+	TArray<UMaterialInterface*> MakePieceMaterials(const FWallHoleFieldChunk& Piece) const;
+	// A wall of which only a stump is left dies: nobody can see what would still be standing there.
+	void DieWhenWhollyFallen();
+	// Ruins with slot holes sink whole; they only get the dust, sounds and rubble.
+	void PlaySlotWallCollapse() const;
 	/** @return Jittered points of wall still standing around a breach (debris starts), none inside the hull zone. */
 	TArray<FVector2D> GetStandingBreachCandidates(const FWallHoleFieldBreach& Breach, float PieceSpacing,
 	                                              const FBox2D& NoDebrisZone) const;
@@ -660,6 +729,9 @@ private:
 	TArray<TObjectPtr<UMaterialInterface>> M_IntactMaterials;
 
 	bool bM_HasCollapsed = false;
+	bool bM_KnowsMasonry = false;
+	bool bM_HasFallenSections = false;
+	bool bM_HasFallenOnDeath = false;
 
 	// Set by a breach component that crumbles the wall in place on death: the field materials stay on.
 	bool bM_KeepDamageOnOwnerDeath = false;

@@ -31,6 +31,7 @@ Report: Saved/Berlin/ruinkit_bp/build_report.json. Doc: Source/Docs/Environment/
 """
 import json
 import math
+import os
 import re
 
 import unreal
@@ -46,6 +47,9 @@ COLLAPSE_CUE = '/Game/RTS_Survival/StarterContent/Audio/Collapse_Cue'
 COLLAPSE_ATT = '/Game/RTS_Survival/Sounds/Settings/Collapse/Att_Collapse'
 COLLAPSE_CONC = '/Game/RTS_Survival/Sounds/Settings/Collapse/SC_Collapse'
 FOOTPRINT_TABLE = 'D:/UE5Projects/RTS_Survival/Source/Tools/BerlinMap/ruinkit/footprint_table.json'
+# Climbable ruins C1-C6 (BerlinRuinKit/Model/Climbable): nav boxes that leave the way to the stairs free, and which kit piece
+# each is made from (it takes over that piece's collapse heaps).
+CLIMB_TABLE = 'D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/BerlinRuinKit/Model/Climbable/climbable.json'
 # ---------------------------------------------------------------- the death, one table
 # Owner, 2026-11-14: no ruin vanishes. Every piece ends as a dead remnant that stays: lowered and turned. Small and
 # medium pieces go down "a bit" (25-40 % of their height) with a clear yaw; large ones keep the deep sink (55-65 %).
@@ -63,6 +67,7 @@ DUST_COLOR = (0.30, 0.27, 0.23, 1.0)
 DEATH_CLASS_OF = {'E1': 'hero', 'E2': 'hero', 'E3': 'core', 'B7': 'core', 'B3': 'tall', 'B4': 'tall', 'B5': 'tall',
                   'B2': 'two_storey', 'E7': 'two_storey', 'B1': 'one_storey', 'E5': 'one_storey', 'E6': 'one_storey',
                   'B6': 'stub', 'E4': 'stub', 'B8': 'bed',
+                  'C1': 'two_storey', 'C2': 'two_storey', 'C3': 'tall', 'C4': 'tall', 'C5': 'tall', 'C6': 'two_storey',
                   'G1': 'one_storey'}     # G1 garden archway (Field_BerlinKanal r7): sinks as one piece, no heap
 # Per death class:
 #   sink      share of the mesh height that goes into the ground
@@ -96,6 +101,7 @@ DEATH_PIECE = {
     'E6_HeapFin_A': dict(heap=False), 'E6_HeapFin_B': dict(heap=False),
     'E2_Courtyard': dict(sink=0.60), 'E3_CoreRow': dict(sink=0.60), 'B7_WallCore': dict(sink=0.55),
     'B3_Facade4St': dict(sink=0.65), 'B4_Firewall': dict(sink=0.65), 'B5_CornerL': dict(sink=0.60),
+    'C3_ClimbGateway': dict(sink=0.65), 'C4_ClimbFirewall': dict(sink=0.65), 'C5_ClimbCorner': dict(sink=0.60),
     # the arch must not stay standing low over a passage that the navmesh then calls open: only pier stubs remain
     'G1_GardenArch': dict(sink=0.90),
 }
@@ -139,6 +145,9 @@ CLASSES = {
     'stub':   dict(radius=0.8, max=100, min=12, area=4000, max_hit=2, collapse=25, speed=1.0, aims=2),
     'rubble': dict(radius=0.8, max=120, min=12, area=4000, max_hit=2, collapse=40, speed=0.8, aims=2),
 }
+# Soldiers in the climbable ruins draw rifle fire all the time: rifles (88 damage) must not shoot the floors from under them.
+CLIMB_REDUCTION = 100
+CLIMB_HOLE_PER_SQRT_DAMAGE = 1.5     # an anti-tank rifle (310 damage): 26 cm; at 2.5 one of them took a floor down in 60 s
 # Mesh suffix -> (class, health, damage reduction). Unknown suffixes fall back by their id (see _settings_for).
 PIECES = {
     'E1_CornerTower': ('hero', 6000, 15),
@@ -150,6 +159,10 @@ PIECES = {
     'B3_Facade4St': ('slab', 4000, 10),
     'B4_Firewall': ('slab', 4000, 10),
     'B5_CornerL': ('slab', 3000, 10),
+    # climbable: more wall than the piece they are made from, health for the same area
+    'C1_ClimbStreet_A': ('slab', 2900, CLIMB_REDUCTION), 'C2_ClimbStreet_B': ('slab', 3000, CLIMB_REDUCTION),
+    'C3_ClimbGateway': ('slab', 4800, CLIMB_REDUCTION), 'C4_ClimbFirewall': ('slab', 4800, CLIMB_REDUCTION),
+    'C5_ClimbCorner': ('slab', 4400, CLIMB_REDUCTION), 'C6_ClimbHalfHouse': ('slab', 3200, CLIMB_REDUCTION),
     'B6_Stub_A': ('stub', 700, 5), 'B6_Stub_B': ('stub', 700, 5),
     'B8_DebrisBed': ('rubble', 1500, 25),
     'E4_StubRing_A': ('stub', 700, 5), 'E4_StubRing_B': ('stub', 700, 5),
@@ -231,6 +244,14 @@ def nav_boxes(hulls):
             boxes = [b for k, b in enumerate(boxes) if k not in (i, j)] + [u]
             merged = True
     return sorted(boxes)
+
+
+def climb_row(suffix):
+    """The row of a climbable ruin in climbable.json, or None for every other piece."""
+    if not os.path.exists(CLIMB_TABLE):
+        return None
+    with open(CLIMB_TABLE) as handle:
+        return next((row for row in json.load(handle).values() if row['piece'] == suffix), None)
 
 
 def aim_points(hulls, count):
@@ -465,7 +486,7 @@ def death_heaps(suffix, row):
     listed = []
     if not row['heap']:
         return out, listed
-    for index, entry in enumerate(table.get(suffix, {}).get('dead', [])):
+    for index, entry in enumerate(table.get((climb_row(suffix) or {}).get('made_from', suffix), {}).get('dead', [])):
         scale = float(entry.get('scale', 1.0))
         x, y = HEAP_SPOT.get(suffix, {}).get(index, (entry['x'], entry['y']))
         transform = unreal.Transform(unreal.Vector(x, y, 0.0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=entry['yaw']),
@@ -526,6 +547,8 @@ def setup_holes_template(comp, kind, is_rubble_only, pieces, graph_death=False, 
     hole = comp.get_editor_property('HoleSettings')
     hole.set_editor_property('hole_radius_per_calibre_mm', c['radius'])
     hole.set_editor_property('max_hole_radius', float(c['max']))
+    if '_Climb' in suffix:
+        hole.set_editor_property('hole_radius_per_sqrt_damage', CLIMB_HOLE_PER_SQRT_DAMAGE)
     comp.set_editor_property('HoleSettings', hole)
     grid = comp.get_editor_property('GridSettings')
     grid.set_editor_property('grid_axis', unreal.WallHoleGridAxis.NO_GRID)
@@ -585,7 +608,8 @@ def build_one(mesh, pieces, base, graph_death=False):
     slots = [str(s.get_editor_property('material_slot_name')) for s in mesh.get_editor_property('static_materials')]
     is_rubble_only = slots == ['M_BerlinRuin_Rubble']
     hulls = hull_boxes(mesh)
-    boxes = nav_boxes(hulls)
+    climb = climb_row(suffix)
+    boxes = [tuple(b[0] + b[1]) for b in climb['nav_boxes']] if climb else nav_boxes(hulls)
     aims = aim_points(hulls, CLASSES[kind]['aims']) if hulls else [unreal.Vector(0, 0, 100)]
     bp, created = get_or_create_blueprint(name, base)
     named = ensure_components(bp, len(boxes))
@@ -619,8 +643,9 @@ def build_one(mesh, pieces, base, graph_death=False):
     return info
 
 
-def run(only=None):
-    """only: optional list of mesh suffixes (e.g. ['E1_CornerTower']) to rebuild just those."""
+def run(only=None, shared=True):
+    """only: optional list of mesh suffixes (e.g. ['E1_CornerTower']) to rebuild just those.
+    shared=False: only reads the wall material and the fall look that all pieces share, so that an open editor may hold them."""
     report = {'debris': ensure_debris_material(), 'blueprints': {}}
     pieces = debris_meshes()
     if not pieces:
@@ -645,7 +670,11 @@ def run(only=None):
     breach_setup = {'__name__': 'berlin_breach_library'}
     exec(open('D:/UE5Projects/RTS_Survival/Source/Tools/WallChunks/Breach/berlin_ruin_breach_setup.py').read(),
          breach_setup)
-    breach_setup['configure_ruin_walls'](only)
+    breach_setup['configure_ruin_walls'](only, shared=shared)
+    # Parts of the walls that fall as pieces: look, death fall share, sink depth and sound (ruin_fall_build.py).
+    fall_setup = {'__name__': 'berlin_fall_library'}
+    exec(open('D:/UE5Projects/RTS_Survival/Source/Tools/BerlinMap/ruinkit/ruin_fall_build.py').read(), fall_setup)
+    fall_setup['configure_ruin_falls'](only, shared=shared)
     with open(REPORT, 'w') as handle:
         json.dump(report, handle, indent=1)
     log(f'done: {len(report["blueprints"])} blueprints, report {REPORT}')

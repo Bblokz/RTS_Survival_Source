@@ -1135,6 +1135,21 @@ protected:
 	                                                   const AAIController* AIController,
 	                                                   FPathFindingQuery& OutPFQuery);
 
+	/** @brief The query for one soldier, from where he stands to a goal of his own. */
+	static ESquadPathFindingError BuildSoldierPathQuery(const ASquadUnit& Soldier, const FVector& Goal,
+	                                                    UNavigationSystemV1& NavSystem, FPathFindingQuery& OutQuery);
+
+	static ESquadPathFindingError BuildPathQuery(const ASquadUnit& Soldier, const AAIController& SoldierController,
+	                                             const FVector& Goal, UNavigationSystemV1& NavSystem,
+	                                             FPathFindingQuery& OutQuery);
+
+	/**
+	 * @brief Gives every soldier a path that he searched himself: copies of one path that are moved sideways, as in the open,
+	 * end beside the narrow stairs of a climbable ruin.
+	 * @param SquadPath The path of the squad; its end is the goal, and who finds no way of his own follows it.
+	 */
+	void GeneratePaths_AssignOwnPaths(const FNavigationPath& SquadPath);
+
 	/**
 	 * @brief The third step of squad path generation. Finds the path for the squad and checks if it is valid.
 	 * @param NavSystem The navigation system to use.
@@ -1153,7 +1168,7 @@ protected:
 	virtual ESquadPathFindingError GeneratePaths_Assign(const FVector& MoveToLocation,
 	                                                    const FNavPathSharedPtr& SquadPath);
 
-	FVector GetFinalPathPointOffset(const FVector& UnitOffset) const;
+	virtual FVector GetFinalPathPointOffset(const FVector& UnitOffset) const;
 
 	TArray<FVector> M_SqPath_Offsets;
 
@@ -1166,7 +1181,7 @@ protected:
 	 * @param OutPlannedMove The matching plan when one was attached.
 	 * @return False for moves issued without a plan.
 	 */
-	bool TryTakePlannedMove(const FVector& MoveToLocation, FSquadPlannedMove& OutPlannedMove);
+	virtual bool TryTakePlannedMove(const FVector& MoveToLocation, FSquadPlannedMove& OutPlannedMove);
 
 	/**
 	 * @brief Sends every soldier to its own planned destination with its own path.
@@ -1282,7 +1297,7 @@ protected:
 	* @brief Initializes the spawn location generator.
 	* @param GridOriginLocation The origin point around which the grid is centered.
 	*/
-	void StartGeneratingSpawnLocations(const FVector& GridOriginLocation);
+	virtual void StartGeneratingSpawnLocations(const FVector& GridOriginLocation);
 
 	FVector GetSpawnLocationForSquad()const;
 

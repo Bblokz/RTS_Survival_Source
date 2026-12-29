@@ -21,6 +21,7 @@
 
 struct FRTSCombatCoverThreats;
 
+class UClimbableRuinSubsystem;
 class USquadUnitSpatialVoiceLinePlayer;
 class UCargo;
 class URTSCoverFinderWorldSubsystem;
@@ -141,6 +142,16 @@ struct FSquadUnitPlannedMoveWatch
 
 	// The unplanned walk that the near-goal time belongs to; 0 when the unit is not on the last stretch of one.
 	uint32 WatchedRequestId = 0;
+
+	/**
+	 * @brief Off screen a soldier steps over his goal back and forth. Upstairs that can take him over the last steps of the stairs
+	 * and back; the time runs on there, but only from the open floor can his walk be ended.
+	 * @param bIsNear Whether he walks close to the goal, on its floor.
+	 * @param bIsBehindRailing Whether a stairs railing is between him and the goal at this moment.
+	 * @param AllowedSeconds A walk straight in is over within this time.
+	 * @return Whether he should have arrived by now.
+	 */
+	bool NoteNearGoal(bool bIsNear, bool bIsBehindRailing, float NowSeconds, float AllowedSeconds);
 };
 
 /**
@@ -560,6 +571,12 @@ public:
 	 */
 	void OnRunOverByVehicle(AActor* Vehicle, const FVector& DriveDirection, bool bMayScream);
 	/**
+	 * @brief The floor under him is gone: he screams and falls to his death (SquadUnitFallDeath.cpp).
+	 * @param PushDirection Ground direction that his body is nudged in.
+	 * @param bMayScream False when others that fall with him already screamed.
+	 */
+	void FallToDeath(const FVector& PushDirection, bool bMayScream);
+	/**
 	 * @brief Runs to a spot out of a vehicle's path without touching his or his squad's command.
 	 * Only a soldier that stands still does this: a soldier already walking would abort a move his squad waits for.
 	 * @param DodgeLocation Wanted spot; projected onto the navmesh.
@@ -658,6 +675,8 @@ public:
 	// runs for cover further from his enemy and sprays again, for the stress duration of the cover settings.
 	virtual float TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	                         AController* EventInstigator, AActor* DamageCauser) override;
+	/** @return False for creatures: they do not lie down, scream or bleed and leave no soldier's corpse. */
+	virtual bool GetIsHumanSoldier() const { return true; }
 	bool GetIsStressed() const { return M_Stress.Phase != ESquadUnitStressPhase::None; }
 	const FSquadUnitStressState& GetStressState() const { return M_Stress; }
 
@@ -1501,6 +1520,15 @@ private:
 	FVector GetCoverEntryLocation() const;
 	FVector GetCoverEntryLocationForPoint(const FRTSCoverPoint& CoverPoint) const;
 
+	/** @return Whether no stairs lie between his feet and this place; always so outside climbable ruins. */
+	bool GetIsOnFloorOf(const FVector& Place) const;
+	/** @return As GetIsOnFloorOf, but going by height alone: the last steps of a stairs count as the floor they lead to. */
+	bool GetIsAtHeightOf(const FVector& Place) const;
+	/** @return Whether he is beside this place but cannot step over: the last steps of a stairs lie beside the floor they lead to. */
+	bool GetIsBehindRailing(const FVector& Place) const;
+	/** @return False on a floor of a climbable ruin that ends between the point and the start of the enter clip. */
+	bool GetHasRoomForCoverEnterClip(const FRTSCoverPoint& CoverPoint, const FVector& ClipStart) const;
+
 	/** @return Where the enter clip starts: the entry location, moved along when the point is held on a socket. */
 	FVector GetCoverEnterClipStartLocation() const;
 
@@ -1681,6 +1709,21 @@ private:
 	 */
 	bool TryWalkOnAfterBrokenWalk(EPathFollowingResult::Type Result);
 	bool TryWalkOnAfterLostPath();
+	/** @brief The stairs of a climbable ruin are one man wide: who is held up there, or ends below his floor, walks on in a second. */
+	bool TryWalkOnToOrderedFloor(EPathFollowingResult::Type Result);
+
+	/**
+	 * @brief Unseen soldiers move in half-second steps. One who steps past the foot of a stairs pushes against it from below, or
+	 * stands right under his next path point: he neither arrives nor counts as blocked. He gets a new path from there.
+	 * @return Whether he was sent off again.
+	 */
+	bool TryLeaveSpotUnderPath();
+
+	/**
+	 * @brief Puts a soldier who hangs on an edge a metre further along his path.
+	 * @param Goal Where he has to go.
+	 */
+	void StepAlongPath(const FVector& Goal);
 	void StartUnstartedMoveTimer();
 	/** @brief Tries to start the planned move for a while; then he is put beside his squad or completes it in place. */
 	void StartPlannedMoveRetries();

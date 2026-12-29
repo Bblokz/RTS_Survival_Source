@@ -174,7 +174,7 @@ bool ASquadUnit::RunOver_GetMayDodgeNow() const
 void ASquadUnit::RunOver_PlayScream() const
 {
 	const URTSVehicleCrushSettings* Settings = URTSVehicleCrushSettings::Get();
-	if (not IsValid(Settings) || not IsValid(RTSComponent))
+	if (not IsValid(Settings) || not GetIsHumanSoldier() || not IsValid(RTSComponent))
 	{
 		return;
 	}
@@ -200,7 +200,7 @@ void ASquadUnit::RunOver_SpawnBlood(const FVector& DriveDirection) const
 	using namespace SquadUnitVehicleCrushStatics;
 	const URTSVehicleCrushSettings* Settings = URTSVehicleCrushSettings::Get();
 	UWorld* World = GetWorld();
-	if (not IsValid(Settings) || not IsValid(World))
+	if (not IsValid(Settings) || not GetIsHumanSoldier() || not IsValid(World))
 	{
 		return;
 	}

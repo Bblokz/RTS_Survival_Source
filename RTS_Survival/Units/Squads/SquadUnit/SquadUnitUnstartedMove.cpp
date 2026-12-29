@@ -10,7 +10,9 @@
 #include "NavFilters/NavigationQueryFilter.h"
 #include "NavigationData.h"
 #include "NavigationSystem.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -39,7 +41,18 @@ void FSquadUnstartedMove::Begin(const FVector& NewGoal, const FVector& StandsAt)
 	M_FailedTries = bIsSameSpot ? FMath::Min(M_FailedTries, TriesOnTheSpot - 1) : 0;
 	M_TriedFrom = StandsAt;
 	Goal = NewGoal;
+	M_FloorTries = 0;
+	M_NoNearerSince = -1.0;
+	M_HeldUpAt = FVector(MAX_dbl);
 	bM_WasPlaced = false;
+}
+
+bool FSquadUnstartedMove::NoteHeldUpAt(const FVector& Feet)
+{
+	constexpr double SameSpotCm = 60.0;
+	const bool bIsSameSpot = FVector::DistSquared(Feet, M_HeldUpAt) < FMath::Square(SameSpotCm);
+	M_HeldUpAt = Feet;
+	return bIsSameSpot;
 }
 
 ESquadUnstartedMoveStep FSquadUnstartedMove::NoteFailedTry()
@@ -50,6 +63,27 @@ ESquadUnstartedMoveStep FSquadUnstartedMove::NoteFailedTry()
 		return ESquadUnstartedMoveStep::TryAgain;
 	}
 	return M_FailedTries == TriesOnTheSpot ? ESquadUnstartedMoveStep::PlaceNearMates : ESquadUnstartedMoveStep::ReportDone;
+}
+
+bool FSquadUnstartedMove::NoteOtherFloorThanPath(const FVector& Feet, const FVector& NextPoint, const double NowSeconds)
+{
+	constexpr double TooLongSeconds = 2.0;
+	constexpr double NearerCm = 50.0;
+	const double Distance = FVector::Dist2D(Feet, NextPoint);
+	const bool bIsNewPoint = M_NoNearerSince < 0.0 || not NextPoint.Equals(M_PointOnOtherFloor, 1.0);
+	if (bIsNewPoint || Distance < M_NearestToPoint - NearerCm)
+	{
+		M_PointOnOtherFloor = NextPoint;
+		M_NearestToPoint = Distance;
+		M_NoNearerSince = NowSeconds;
+		return false;
+	}
+	if (NowSeconds - M_NoNearerSince < TooLongSeconds)
+	{
+		return false;
+	}
+	M_NoNearerSince = -1.0;
+	return true;
 }
 
 FAIMoveRequest ASquadUnit::MakeSoldierMoveRequest(const FVector& Goal) const
@@ -189,11 +223,105 @@ bool ASquadUnit::TryWalkOnAfterBrokenWalk(const EPathFollowingResult::Type Resul
 	{
 		return false;
 	}
+	if (TryWalkOnToOrderedFloor(Result))
+	{
+		return true;
+	}
 	if (Result == EPathFollowingResult::Blocked)
 	{
 		return not GetStandsOnNavmesh() && TryStartActiveMoveNearMates();
 	}
 	return Result == EPathFollowingResult::Aborted && M_AISquadUnit->GetHasLostPath() && TryWalkOnAfterLostPath();
+}
+
+bool ASquadUnit::TryWalkOnToOrderedFloor(const EPathFollowingResult::Type Result)
+{
+	const UClimbableRuinSubsystem* const Ruins = GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
+	const bool bHasStopped = Result == EPathFollowingResult::Success || Result == EPathFollowingResult::Blocked;
+	if (not IsValid(Ruins) || not bHasStopped)
+	{
+		return false;
+	}
+	constexpr double IsThereCm = 200.0;
+	const bool bHasOwnPlace = M_PlayerPlannedPosition.Type != ESquadPlannedPositionType::None;
+	const FVector Goal = bHasOwnPlace ? GetArrivalLocationForPlannedPosition(M_PlayerPlannedPosition) : M_UnstartedMove.Goal;
+	const FVector Feet = GetActorLocation() - FVector::UpVector * GetSimpleCollisionHalfHeight();
+	const bool bIsHeldUp = Result == EPathFollowingResult::Blocked && FVector::Dist2D(Feet, Goal) > IsThereCm
+		&& (Ruins->GetIsUpstairs(Goal) || Ruins->GetIsUpstairs(Feet));
+	if (not (bIsHeldUp || Ruins->GetIsOnOtherFloor(Feet, Goal)) || not M_UnstartedMove.TryNoteFloorTry())
+	{
+		return false;
+	}
+	UE_LOG(LogRTSUnstartedMove, Display, TEXT("RTS_UNSTARTED_MOVE %s stopped at %s on his way to a floor at %s, walks on"), *GetName(),
+	       *Feet.ToCompactString(), *Goal.ToCompactString());
+	if (bIsHeldUp && M_UnstartedMove.NoteHeldUpAt(Feet))
+	{
+		StepAlongPath(Goal);
+	}
+	if (bHasOwnPlace)
+	{
+		StartPlannedMoveRetries();
+		return true;
+	}
+	StartUnstartedMoveTimer();
+	return true;
+}
+
+void ASquadUnit::StepAlongPath(const FVector& Goal)
+{
+	constexpr double StepCm = 100.0;
+	const FVector Feet = GetActorLocation() - FVector::UpVector * GetSimpleCollisionHalfHeight();
+	const FNavPathSharedPtr Path = FindPathFrom(Feet, MakeSoldierMoveRequest(Goal));
+	if (not Path.IsValid() || not Path->IsValid() || not GetMayBePlacedNearMates())
+	{
+		return;
+	}
+	const TArray<FNavPathPoint>& Points = Path->GetPathPoints();
+	double Left = StepCm;
+	for (int32 Index = 1; Index < Points.Num(); ++Index)
+	{
+		const FVector From = Points[Index - 1].Location;
+		const FVector To = Points[Index].Location;
+		const double Length = FVector::Dist(From, To);
+		if (Length >= Left)
+		{
+			PlaceNearMates(FMath::Lerp(From, To, Left / Length), TEXT("held up twice at the same spot"));
+			return;
+		}
+		Left -= Length;
+	}
+}
+
+bool ASquadUnit::TryLeaveSpotUnderPath()
+{
+	const UClimbableRuinSubsystem* const Ruins = GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
+	if (M_ActiveCommand != EAbilityID::IdMove || not IsValid(Ruins) || not GetIsPathFollowingActive())
+	{
+		return false;
+	}
+	const FVector Next = M_AISquadUnit->GetPathFollowingComponent()->GetCurrentTargetLocation();
+	const FVector Feet = GetActorLocation() - FVector::UpVector * GetSimpleCollisionHalfHeight();
+	if (not Ruins->GetIsOnOtherFloor(Feet, Next))
+	{
+		M_UnstartedMove.NoteOnPath();
+		return false;
+	}
+	if (not M_UnstartedMove.NoteOtherFloorThanPath(Feet, Next, GetWorld()->GetTimeSeconds()) || not M_UnstartedMove.TryNoteFloorTry())
+	{
+		return false;
+	}
+	UE_LOG(LogRTSUnstartedMove, Display, TEXT("RTS_UNSTARTED_MOVE %s at %s is on another floor than his next path point %s, gets a new path"),
+	       *GetName(), *Feet.ToCompactString(), *Next.ToCompactString());
+	// Unbound first, so that the end of the old path is not taken for the end of the command.
+	M_AISquadUnit->ReceiveMoveCompleted.RemoveDynamic(this, &ASquadUnit::OnMoveCompleted);
+	M_AISquadUnit->StopMovement();
+	if (M_PlayerPlannedPosition.Type != ESquadPlannedPositionType::None)
+	{
+		StartPlannedMoveRetries();
+		return true;
+	}
+	StartUnstartedMoveTimer();
+	return true;
 }
 
 bool ASquadUnit::TryWalkOnAfterLostPath()

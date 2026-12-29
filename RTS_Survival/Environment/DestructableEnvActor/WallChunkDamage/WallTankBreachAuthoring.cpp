@@ -31,6 +31,7 @@
 #include "Sound/SoundConcurrency.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinSectionSet.h"
 #include "WallHoleDamageComponent.h"
 #include "WallTankBreachComponent.h"
 
@@ -279,6 +280,7 @@ namespace WallTankBreachAuthoring
 			{TEXT("TopDelay"), &Settings.TopCollapseDelay},
 			{TEXT("TopDuration"), &Settings.TopCollapseDuration},
 			{TEXT("RubbleMaxScale"), &Settings.RubbleMaxMeshScale},
+			{TEXT("NavHalfHeight"), &Settings.NavBlockHalfHeight},
 		};
 		for (const TPair<const TCHAR*, float*>& FloatArg : FloatArgs)
 		{
@@ -438,6 +440,60 @@ namespace WallTankBreachAuthoring
 		       Holes->GetIsFieldMode() ? 1 : 0, Holes->GetLetsShellsPassThrough() ? 1 : 0);
 	}
 
+	// RTS.WallHoles.SetSectionFall Blueprint=<wall BP> Look=<URuinFallSettings, or none> [MinArea=] [SpanSpread=] [MinPier=]
+	// [PieceArea=] [MaxPieces=] [DeathFall=] [NoSave=1]
+	void SetSectionFall(const TArray<FString>& Args)
+	{
+		const FString Line = FString::Join(Args, TEXT(" "));
+		const FString BlueprintPath = GetArg(Line, TEXT("Blueprint"));
+		UBlueprint* const Blueprint = LoadByPath<UBlueprint>(BlueprintPath);
+		if (Blueprint == nullptr || Blueprint->SimpleConstructionScript == nullptr)
+		{
+			UE_LOG(LogWallBreachAuthoring, Error, TEXT("RTS_WALL_SECTION_SETUP FAIL no actor Blueprint %s"), *BlueprintPath);
+			return;
+		}
+		const FString LookPath = GetArg(Line, TEXT("Look"));
+		URuinFallSettings* const Look = LookPath == TEXT("none") ? nullptr : LoadByPath<URuinFallSettings>(LookPath);
+		bool bHolesInherited = false;
+		USCS_Node* const HolesNode = FindNodeOfClass(*Blueprint, UWallHoleDamageComponent::StaticClass(), bHolesInherited);
+		UWallHoleDamageComponent* const Holes = Cast<UWallHoleDamageComponent>(
+			GetEditableTemplate(*Blueprint, HolesNode, bHolesInherited));
+		if (Holes == nullptr || (Look == nullptr && LookPath != TEXT("none")))
+		{
+			UE_LOG(LogWallBreachAuthoring, Error, TEXT("RTS_WALL_SECTION_SETUP FAIL %s holes=%d look=%s"), *BlueprintPath,
+			       Holes != nullptr ? 1 : 0, *LookPath);
+			return;
+		}
+		Blueprint->Modify();
+		FWallSectionFallSettings Settings = Holes->Editor_GetSectionFall();
+		Settings.Look = Look;
+		const TPair<const TCHAR*, float*> FloatArgs[] = {
+			{TEXT("MinArea"), &Settings.MinArea}, {TEXT("MinSpanArea"), &Settings.MinSpanArea}, {TEXT("SpanSpread"), &Settings.SpanSpread}, {TEXT("MinPier"), &Settings.MinPierWidth},
+			{TEXT("PieceArea"), &Settings.PieceArea}, {TEXT("DeathFall"), &Settings.DeathFallShare},
+		};
+		for (const TPair<const TCHAR*, float*>& FloatArg : FloatArgs)
+		{
+			const FString Value = GetArg(Line, FloatArg.Key);
+			*FloatArg.Value = Value.IsEmpty() ? *FloatArg.Value : FCString::Atof(*Value);
+		}
+		const FString MaxPieces = GetArg(Line, TEXT("MaxPieces"));
+		Settings.MaxPieces = MaxPieces.IsEmpty() ? Settings.MaxPieces : FCString::Atoi(*MaxPieces);
+		Holes->Editor_SetSectionFall(Settings);
+		FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+		FKismetEditorUtilities::CompileBlueprint(Blueprint);
+		const bool bSkipSave = GetArg(Line, TEXT("NoSave")) == TEXT("1");
+		const bool bSaved = Blueprint->Status != BS_Error && not bSkipSave && SaveAsset(*Blueprint);
+		UE_LOG(LogWallBreachAuthoring, Display, TEXT("RTS_WALL_SECTION_SETUP %s %s field=%d look=%s"),
+		       bSaved ? TEXT("SAVED") : bSkipSave ? TEXT("COMPILED") : TEXT("FAIL"), *BlueprintPath, Holes->GetIsFieldMode() ? 1 : 0,
+		       *GetNameSafe(Look));
+	}
+
+	FAutoConsoleCommand SetSectionFallCommand(
+		TEXT("RTS.WallHoles.SetSectionFall"),
+		TEXT("Parts of the wall fall as pieces. Args: Blueprint= Look=<asset|none> [MinArea=] [MinSpanArea=] [SpanSpread=] [MinPier=] [PieceArea=] "
+			"[MaxPieces=] [DeathFall=] [NoSave=1]"),
+		FConsoleCommandWithArgsDelegate::CreateStatic(&SetSectionFall));
+
 	FAutoConsoleCommand SetShellPassThroughCommand(
 		TEXT("RTS.WallHoles.SetShellPassThrough"),
 		TEXT("Shells fly through the wall's openings. Args: Blueprint= [Value=0|1]"),
@@ -447,7 +503,7 @@ namespace WallTankBreachAuthoring
 		TEXT("RTS.WallBreach.ConfigureRusWall"),
 		TEXT("Field holes + tank breaches on a wall BP. Args: Blueprint= Materials=a|b [Path=x,y;x,y] [Thickness=] "
 			"[NavArea=] [NavBlocker=] [Dust=] [Sound=] [Attenuation=] [Concurrency=] [HeavyOnly=1] [Unowned=1] "
-			"[KillOnFall=1] [NavHalfDepth=] [SideMargin=] [VSlope=] [MeshNoNav=<mesh component name>] [AnyVehicle=1] [AnySide=1] "
+			"[KillOnFall=1] [NavHalfDepth=] [NavHalfHeight=] [SideMargin=] [VSlope=] [MeshNoNav=<mesh component name>] [AnyVehicle=1] [AnySide=1] "
 			"[AnySideHeavy=1] [AddHoles=<mesh component> Debris=a|b OwnDeath=1] [SetDebris=a|b] [Crumble=1] "
 			"[NoDecal=1] [LightShare=] [MediumShare=] [HeavyShare=] [StubHeight=] [EdgeBand=] [DustScale=] "
 			"[HealthScale=] [TopDelay=] [TopDuration=] [RubblePieces=] [RubbleMaxScale=]"),

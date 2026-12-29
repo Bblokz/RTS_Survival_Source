@@ -24,7 +24,7 @@ void ASquadUnit::BeginSuppression(UObject* Source)
 	{
 		return;
 	}
-	if (not IsValid(Source) || not IsUnitAlive())
+	if (not IsValid(Source) || not IsUnitAlive() || not GetIsHumanSoldier())
 	{
 		return;
 	}

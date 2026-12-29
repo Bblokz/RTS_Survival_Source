@@ -219,6 +219,9 @@ struct FWallAttachmentFall
 	FVector Pivot = FVector::ZeroVector;
 	FVector Axis = FVector::RightVector;
 	float DropHeight = 0.f;
+	// Higher ones take longer.
+	float FallSeconds = 1.f;
+	// Below zero it still hangs.
 	float Elapsed = 0.f;
 };
 
@@ -350,7 +353,11 @@ private:
 	bool GetIsPathEndSupported(float U) const;
 	// The fall over the hull takes longer on a tall wall (TopCollapseDuration per 2 m of wall over the hull).
 	float GetTopCollapseDuration(const FWallHoleFieldBreach& Breach) const;
+	/** @return Seconds until the falling pieces of the top have mostly landed (walls whose sections fall as pieces). */
+	float GetSectionFallSeconds(const FWallHoleFieldBreach& Breach, bool bWholeWall) const;
 	void OnTopStartsFalling(const FWallTankCrossing& Crossing);
+	// Gunfire brought a part of the wall down.
+	void OnSectionFell();
 	void OnTopFallen(const FWallTankCrossing& Crossing);
 	void PlayBreachEffects(const FVector& WorldLocation, float DustScale) const;
 	/**
@@ -370,13 +377,16 @@ private:
 	float GetWorldPathLength() const;
 	void ApplyPendingBreachDamage();
 	/**
-	 * @brief Everything standing on the fallen stretch (flags, poles) tips over along the tank's travel and drops.
-	 * @param Crossing The crossing whose top has fallen.
+	 * @brief Everything standing on the fallen stretch (flags, poles, sheets) tips over along the tank's travel and drops.
+	 * @param Crossing The crossing whose top falls or has fallen.
+	 * @param Delay Seconds until they let go.
 	 */
-	void DropAttachmentsOverBreach(const FWallTankCrossing& Crossing);
+	void DropAttachmentsOverBreach(const FWallTankCrossing& Crossing, float Delay = 0.f);
 	/** @return The wall's rubble instances for this debris mesh; created (no collision, no nav) on first use. */
 	UInstancedStaticMeshComponent* GetOrCreateRubbleInstances(UStaticMesh* Mesh);
-	void StartAttachmentFall(UStaticMeshComponent* Attachment, const FVector& TravelDirection);
+	void StartAttachmentFall(UStaticMeshComponent* Attachment, const FVector& TravelDirection, float Delay);
+	/** @brief Moves them once a frame: on the timer of the crossings they came down in jerks. */
+	void EnsureAttachmentTick();
 	void UpdateAttachmentFalls();
 	FVector GetBreachWorldPoint(const FWallHoleFieldBreach& Breach, float HeightAboveGround) const;
 
@@ -447,6 +457,7 @@ private:
 	TArray<TObjectPtr<URTSNavCollisionEnvObstacle>> M_NavBlocks;
 
 	TArray<FWallAttachmentFall> M_AttachmentFalls;
+	bool bM_HasAttachmentTick = false;
 
 	// Boxes that block shells and sight along the standing stretches once a breach has fallen.
 	UPROPERTY()

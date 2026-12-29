@@ -34,6 +34,11 @@ A gun repeats the orders to its crew every 1.5 s. Tries from the same spot (1 m)
 
 A retreat reports as done at once, as before. Other orders (scavenge, capture, enter cargo) are unchanged.
 
+## Floors of a climbable ruin
+
+A walk that ends below the ordered floor, or is blocked on its way over the stairs, is no arrival either: he walks on after a second,
+six times at most per order (`TryWalkOnToOrderedFloor`, `Docs/Environment/BerlinClimbableRuins.md`).
+
 ## Multiplayer
 
 Only the host decides. A placement of more than 5 m goes out as a teleport (`FRTSNetMeasuredMotion::JumpCm`), so the guest

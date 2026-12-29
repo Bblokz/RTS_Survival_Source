@@ -71,6 +71,38 @@ struct FWallHoleFieldIsland
 	// Next to a tank breach: it fell with the breach. Written as breach (it does not use up the shell hole budget, and
 	// weapon blocks treat it as open), not as shell holes.
 	bool bTouchesBreach = false;
+	// Still joined to the wall, but over an opening too wide to span (FWallHoleFieldSpanRule).
+	bool bLostItsSpan = false;
+};
+
+/**
+ * @brief When wall over an opening comes down although it still touches the rest of the wall. Masonry carries its load down
+ * in a cone: over a wide opening the wall inside the cone's shadow hangs on nothing. Off while MinArea is 0.
+ */
+struct FWallHoleFieldSpanRule
+{
+	// How far the load moves sideways per cm of height: 0.5 lets a 3 m gap take the wall down up to 3 m above it.
+	float SpreadPerHeight = 0.5f;
+	// A pier between two openings narrower than this carries nothing, cm.
+	float MinPierWidth = 60.f;
+	// Smaller pieces keep hanging, cm2 of wall (window openings do not count).
+	float MinArea = 0.f;
+
+	bool GetIsOn() const { return MinArea > 0.f; }
+};
+
+/** A piece of a section that comes off: its own small mask, cut out of the wall's field. */
+struct FWallHoleFieldChunk
+{
+	// Texels as the wall's texture has them: R and G with the holes that were in it, B with everything around it removed.
+	TArray<FColor> Texels;
+	int32 Width = 0;
+	int32 Height = 0;
+	// Material map of this smaller texture (as GetMapParameter).
+	FLinearColor Map = FLinearColor::Transparent;
+	// Mesh space, wall thickness included.
+	FBox Bounds = FBox(ForceInit);
+	float Area = 0.f;
 };
 
 /**
@@ -176,6 +208,42 @@ public:
 	/** Removes an island on both faces. */
 	void RemoveIsland(const FWallHoleFieldIsland& Island);
 
+	// ---- Sections that fall as pieces (WallHoleFieldSections.cpp) ----
+	void SetSpanRule(const FWallHoleFieldSpanRule& Rule) { M_SpanRule = Rule; }
+	const FWallHoleFieldSpanRule& GetSpanRule() const { return M_SpanRule; }
+	/** @brief Which texels have wall behind them: not the windows, not the air over a ragged top. Null: all of them. */
+	void SetMasonry(const TSharedPtr<const TBitArray<>>& Masonry) { M_Masonry = Masonry; }
+	int32 GetColumnCount() const { return M_Width; }
+	int32 GetRowCount() const { return M_Height; }
+	/** @return Middle of a texel on the unrolled wall. */
+	FVector2D GetTexelPoint(const int32 Texel) const
+	{
+		return FVector2D(GetTexelU(Texel % M_Width), GetTexelZ(Texel / M_Width));
+	}
+	/** @return Wall behind these texels, cm2. */
+	float GetMasonryArea(TConstArrayView<int32> Texels) const;
+	/** @return Share of the wall that still stands, 0..1, foot below FootHeight not counted. */
+	float GetStandingMasonryShare(float FootHeight) const;
+	/** @return Texels a breach opened that were still wall in the field before it. */
+	TArray<int32> FindNewlyBreached(const FWallHoleField& Before) const;
+	/** @return Standing texels above a line along the wall. */
+	TArray<int32> FindStandingAbove(TFunctionRef<float(float)> GetCutZ) const;
+	/**
+	 * @brief Takes a section out of both faces, with a ragged edge. Counts as breach, like islands beside a breach.
+	 * @param Texels Texels of the section.
+	 */
+	void RemoveSection(TConstArrayView<int32> Texels);
+	/**
+	 * @brief Splits a section into jagged pieces. Call it on the field as it was before the section went.
+	 * @param Texels Texels of the section.
+	 * @param WantedChunks Pieces at most; texels without wall behind them make none.
+	 * @param Seed Same seed, same pieces.
+	 * @param OutChunks Receives the pieces.
+	 */
+	void CutChunks(TConstArrayView<int32> Texels, int32 WantedChunks, int32 Seed, TArray<FWallHoleFieldChunk>& OutChunks) const;
+	/** @return A new texture with these texels, set up for the hole material; null when the engine makes none. */
+	static UTexture2D* MakeTexture(const TArray<FColor>& Texels, int32 Width, int32 Height);
+
 	/** @return Face area of the unrolled wall, cm². */
 	float GetFaceArea() const { return M_PathLength * (M_ZMax - M_ZMin); }
 
@@ -206,6 +274,18 @@ private:
 	float GetTexelZ(int32 Row) const { return M_ZMin + (Row + 0.5f) * M_TexelSize; }
 	uint8 GetChannel(int32 Column, int32 Row, int32 Channel) const;
 	static uint8 EncodeField(float Field);
+	/**
+	 * @brief Adds the wall that lost its span (FWallHoleFieldSpanRule) to the islands.
+	 * @param Solid Texels that can carry.
+	 * @param Held Solid texels still joined to the foot.
+	 * @param OutIslands Receives every piece of at least the rule's area.
+	 */
+	// Threads of wall left between two sections that fell one after the other.
+	void RemoveLeftRims();
+	void AddLostSpans(const TBitArray<>& Solid, const TBitArray<>& Held, TArray<FWallHoleFieldIsland>& OutIslands) const;
+	bool GetIsMasonry(const int32 Texel) const { return not M_Masonry.IsValid() || (*M_Masonry)[Texel]; }
+	/** @return Mesh box of a stretch of the unrolled wall, both faces. */
+	FBox GetMeshBox(const FBox2D& Stretch) const;
 
 	TArray<FVector2D, TInlineAllocator<WallHoleFieldConstants::MaxPathPoints>> M_PathPoints;
 	// Path length up to each point.
@@ -220,4 +300,6 @@ private:
 	int32 M_Height = 0;
 	// BGRA texels as the texture stores them: R front, G back, B breach.
 	TArray<FColor> M_Texels;
+	FWallHoleFieldSpanRule M_SpanRule;
+	TSharedPtr<const TBitArray<>> M_Masonry;
 };

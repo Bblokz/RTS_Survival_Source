@@ -10,6 +10,8 @@ One destructible Blueprint per Berlin ruin kit mesh, for `Ger_Berlin`. The meshe
 - **Test:** `Tools/BerlinMap/ruinkit/ruin_holes_headless_test.py`, real tank fire on `RTS_ToCopySmall`. Pictures and log
   go to `Saved/Berlin/ruinkit_test/`.
 
+Six larger pieces have upper floors for infantry (`BP_BerlinRuin_C1` to `C6`): `BerlinClimbableRuins.md`.
+
 ## Blueprints
 
 All are in `/Game/RTS_Survival/Blueprints/Environment/Berlin/RuinKit/Blueprints/`.
@@ -106,6 +108,10 @@ geometry would keep blocking after the ruin is gone.
   end.
 
 ## Death (remnants; last change 2026-11-14)
+
+**Since 2026-12-27 the top of a dying B1-B6 wall falls as pieces** (`WallChunkDamage.md`, "Sections that fall"). It then
+sinks that much less, so the remnant stands as high as before (`FALL_SHARE` in `ruin_fall_build.py`; the `DEATH` table
+keeps the total). `DeathSound` is empty on all pieces: `DA_BerlinWallFall` brings the sounds, dust, ground smoke and rubble.
 
 **No ruin vanishes** (owner, 2026-11-14). A ruin that dies throws a little debris, goes down in a dust puff sized to
 the piece, turns a few degrees, and stays where it is as a dead remnant. Small and medium pieces go down "a bit"

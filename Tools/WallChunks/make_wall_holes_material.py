@@ -110,7 +110,7 @@ INNER_COLOR_DEFAULT = (0.14, 0.085, 0.05)
 INNER_DARKEN_DEFAULT = 0.75
 
 
-def _inject_inner_tint(material, tinted, emissive, links):
+def _inject_inner_tint(material, tinted, emissive, emissive_pin, links):
     """Back faces lerp toward WallHoleInnerColor by WallHoleInnerDarken and emit nothing (the Radixite glow would
     light the inside; even 25 % of it read as green). Returns the node for BaseColor and the one for Emissive (None if unset).
     TwoSidedSign is +1 on front faces and -1 on back faces (two-sided rendering only)."""
@@ -138,7 +138,7 @@ def _inject_inner_tint(material, tinted, emissive, links):
     keep = MEL.create_material_expression(material, unreal.MaterialExpressionOneMinus, 1000, -350)
     dimmed = MEL.create_material_expression(material, unreal.MaterialExpressionMultiply, 1150, -300)
     links += [MEL.connect_material_expressions(back, '', keep, ''),
-              MEL.connect_material_expressions(emissive, '', dimmed, 'A'),
+              MEL.connect_material_expressions(emissive, emissive_pin, dimmed, 'A'),
               MEL.connect_material_expressions(keep, '', dimmed, 'B')]
     return inner, dimmed
 
@@ -149,6 +149,9 @@ def _inject(material, inner_tint=False, keep_source_opacity=False):
     keep_source_opacity: the source was already masked; its opacity mask is multiplied with the holes."""
     base = MEL.get_material_property_input_node(material, PROP.MP_BASE_COLOR)
     rough = MEL.get_material_property_input_node(material, PROP.MP_ROUGHNESS)
+    # Read before relinking: a '' pin would take a packed texture's first channel instead of the one the source used.
+    base_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_BASE_COLOR) if base else ''
+    rough_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_ROUGHNESS) if rough else ''
     if base is None:
         raise RuntimeError(material.get_path_name() + ': BaseColor is not connected (material attributes?)')
     world = MEL.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -1400, 900)
@@ -220,21 +223,23 @@ def _inject(material, inner_tint=False, keep_source_opacity=False):
     scorch = MEL.create_material_expression(material, unreal.MaterialExpressionMultiply, 400, -500)
     scorch.set_editor_property('const_b', 0.3)
     tinted = MEL.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, 650, -450)
-    links += [MEL.connect_material_expressions(base, '', scorch, 'A'),
-              MEL.connect_material_expressions(base, '', tinted, 'A'),
+    links += [MEL.connect_material_expressions(base, base_pin, scorch, 'A'),
+              MEL.connect_material_expressions(base, base_pin, tinted, 'A'),
               MEL.connect_material_expressions(scorch, '', tinted, 'B'),
               MEL.connect_material_expressions(rim, '', tinted, 'Alpha')]
     base_out = tinted
     if inner_tint:
         emissive = MEL.get_material_property_input_node(material, PROP.MP_EMISSIVE_COLOR)
-        base_out, emissive_out = _inject_inner_tint(material, tinted, emissive, links)
+        emissive_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_EMISSIVE_COLOR) \
+            if emissive else ''
+        base_out, emissive_out = _inject_inner_tint(material, tinted, emissive, emissive_pin, links)
         if emissive_out is not None:
             links.append(MEL.connect_material_property(emissive_out, '', PROP.MP_EMISSIVE_COLOR))
     links.append(MEL.connect_material_property(base_out, '', PROP.MP_BASE_COLOR))
     if rough is not None:
         rough_rim = MEL.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, 650, -150)
         rough_rim.set_editor_property('const_b', 1.0)
-        links += [MEL.connect_material_expressions(rough, '', rough_rim, 'A'),
+        links += [MEL.connect_material_expressions(rough, rough_pin, rough_rim, 'A'),
                   MEL.connect_material_expressions(rim, '', rough_rim, 'Alpha'),
                   MEL.connect_material_property(rough_rim, '', PROP.MP_ROUGHNESS)]
     return links.count(False)

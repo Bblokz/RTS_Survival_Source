@@ -449,7 +449,7 @@ bool ASquadUnit::TryArriveAtCoverPointUnseen()
 	}
 	const FVector EntryLocation = GetCoverEntryLocation();
 	// A soldier who stands still is held up by something, and that is no reason to put him behind it.
-	const bool bRunsPastThePoint = GetVelocity().Size2D() > MinimumExpectedSpeed &&
+	const bool bRunsPastThePoint = GetVelocity().Size2D() > MinimumExpectedSpeed && GetIsOnFloorOf(EntryLocation) &&
 		FVector::Dist2D(GetActorLocation(), EntryLocation) <= MaximumUnseenArrivalDistance;
 	const bool bWasSeen = GetWasSquadUnitMeshRecentlySeenByAnyPlayer(UnitMesh, UnseenArrivalToleranceSeconds);
 	if (not bRunsPastThePoint || bWasSeen)
@@ -1007,7 +1007,10 @@ float ASquadUnit::GetCoverWalkDeadlineSeconds() const
 		SquadUnitCoverMoveStatics::MinimumExpectedSpeed,
 		TopSpeed * SquadUnitCoverMoveStatics::ExpectedAverageSpeedRatio);
 	const float WalkDistance = FVector::Dist2D(GetActorLocation(), GetCoverEntryLocation());
-	return WalkDistance / ExpectedSpeed + SquadUnitCoverMoveStatics::ApproachGraceSeconds;
+	// To another floor he first walks to the stairs, up to twice the length of a ruin.
+	constexpr float StairsDetourCm = 3000.0f;
+	const float DetourDistance = GetIsOnFloorOf(GetCoverEntryLocation()) ? 0.0f : StairsDetourCm;
+	return (WalkDistance + DetourDistance) / ExpectedSpeed + SquadUnitCoverMoveStatics::ApproachGraceSeconds;
 }
 
 void ASquadUnit::PlanCoverApproachMove()
@@ -1230,7 +1233,8 @@ void ASquadUnit::FinishCoverApproachMove()
 	const float DistanceToCoverPoint = FVector::Dist2D(
 		GetActorLocation(),
 		M_CoverRuntimeState.AssignedCoverPoint.Location);
-	const bool bArrived = DistanceToCoverPoint <= SquadUnitCoverMoveStatics::MaximumOccupancyDistance;
+	const bool bArrived = DistanceToCoverPoint <= SquadUnitCoverMoveStatics::MaximumOccupancyDistance &&
+		GetIsOnFloorOf(M_CoverRuntimeState.AssignedCoverPoint.Location);
 	if constexpr (DeveloperSettings::Debugging::GCoverFinder_Compile_DebugSymbols)
 	{
 		UE_LOG(
@@ -1289,7 +1293,7 @@ void ASquadUnit::FinishCoverMovement()
 {
 	M_CoverMoveRequestID = FAIRequestID::InvalidRequest;
 	const float DistanceToEntry = FVector::Dist2D(GetActorLocation(), GetCoverEntryLocation());
-	if (DistanceToEntry <= SquadUnitCoverMoveStatics::MaximumOccupancyDistance)
+	if (DistanceToEntry <= SquadUnitCoverMoveStatics::MaximumOccupancyDistance && GetIsOnFloorOf(GetCoverEntryLocation()))
 	{
 		EnterAssignedCover();
 		return;
@@ -1354,7 +1358,11 @@ void ASquadUnit::UpdateEnteringCover()
 void ASquadUnit::RequestCoverEnterAnimation()
 {
 	const ESquadIdleAnimationPose CoverPose = GetAssignedCoverAnimationPose();
-	const bool bEnterMontageStarted = AnimBp_SquadUnit->EnterCover(CoverPose, M_CoverApproachMove.bArrivedByMove);
+	// Without room for the clip's travel he walked onto the point itself, as after an approach move.
+	const FRTSCoverPoint& CoverPoint = M_CoverRuntimeState.AssignedCoverPoint;
+	const FVector ClipStart = CoverPoint.Location + GetCoverLocalOffsetInWorld(CoverPoint, AnimBp_SquadUnit->GetCoverEnterStartOffset(CoverPose));
+	const bool bSkipEnterClip = M_CoverApproachMove.bArrivedByMove || not GetHasRoomForCoverEnterClip(CoverPoint, ClipStart);
+	const bool bEnterMontageStarted = AnimBp_SquadUnit->EnterCover(CoverPose, bSkipEnterClip);
 	if (not bEnterMontageStarted)
 	{
 		return;
@@ -1607,18 +1615,13 @@ bool ASquadUnit::GetIsWalkOverdueNearGoal(const bool bIsWalking, const FVector& 
 	constexpr float CirclingCheckDistance = 350.0f;
 	constexpr float CirclingGraceSeconds = 0.5f;
 	const UWorld* World = GetWorld();
-	if (not bIsWalking || not IsValid(World) ||
-		FVector::DistSquared2D(GetActorLocation(), ArrivalLocation) > FMath::Square(CirclingCheckDistance))
+	if (not IsValid(World))
 	{
-		M_PlannedMoveWatch.NearGoalSinceWorldSeconds = -1.0f;
 		return false;
 	}
-	const float WorldSeconds = World->GetTimeSeconds();
-	if (M_PlannedMoveWatch.NearGoalSinceWorldSeconds < 0.0f)
-	{
-		M_PlannedMoveWatch.NearGoalSinceWorldSeconds = WorldSeconds;
-		return false;
-	}
+	const bool bIsNear = bIsWalking &&
+		FVector::DistSquared2D(GetActorLocation(), ArrivalLocation) <= FMath::Square(CirclingCheckDistance) &&
+		GetIsAtHeightOf(ArrivalLocation);
 	// A unit walking straight in covers the last stretch well within this time, whatever its speed.
 	const UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
 	const float ExpectedSpeed = FMath::Max(
@@ -1626,11 +1629,32 @@ bool ASquadUnit::GetIsWalkOverdueNearGoal(const bool bIsWalking, const FVector& 
 		(IsValid(UnitMovement) ? UnitMovement->GetMaxSpeed() : 0.0f) *
 		SquadUnitCoverMoveStatics::ExpectedAverageSpeedRatio);
 	const float AllowedSeconds = CirclingCheckDistance / ExpectedSpeed + CirclingGraceSeconds;
-	if (WorldSeconds - M_PlannedMoveWatch.NearGoalSinceWorldSeconds < AllowedSeconds)
+	return M_PlannedMoveWatch.NoteNearGoal(
+		bIsNear, bIsNear && GetIsBehindRailing(ArrivalLocation), World->GetTimeSeconds(), AllowedSeconds);
+}
+
+bool FSquadUnitPlannedMoveWatch::NoteNearGoal(
+	const bool bIsNear, const bool bIsBehindRailing, const float NowSeconds, const float AllowedSeconds)
+{
+	if (not bIsNear)
+	{
+		NearGoalSinceWorldSeconds = -1.0f;
+		return false;
+	}
+	if (bIsBehindRailing)
 	{
 		return false;
 	}
-	M_PlannedMoveWatch.NearGoalSinceWorldSeconds = -1.0f;
+	if (NearGoalSinceWorldSeconds < 0.0f)
+	{
+		NearGoalSinceWorldSeconds = NowSeconds;
+		return false;
+	}
+	if (NowSeconds - NearGoalSinceWorldSeconds < AllowedSeconds)
+	{
+		return false;
+	}
+	NearGoalSinceWorldSeconds = -1.0f;
 	return true;
 }
 
@@ -1692,6 +1716,10 @@ void ASquadUnit::UpdateUnplannedWalkArrival()
 void ASquadUnit::UpdatePlannedMoveArrival()
 {
 	constexpr float UnseenToleranceSeconds = 0.5f;
+	if (TryLeaveSpotUnderPath())
+	{
+		return;
+	}
 	if (M_PlayerPlannedPosition.Type == ESquadPlannedPositionType::None)
 	{
 		UpdateUnplannedWalkArrival();
@@ -1857,6 +1885,11 @@ ESquadPlannedMoveStart ASquadUnit::StartPlannedMoveRequest(const FVector& Arriva
 	}
 	M_PlannedMoveRequestID = M_AISquadUnit->GetCurrentMoveRequestID();
 	M_AISquadUnit->ReceiveMoveCompleted.AddDynamic(this, &ASquadUnit::OnMoveCompleted);
+	const UPathFollowingComponent* const Following = M_AISquadUnit->GetPathFollowingComponent();
+	const FNavPathSharedPtr Path = IsValid(Following) ? Following->GetPath() : nullptr;
+	UE_LOG(LogRTSSquadUnitCover, Verbose, TEXT("Planned move of %s from %s to %s; path_points=%d partial=%d ends=%s."), *GetName(),
+	       *GetActorLocation().ToCompactString(), *ArrivalLocation.ToCompactString(), Path.IsValid() ? Path->GetPathPoints().Num() : 0,
+	       Path.IsValid() && Path->IsPartial() ? 1 : 0, Path.IsValid() ? *Path->GetEndLocation().ToCompactString() : TEXT("none"));
 	return ESquadPlannedMoveStart::Walking;
 }
 
@@ -1972,7 +2005,7 @@ void ASquadUnit::EnterPlannedCoverAfterWalk()
 		return;
 	}
 	const float DistanceToEntry = FVector::Dist2D(GetActorLocation(), GetCoverEntryLocation());
-	if (DistanceToEntry <= SquadUnitCoverMoveStatics::MaximumOccupancyDistance)
+	if (DistanceToEntry <= SquadUnitCoverMoveStatics::MaximumOccupancyDistance && GetIsOnFloorOf(GetCoverEntryLocation()))
 	{
 		EnterAssignedCover();
 		return;
@@ -2048,7 +2081,8 @@ FVector ASquadUnit::GetCoverEntryLocationForPoint(const FRTSCoverPoint& CoverPoi
 	}
 	const FSquadUnitCoverLocalOffset EnterStartOffset = AnimBp_SquadUnit->GetCoverEnterStartOffset(
 		SquadUnitCoverMoveStatics::GetCoverAnimationPose(CoverPoint.CoverType));
-	return CoverPoint.Location + GetCoverLocalOffsetInWorld(CoverPoint, EnterStartOffset);
+	const FVector ClipStart = CoverPoint.Location + GetCoverLocalOffsetInWorld(CoverPoint, EnterStartOffset);
+	return GetHasRoomForCoverEnterClip(CoverPoint, ClipStart) ? ClipStart : CoverPoint.Location;
 }
 
 FVector ASquadUnit::GetStandingCoverExposedWorldOffset(
@@ -5256,7 +5290,7 @@ bool ASquadUnit::UnitDies_TryLeaveCorpse() const
 	const UWorld* World = GetWorld();
 	URTSCorpseSubsystem* Corpses = IsValid(World) ? World->GetSubsystem<URTSCorpseSubsystem>() : nullptr;
 	const USkeletalMeshComponent* MeshComponent = GetMesh();
-	if (not IsValid(Corpses) || not IsValid(MeshComponent))
+	if (not GetIsHumanSoldier() || not IsValid(Corpses) || not IsValid(MeshComponent))
 	{
 		return false;
 	}

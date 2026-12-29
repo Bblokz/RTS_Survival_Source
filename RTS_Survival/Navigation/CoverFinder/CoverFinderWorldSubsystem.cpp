@@ -26,6 +26,7 @@
 #include "NavigationSystem.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderDeveloperSettings.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorker.h"
@@ -1692,6 +1693,53 @@ void URTSCoverFinderWorldSubsystem::RereadSpawnedSocketCover()
 	}
 }
 
+int32 URTSCoverFinderWorldSubsystem::ForgetCoverAtFallenPart(const AActor& Provider, const FBox& FallenPart)
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World) || not FallenPart.IsValid)
+	{
+		return 0;
+	}
+	const auto GetWasBehindPart = [this, &Provider, &FallenPart](const FRTSCoverPoint& CoverPoint)
+	{
+		// From the soldier's chest height straight at the wall he hides behind.
+		constexpr double CoverHeight = 60.;
+		constexpr double ReachToWall = 150.;
+		const FVector Start = CoverPoint.GetHoldLocation() + FVector(0., 0., CoverHeight);
+		const FVector ToWall = -CoverPoint.CoverNormal.GetSafeNormal2D() * ReachToWall;
+		return ResolveBlockingProvider(CoverPoint) == &Provider &&
+			FMath::LineBoxIntersection(FallenPart, Start, Start + ToWall, ToWall);
+	};
+	constexpr double SoldierReach = 300.;
+	ForEachCoverPointInRadius(FallenPart.GetCenter(), FallenPart.GetExtent().Size() + SoldierReach,
+		[this, &GetWasBehindPart](const FRTSCoverPoint& CoverPoint)
+		{
+			if (GetWasBehindPart(CoverPoint))
+			{
+				ReportCoverPointUnreachable(CoverPoint.PointId);
+			}
+		});
+	const float RememberUntilWorldSeconds =
+		World->GetTimeSeconds() + CoverFinderWorldSubsystemPrivate::RevokedCoverPointMemorySeconds;
+	int32 SoldierCount = 0;
+	for (const TWeakObjectPtr<ASquadUnit>& SquadUnit : M_RegisteredSquadUnits)
+	{
+		if (not SquadUnit.IsValid() || not SquadUnit->GetHasCoverAssignment() ||
+			not GetWasBehindPart(SquadUnit->GetCoverRuntimeState().AssignedCoverPoint))
+		{
+			continue;
+		}
+		++SoldierCount;
+		// A suppressed soldier stays down; he leaves as soon as he looks at his cover again.
+		M_RevokedCoverPointExpiry.Add(SquadUnit->GetCoverRuntimeState().AssignedCoverPoint.PointId, RememberUntilWorldSeconds);
+		if (not SquadUnit->GetIsSuppressed())
+		{
+			SquadUnit->ClearCoverState();
+		}
+	}
+	return SoldierCount;
+}
+
 bool URTSCoverFinderWorldSubsystem::GetWasCoverPointRevoked(const int64 PointId) const
 {
 	return M_RevokedCoverPointExpiry.Contains(PointId);
@@ -1927,6 +1975,12 @@ bool URTSCoverFinderWorldSubsystem::GetIsCoverPointAvailableToUnit(
 		return false;
 	}
 	if (CoverPoint.BlockingProviderHandle != 0 && not IsValid(ResolveBlockingProvider(CoverPoint)))
+	{
+		return false;
+	}
+	const UClimbableRuinSubsystem* const ClimbableRuins = GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
+	const FVector UnitFeet = SquadUnit.GetActorLocation() - FVector::UpVector * SquadUnit.GetSimpleCollisionHalfHeight();
+	if (IsValid(ClimbableRuins) && ClimbableRuins->GetIsOnOtherFloor(UnitFeet, CoverPoint.Location))
 	{
 		return false;
 	}

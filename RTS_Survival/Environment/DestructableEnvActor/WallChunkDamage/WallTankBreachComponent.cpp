@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallTankBreachComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/FRTSCrushGate.h"
 #include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
@@ -13,7 +14,9 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
+#include "Components/SlateWrapperTypes.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/DamageType.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavAreas/NavArea_Null.h"
@@ -102,6 +105,10 @@ namespace WallTankBreachConstants
 	constexpr float WholeWallFallenShare = 0.95f;
 	constexpr float AttachmentFallDegrees = 80.f;
 	constexpr float AttachmentFallSeconds = 0.7f;
+	constexpr float LongestAttachmentFallSeconds = 1.8f;
+	// They let go just after the wall that carries them: as its pieces drop, or once a whole wall leans.
+	constexpr float AttachmentDelayOverhead = 0.08f;
+	constexpr float AttachmentDelayWholeWall = 0.45f;
 	// A wall crumbling on death: RubblePieces for every this much wall (cm), dust every this much (at most
 	// MaxCrumbleDustPoints) and a rubble decal every this much.
 	constexpr float CrumbleRubbleReferenceLength = 450.f;
@@ -136,6 +143,7 @@ void UWallTankBreachComponent::BeginPlay()
 	}
 	// The remnant shows the broken field, not the intact wall the hole component would otherwise put back on death.
 	M_HoleDamage->SetKeepDamageOnOwnerDeath(Settings.bCrumbleInPlaceOnDeath);
+	M_HoleDamage->OnSectionFell.AddUObject(this, &UWallTankBreachComponent::OnSectionFell);
 }
 void UWallTankBreachComponent::BeginPlay_SetUpOwnBreachSoon()
 {
@@ -476,8 +484,7 @@ void UWallTankBreachComponent::UpdateCrossings()
 			StartCrossing(DeferredTank.Get());
 		}
 	}
-	UpdateAttachmentFalls();
-	if (M_Crossings.IsEmpty() && M_AttachmentFalls.IsEmpty())
+	if (M_Crossings.IsEmpty())
 	{
 		if (UWorld* const World = GetWorld())
 		{
@@ -582,19 +589,28 @@ void UWallTankBreachComponent::UpdateCrossing_TopFall(FWallTankCrossing& Crossin
 	{
 		return;
 	}
+	const bool bSectionsFall = M_HoleDamage->GetDoSectionsFall();
 	if (Settings.bKillWhenTopFalls)
 	{
 		// A tall piece cannot stand over a tank-sized gap: all of it comes down (nav and weapon collision open over the
 		// whole run), then its own death plays (dust, debris, heap); the remnant it leaves is the removed field.
-		Crossing.bHasTopStartedFalling = true;
+		if (not Crossing.bHasTopStartedFalling)
+		{
+			Crossing.bHasTopStartedFalling = true;
+			Crossing.LaneIndex = M_TankLanes.Add(FVector2f(Crossing.CutUMin, Crossing.CutUMax));
+			Crossing.Breach.UMin = -Crossing.Breach.EdgeBand;
+			Crossing.Breach.UMax = M_HoleDamage->GetField().GetPathLength() + Crossing.Breach.EdgeBand;
+			Crossing.Breach.TopCollapse = 1.f;
+			OnTopStartsFalling(Crossing);
+			constexpr bool bKeepDebrisOutOfHullOnKill = false;
+			ApplyBreachStep(Crossing, Settings.FallDebrisSpeedScale, bKeepDebrisOutOfHullOnKill);
+		}
+		if (bSectionsFall && FallingFor < GetSectionFallSeconds(Crossing.Breach, true))
+		{
+			// The wall is on its way down; its rubble and its death wait until it lands.
+			return;
+		}
 		Crossing.bHasTopFallen = true;
-		Crossing.LaneIndex = M_TankLanes.Add(FVector2f(Crossing.CutUMin, Crossing.CutUMax));
-		Crossing.Breach.UMin = -Crossing.Breach.EdgeBand;
-		Crossing.Breach.UMax = M_HoleDamage->GetField().GetPathLength() + Crossing.Breach.EdgeBand;
-		Crossing.Breach.TopCollapse = 1.f;
-		OnTopStartsFalling(Crossing);
-		constexpr bool bKeepDebrisOutOfHullOnKill = false;
-		ApplyBreachStep(Crossing, Settings.FallDebrisSpeedScale, bKeepDebrisOutOfHullOnKill);
 		OnTopFallen(Crossing);
 		M_PendingBreachDamage += FMath::Max(M_HoleDamage->GetKnownMaxOwnerHealth(), 1.f) * KillDamageShareOfMaxHealth;
 		return;
@@ -607,11 +623,14 @@ void UWallTankBreachComponent::UpdateCrossing_TopFall(FWallTankCrossing& Crossin
 		OnTopStartsFalling(Crossing);
 	}
 	// The slab over the hull drops first, then the edges crumble out to the full V.
-	const float CollapseDuration = GetTopCollapseDuration(Crossing.Breach);
+	const float CollapseDuration = bSectionsFall
+		                               ? GetSectionFallSeconds(Crossing.Breach, false)
+		                               : GetTopCollapseDuration(Crossing.Breach);
 	const float Progress = CollapseDuration > 0.f
 		                       ? FMath::Clamp(static_cast<float>(FallingFor) / CollapseDuration, 0.f, 1.f)
 		                       : 1.f;
-	Crossing.Breach.TopCollapse = FMath::Max(Progress, MinTopCollapse);
+	// As pieces it comes off in one go; what waits for the end is the rubble and the way through.
+	Crossing.Breach.TopCollapse = bSectionsFall ? 1.f : FMath::Max(Progress, MinTopCollapse);
 	constexpr bool bKeepDebrisOutOfHull = false;
 	ApplyBreachStep(Crossing, Settings.FallDebrisSpeedScale, bKeepDebrisOutOfHull);
 	if (Progress < 1.f)
@@ -896,11 +915,26 @@ float UWallTankBreachComponent::GetTopCollapseDuration(const FWallHoleFieldBreac
 	return Settings.TopCollapseDuration * FMath::Max(1.f, HeightOverHull / TopCollapseReferenceHeight);
 }
 
+float UWallTankBreachComponent::GetSectionFallSeconds(const FWallHoleFieldBreach& Breach, const bool bWholeWall) const
+{
+	constexpr float Gravity = 980.f;
+	// The middle of the falling part; a whole wall leans over first.
+	constexpr float LeanSeconds = 0.6f;
+	const float WallHeight = M_HoleDamage->GetField().GetZMax() - Breach.GroundZ;
+	const float Height = FMath::Max(100.f, bWholeWall ? WallHeight * 0.5f : (WallHeight + FMath::Min(Breach.HullHeight, WallHeight)) * 0.5f);
+	return FMath::Sqrt(2.f * Height / Gravity) + (bWholeWall ? LeanSeconds : 0.f);
+}
+
 void UWallTankBreachComponent::OnTopStartsFalling(const FWallTankCrossing& Crossing)
 {
 	using namespace WallTankBreachConstants;
 	const FWallHoleFieldBreach& Breach = Crossing.Breach;
 	PlayBreachEffects(GetBreachWorldPoint(Breach, Breach.HullHeight * FallDustHeightShare), Settings.DustScale);
+	// As pieces the wall goes at once: what hangs on it goes with it instead of staying up in the air until they have landed.
+	if (Settings.bHideAttachmentsOverBreach && M_HoleDamage->GetDoSectionsFall())
+	{
+		DropAttachmentsOverBreach(Crossing, Settings.bKillWhenTopFalls ? AttachmentDelayWholeWall : AttachmentDelayOverhead);
+	}
 }
 
 void UWallTankBreachComponent::OnTopFallen(const FWallTankCrossing& Crossing)
@@ -932,6 +966,15 @@ void UWallTankBreachComponent::OnTopFallen(const FWallTankCrossing& Crossing)
 	RebuildWeaponCollision();
 }
 
+void UWallTankBreachComponent::OnSectionFell()
+{
+	// Shells and sight pass where the top of the wall is gone; tanks and infantry still go round (nav stays).
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		RebuildWeaponCollision();
+	}
+}
+
 void UWallTankBreachComponent::RebuildWeaponCollision()
 {
 	using namespace WallTankBreachConstants;
@@ -939,7 +982,7 @@ void UWallTankBreachComponent::RebuildWeaponCollision()
 	{
 		return;
 	}
-	if (GetOpenNavIntervals().IsEmpty())
+	if (GetOpenNavIntervals().IsEmpty() && not M_HoleDamage->GetHasFallenSections())
 	{
 		return;
 	}
@@ -1054,9 +1097,21 @@ void UWallTankBreachComponent::OnWallDied()
 		OnWallDied_CrumbleInPlace(DeathTravel);
 		return;
 	}
+	// Its top topples off first; what still blocks weapons is the stump, and that sinks with the mesh.
+	const bool bTopFell = GetIsValidHoleDamage() && GetIsValidWallMesh() && M_HoleDamage->FallOnOwnerDeath()
+		&& M_HoleDamage->GetHasFallenSections();
+	if (bTopFell)
+	{
+		RebuildWeaponCollision();
+	}
 	if (not M_KitObstacleBoxes.IsEmpty() && not GetOpenNavIntervals().IsEmpty())
 	{
 		OnWallDied_KeepBreachInRemnant();
+		return;
+	}
+	if (bTopFell && not M_KitObstacleBoxes.IsEmpty())
+	{
+		HandNavBackToKit();
 		return;
 	}
 	// The owner's death takes over: the mesh blocks weapons and sight again (a ruin remnant stays and is still shot at
@@ -1458,6 +1513,11 @@ void UWallTankBreachComponent::PlayBreachEffects(const FVector& WorldLocation, c
 	{
 		return;
 	}
+	if (GetIsValidHoleDamage() && M_HoleDamage->GetDoSectionsFall())
+	{
+		// The falling pieces bring their own dust and sounds (UWallSectionFallSubsystem).
+		return;
+	}
 	if (IsValid(Settings.DustSystem))
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), Settings.DustSystem, WorldLocation,
@@ -1561,7 +1621,7 @@ UInstancedStaticMeshComponent* UWallTankBreachComponent::GetOrCreateRubbleInstan
 	return Instances;
 }
 
-void UWallTankBreachComponent::DropAttachmentsOverBreach(const FWallTankCrossing& Crossing)
+void UWallTankBreachComponent::DropAttachmentsOverBreach(const FWallTankCrossing& Crossing, const float Delay)
 {
 	if (not GetIsValidWallMesh())
 	{
@@ -1571,13 +1631,18 @@ void UWallTankBreachComponent::DropAttachmentsOverBreach(const FWallTankCrossing
 	const FWallHoleField& Field = M_HoleDamage->GetField();
 	const FTransform MeshTransform = M_WallMesh->GetComponentTransform();
 	const float Centre = (Breach.UMin + Breach.UMax) * 0.5f;
-	const float TopHalfWidth = Field.GetBreachTopHalfWidth(Breach);
+	// The top may only just start to fall.
+	FWallHoleFieldBreach FullyFallen = Breach;
+	FullyFallen.TopCollapse = 1.f;
+	const float TopHalfWidth = Field.GetBreachTopHalfWidth(FullyFallen);
 	TInlineComponentArray<UStaticMeshComponent*> MeshComponents(GetOwner());
 	for (UStaticMeshComponent* const MeshComponent : MeshComponents)
 	{
 		const bool bIsWallOrRubble = MeshComponent == M_WallMesh.Get()
 			|| M_RubbleInstances.Contains(Cast<UInstancedStaticMeshComponent>(MeshComponent));
-		if (not IsValid(MeshComponent) || bIsWallOrRubble || not MeshComponent->IsVisible())
+		// Floors and stairs of a climbable ruin fall by their own rules.
+		const bool bIsRuinFloor = IsValid(MeshComponent) && MeshComponent->ComponentHasTag(UClimbableRuinComponent::FloorMeshTag);
+		if (not IsValid(MeshComponent) || bIsWallOrRubble || bIsRuinFloor || not MeshComponent->IsVisible())
 		{
 			continue;
 		}
@@ -1594,12 +1659,13 @@ void UWallTankBreachComponent::DropAttachmentsOverBreach(const FWallTankCrossing
 			[MeshComponent](const FWallAttachmentFall& Fall) { return Fall.Component.Get() == MeshComponent; });
 		if (not bIsFallingAlready)
 		{
-			StartAttachmentFall(MeshComponent, Crossing.LastTravel);
+			StartAttachmentFall(MeshComponent, Crossing.LastTravel, Delay);
 		}
 	}
 }
 
-void UWallTankBreachComponent::StartAttachmentFall(UStaticMeshComponent* const Attachment, const FVector& TravelDirection)
+void UWallTankBreachComponent::StartAttachmentFall(UStaticMeshComponent* const Attachment, const FVector& TravelDirection,
+                                                   const float Delay)
 {
 	const bool bIsFalling = M_AttachmentFalls.ContainsByPredicate([Attachment](const FWallAttachmentFall& Fall)
 	{
@@ -1623,7 +1689,35 @@ void UWallTankBreachComponent::StartAttachmentFall(UStaticMeshComponent* const A
 	Fall.Axis = FVector::CrossProduct(FVector::UpVector, Travel.GetSafeNormal2D()).GetSafeNormal();
 	const float GroundZ = WallDamageShared::GetGroundHeightBelow(*GetOwner(), Fall.Pivot);
 	Fall.DropHeight = FMath::Max(0.f, static_cast<float>(Fall.Pivot.Z) - GroundZ - static_cast<float>(Bounds.GetExtent().GetMin()));
-	EnsureUpdateTimer();
+	constexpr float Gravity = 980.f;
+	Fall.FallSeconds = FMath::Clamp(FMath::Sqrt(2.f * Fall.DropHeight / Gravity), WallTankBreachConstants::AttachmentFallSeconds,
+	                                WallTankBreachConstants::LongestAttachmentFallSeconds);
+	Fall.Elapsed = -Delay;
+	EnsureAttachmentTick();
+}
+
+void UWallTankBreachComponent::EnsureAttachmentTick()
+{
+	UWorld* const World = GetWorld();
+	if (bM_HasAttachmentTick || not IsValid(World))
+	{
+		return;
+	}
+	bM_HasAttachmentTick = true;
+	const TWeakObjectPtr<UWallTankBreachComponent> WeakThis(this);
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateLambda([WeakThis]()
+	{
+		if (not WeakThis.IsValid())
+		{
+			return;
+		}
+		WeakThis->bM_HasAttachmentTick = false;
+		WeakThis->UpdateAttachmentFalls();
+		if (not WeakThis->M_AttachmentFalls.IsEmpty())
+		{
+			WeakThis->EnsureAttachmentTick();
+		}
+	}));
 }
 
 void UWallTankBreachComponent::UpdateAttachmentFalls()
@@ -1638,9 +1732,9 @@ void UWallTankBreachComponent::UpdateAttachmentFalls()
 			M_AttachmentFalls.RemoveAt(FallIndex);
 			continue;
 		}
-		Fall.Elapsed += UpdateIntervalSeconds;
+		Fall.Elapsed += GetWorld()->GetDeltaSeconds();
 		// Accelerating, as a toppling mast does.
-		const float Progress = FMath::Square(FMath::Clamp(Fall.Elapsed / AttachmentFallSeconds, 0.f, 1.f));
+		const float Progress = FMath::Square(FMath::Clamp(Fall.Elapsed / Fall.FallSeconds, 0.f, 1.f));
 		const FQuat Tip(Fall.Axis, FMath::DegreesToRadians(AttachmentFallDegrees * Progress));
 		const FVector Location = Fall.Pivot + Tip.RotateVector(Fall.StartTransform.GetLocation() - Fall.Pivot)
 			- FVector::UpVector * Fall.DropHeight * Progress;
@@ -1736,6 +1830,11 @@ void UWallTankBreachComponent::TakeOverWallNav()
 	TInlineComponentArray<UNavModifierComponent*> OwnModifiers(GetOwner());
 	for (UNavModifierComponent* const Modifier : OwnModifiers)
 	{
+		if (Modifier->ComponentHasTag(UClimbableRuinComponent::FloorMeshTag))
+		{
+			// Upper floors of a climbable ruin: closed where they fell, and none of the wall's business.
+			continue;
+		}
 		Modifier->SetNavigationRelevancy(false);
 		Modifier->RefreshNavigationModifiers();
 	}

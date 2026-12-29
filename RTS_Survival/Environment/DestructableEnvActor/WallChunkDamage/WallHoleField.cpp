@@ -427,6 +427,10 @@ void FWallHoleField::FindUnsupportedIslands(TArray<FWallHoleFieldIsland>& OutIsl
 		}
 	}
 	Flood(nullptr);
+	if (M_SpanRule.GetIsOn())
+	{
+		AddLostSpans(Solid, Reached, OutIslands);
+	}
 	for (int32 Index = 0; Index < TexelCount; ++Index)
 	{
 		if (not Solid[Index] || Reached[Index])
@@ -561,6 +565,34 @@ float FWallHoleField::GetRemovedArea(const bool bIncludeBreaches) const
 	return RemovedTexels * FMath::Square(M_TexelSize);
 }
 
+UTexture2D* FWallHoleField::MakeTexture(const TArray<FColor>& Texels, const int32 Width, const int32 Height)
+{
+	// CreateTransient puts the texture in the transient package: a name made unique in Outer could collide there and
+	// replace another wall's texture, so the engine picks the name.
+	UTexture2D* const Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8, NAME_None);
+	if (not IsValid(Texture))
+	{
+		return nullptr;
+	}
+	Texture->SRGB = false;
+	Texture->Filter = TF_Bilinear;
+	Texture->AddressX = TA_Clamp;
+	Texture->AddressY = TA_Clamp;
+	Texture->NeverStream = true;
+	Texture->CompressionSettings = TC_VectorDisplacementmap;
+	if (FTexturePlatformData* const PlatformData = Texture->GetPlatformData())
+	{
+		if (not PlatformData->Mips.IsEmpty())
+		{
+			void* const MipData = PlatformData->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+			FMemory::Memcpy(MipData, Texels.GetData(), Width * Height * WallHoleFieldPrivate::BytesPerTexel);
+			PlatformData->Mips[0].BulkData.Unlock();
+		}
+	}
+	Texture->UpdateResource();
+	return Texture;
+}
+
 void FWallHoleField::Upload(TObjectPtr<UTexture2D>& InOutTexture) const
 {
 	using namespace WallHoleFieldPrivate;
@@ -571,29 +603,11 @@ void FWallHoleField::Upload(TObjectPtr<UTexture2D>& InOutTexture) const
 	const int32 ByteCount = M_Width * M_Height * BytesPerTexel;
 	if (not IsValid(InOutTexture))
 	{
-		// CreateTransient puts the texture in the transient package: a name made unique in Outer could collide there and
-		// replace another wall's texture, so the engine picks the name.
-		UTexture2D* const Texture = UTexture2D::CreateTransient(M_Width, M_Height, PF_B8G8R8A8, NAME_None);
+		UTexture2D* const Texture = MakeTexture(M_Texels, M_Width, M_Height);
 		if (not IsValid(Texture))
 		{
 			return;
 		}
-		Texture->SRGB = false;
-		Texture->Filter = TF_Bilinear;
-		Texture->AddressX = TA_Clamp;
-		Texture->AddressY = TA_Clamp;
-		Texture->NeverStream = true;
-		Texture->CompressionSettings = TC_VectorDisplacementmap;
-		if (FTexturePlatformData* const PlatformData = Texture->GetPlatformData())
-		{
-			if (not PlatformData->Mips.IsEmpty())
-			{
-				void* const MipData = PlatformData->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-				FMemory::Memcpy(MipData, M_Texels.GetData(), ByteCount);
-				PlatformData->Mips[0].BulkData.Unlock();
-			}
-		}
-		Texture->UpdateResource();
 		InOutTexture = Texture;
 		return;
 	}

@@ -1499,3 +1499,72 @@ Used by the four placed Breakthrough buildings (`Docs/Units/BreakthroughPlacedBu
 - **Chunk budget:** the fracture tool also cuts undersides and hidden inner faces, so large bunkers get coarse 2 to 4 m
   chunks. Either skip faces that point down or are hidden, or raise the 100-chunk cap with more CPD floats.
 - A white dome shows where the smoke renders on `UT_VehicleObstacle`. It may come from the map.
+
+## Ruins with floors (2026-12-29)
+
+`Docs/Environment/BerlinClimbableRuins.md`. What they use of this system: `UWallHoleDamageComponent::OnFieldChanged` tells after every
+hit or breach that the wall has changed, `NavHalfHeight` of the tank breach keeps its nav boxes below the first floor, and the breach
+leaves components with the tag `ClimbableRuinFloor` alone.
+
+## Sections that fall (field mode; 2026-12-27)
+
+A wall that loses its hold comes down as large pieces of itself. Off by default; on for the Berlin ruins.
+`FWallSectionFallSettings SectionFall` on `UWallHoleDamageComponent` switches it: with `Look` (a `URuinFallSettings`, the
+class the Paris ruins use) empty, a wall behaves exactly as before.
+
+**When a section falls**
+
+| Cause | What falls | Motion (`EWallFallKind`) |
+|---|---|---|
+| Shells | loose parts, and wall over an opening that is too wide to carry it (`FWallHoleField::AddLostSpans`) | `Loose` |
+| Heavy tank, contact | the part the hull shoves out | `Pushed`, ahead of the hull |
+| Heavy tank, passing | the wall over the hull | `Overhead`: hits the hull, slides off |
+| Breach that brings down the whole run | the whole wall | `Toppled` |
+| Death by gunfire | everything above a ragged line, `DeathFallShare` of the height | `Toppled`; the stump sinks as before |
+
+- **Span rule:** wall over a gap falls inside a cone; its height is half the gap / `SpanSpread`. A pier narrower than
+  `MinPierWidth` carries nothing. The wall holds on until `MinSpanArea` has lost its support, so several hits add up to one
+  large fall. Loose parts under `MinArea` only throw debris.
+- **Windows** count as gaps only together with damage: the mesh is traced once per mesh to learn where it has wall
+  (`UWallSectionFallSubsystem::FindMasonry`).
+- **Fallen sections go to the breach channel** of the field, so they do not use up the shell-hole budget, and shells and
+  sight pass there. Navigation does not change: only a tank's breach opens the way.
+- **A wall of which only a stump is left dies** (under 8 % of its wall above 70 cm).
+
+**Code**
+
+| File | Holds |
+|---|---|
+| `WallHoleFieldSections.cpp` | span rule, cutting a section into pieces, a mask texture per piece |
+| `WallHoleSectionFalls.cpp` | the component's side: when, which kind, materials of the pieces, death |
+| `WallSectionFallMotion` | the flight: fixed steps, seeded, tanks as boxes. No engine objects, unit tested |
+| `WallSectionFallSubsystem.cpp` | pieces as copies of the wall mesh, one clock for all |
+| `WallSectionFallEffects.cpp` | dust, sound layers, shake, stones, rubble that stays |
+
+- **Pieces on a tank** (`KeepOffHull`): real contact of the turned box of the piece with two boxes per tank (hull and turret).
+  It strikes, rubs, tips over the edge its middle is past and is worked off to the nearer side. Do not hold a piece up by
+  its upright box: that box grows as the piece turns, and the piece hangs in the air. The foot of a slab on its edge
+  crumbles on the roof (`CrumbleFoot`, up to half its length), or the slab balances there. Test: `WallSections.OnTank`.
+- **Limits:** 72 flying pieces at once (a fall gets at most half of what is free; with none left it has dust, noise and rubble only), 18 puffs and 18 clouds per 2 s, 1200 stones per mesh (then the oldest move).
+- **Ground smoke** (2026-12-28): with a `UWallFallSettings` as `Look` (`WallFallSettings.h`, child of the Paris class) every
+  blow on the ground also makes large brown clouds, on top of the thin dust. A whole fall earns `area / AreaPerCloud` clouds
+  (1 to `MaxPerFall`), handed out as its pieces land (`SlamPart` of it when they slam flat), so the smoke rolls out with the
+  wall. Size follows the weight of piece and section and the speed of the blow. Own limits: `MaxPerHit`, `MaxPerFall`,
+  `MaxAlive` for the whole map. Ruins without pieces get `CollapseShare` of the clouds at `CollapseScale`, spread over
+  `CollapseSeconds`. Berlin: `DA_BerlinWallFall` with `NS_BerlinFallSmoke`, the smoke of the crushed garden and cemetery
+  walls (`NS_Deploy_HeavyDust`: translucent, no dither) in a warmer brown. Values and colours: `GROUND_SMOKE` and
+  `SMOKE_COLOURS` in `ruin_fall_build.py`; `FALL_ONLY=look` saves only these two assets, the Blueprints stay untouched.
+- **Network:** host and guest each compute the fall from the same holes. Snapshots and late joins show the result without
+  the fall. In the fog of war only the rubble appears.
+- **Slot-hole walls** (E-series, B7, B8) with a `Look` get dust, sound, shake and rubble at their death
+  (`PlaySlotWallCollapse`); no pieces.
+- **Mask of a piece (12-28):** every piece is a copy of the whole wall mesh, and its mask texture clamps at the border. The
+  mask therefore holds everything the piece shows (window openings too), with a cut-away margin. When it was sized by the
+  masonry alone, an opening at the border repeated over the wall: pieces from the ground floor carried strips of every
+  storey above with them, and tumbling pieces swung blocks into the sky.
+- **One lump per piece (12-28):** wall across a window from the rest of its piece joins the piece it touches (`JoinLumps`).
+- **What hangs on the wall** (sheets, ladders, flags) lets go as the top starts to fall (`OnTopStartsFalling`), one step per frame.
+- **Setup:** `RTS.WallHoles.SetSectionFall Blueprint= Look=<asset|none> [MinArea=] [MinSpanArea=] [SpanSpread=] [MinPier=] [PieceArea=]
+  [MaxPieces=] [DeathFall=]`. Berlin: `Tools/BerlinMap/ruinkit/ruin_fall_build.py`.
+- **Tests:** `RTS.Environment.WallSections` (field, pieces, motion, ground smoke); pictures:
+  `Tools/WallChunks/Breach/berlin_ruin_fall_test.py`.

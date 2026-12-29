@@ -13,6 +13,9 @@ ruin_blueprints_build.run() calls configure_ruin_walls() at its end, so a kit re
   time, may decide who crosses.
 - B3 (four-storey facade) and B4 (firewall) do not stand over a tank-sized gap: they die whole (the kit's death).
 """
+import json
+import os
+
 import unreal
 
 EAL = unreal.EditorAssetLibrary
@@ -43,6 +46,20 @@ WALL_PIECES = {
     'B5_CornerL': ('310,-350;310,310;-350,310', False),
     'B6_Stub_A': (None, False), 'B6_Stub_B': (None, False),
 }
+# Climbable ruins (BerlinRuinKit/Model/Climbable): their wall lines come from climbable.json. Their nav boxes stay under the first
+# floor and close to the wall, so that soldiers still get to the stairs beside a gap.
+CLIMB_TABLE = 'D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/BerlinRuinKit/Model/Climbable/climbable.json'
+CLIMB_NAV = 'NavHalfHeight=350'
+CLIMB_NAV_HALF_DEPTH = 60
+CLIMB_DIES_WHOLE = ('C3', 'C4')
+
+
+def climb_pieces():
+    if not os.path.exists(CLIMB_TABLE):
+        return {}
+    with open(CLIMB_TABLE) as handle:
+        rows = json.load(handle)
+    return {row['piece']: (';'.join('%.0f,%.0f' % tuple(p) for p in row['path']), cid in CLIMB_DIES_WHOLE) for cid, row in rows.items()}
 
 
 def _load_field_library():
@@ -78,14 +95,17 @@ def _straight_path(piece):
     return f'0,{box.min.y:.0f};0,{box.max.y:.0f}'
 
 
-def configure_ruin_walls(only=None):
-    ensure_field_material()
-    for piece, (path, kill_on_fall) in WALL_PIECES.items():
-        if only and piece not in only:
+def configure_ruin_walls(only=None, shared=True):
+    if shared:
+        ensure_field_material()
+    climbable = climb_pieces()
+    for piece, (path, kill_on_fall) in {**WALL_PIECES, **climbable}.items():
+        if (only and piece not in only) or not EAL.does_asset_exist(BP_DIR + 'BP_BerlinRuin_' + piece):
             continue
+        depth, more = (CLIMB_NAV_HALF_DEPTH, CLIMB_NAV) if piece in climbable else (NAV_HALF_DEPTH, '')
         command = (f'RTS.WallBreach.ConfigureRusWall Blueprint={BP_DIR}BP_BerlinRuin_{piece} Materials={FIELD_MI} '
                    f'Path={path or _straight_path(piece)} Thickness={WALL_THICKNESS} HeavyOnly=1 Unowned=1 '
-                   f'KillOnFall={1 if kill_on_fall else 0} NavHalfDepth={NAV_HALF_DEPTH} SideMargin={SIDE_MARGIN} VSlope={V_SLOPE} MeshNoNav=StaticMesh Dust={DUST} Sound={SOUND} '
+                   f'KillOnFall={1 if kill_on_fall else 0} NavHalfDepth={depth} {more} SideMargin={SIDE_MARGIN} VSlope={V_SLOPE} MeshNoNav=StaticMesh Dust={DUST} Sound={SOUND} '
                    f'Attenuation={ATTENUATION} Concurrency={CONCURRENCY}')
         unreal.log('BERLIN_BREACH ' + command)
         unreal.SystemLibrary.execute_console_command(None, command)

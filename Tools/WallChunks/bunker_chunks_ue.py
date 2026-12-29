@@ -149,13 +149,16 @@ def chunk_master_for(source_master_path, uv_channel):
     material.set_editor_property('used_with_niagara_mesh_particles', True)
     base = MEL.get_material_property_input_node(material, PROP.MP_BASE_COLOR)
     rough = MEL.get_material_property_input_node(material, PROP.MP_ROUGHNESS)
+    # Read before relinking: a '' pin would take a packed texture's first channel instead of the one the source used.
+    base_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_BASE_COLOR) if base else ''
+    rough_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_ROUGHNESS) if rough else ''
     if base is None:
         raise RuntimeError(target + ': BaseColor not connected (material attributes?)')
     tint = MEL.create_material_expression(material, unreal.MaterialExpressionVectorParameter, 200, -500)
     tint.set_editor_property('parameter_name', 'WallChunkTint')
     tint.set_editor_property('default_value', unreal.LinearColor(1, 1, 1, 1))
     tinted = MEL.create_material_expression(material, unreal.MaterialExpressionMultiply, 450, -400)
-    MEL.connect_material_expressions(base, '', tinted, 'A')
+    MEL.connect_material_expressions(base, base_pin, tinted, 'A')
     MEL.connect_material_expressions(tint, '', tinted, 'B')
     MEL.connect_material_property(tinted, '', PROP.MP_BASE_COLOR)
     if rough is not None:
@@ -163,7 +166,7 @@ def chunk_master_for(source_master_path, uv_channel):
         add.set_editor_property('parameter_name', 'WallChunkRoughnessAdd')
         add.set_editor_property('default_value', 0.0)
         summed = MEL.create_material_expression(material, unreal.MaterialExpressionAdd, 450, -150)
-        MEL.connect_material_expressions(rough, '', summed, 'A')
+        MEL.connect_material_expressions(rough, rough_pin, summed, 'A')
         MEL.connect_material_expressions(add, '', summed, 'B')
         MEL.connect_material_property(summed, '', PROP.MP_ROUGHNESS)
     uv = MEL.create_material_expression(material, unreal.MaterialExpressionTextureCoordinate, -300, 700)

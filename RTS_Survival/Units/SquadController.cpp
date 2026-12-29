@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrageLog.h"
 #include "RTS_Survival/Units/Squads/SquadReplacement.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
@@ -977,6 +978,7 @@ void ASquadController::OnSquadUnitCommandComplete(const EAbilityID CompletedAbil
 	if (M_UnitsCompletedCommand >= M_TSquadUnits.Num())
 	{
 		// All units have completed, call DoneExecutingCommand.
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("every soldier reported his own order done"));
 		DoneExecutingCommand(CompletedAbilityID);
 		M_UnitsCompletedCommand = 0;
 	}
@@ -1981,6 +1983,7 @@ void ASquadController::ExecuteRetreatCommand(const FVector RetreatLocation)
 }
 
 #include "RTS_Survival/Enemy/EnemyWaves/CoopWavePath.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "SquadBasePath.inl"
 
 ESquadPathFindingError ASquadController::GeneratePaths_SetupNav(UWorld*& OutWorld,
@@ -2017,29 +2020,44 @@ ESquadPathFindingError ASquadController::GeneratePaths_GenerateQuery(
 	const AAIController* AIController,
 	FPathFindingQuery& OutPFQuery)
 {
+	return BuildPathQuery(*M_TSquadUnits[0], *AIController, MoveToLocation, *NavSystem, OutPFQuery);
+}
+
+ESquadPathFindingError ASquadController::BuildSoldierPathQuery(const ASquadUnit& Soldier, const FVector& Goal,
+                                                               UNavigationSystemV1& NavSystem, FPathFindingQuery& OutQuery)
+{
+	const AAIController* const SoldierController = Cast<AAIController>(Soldier.GetController());
+	return IsValid(SoldierController)
+		       ? BuildPathQuery(Soldier, *SoldierController, Goal, NavSystem, OutQuery)
+		       : ESquadPathFindingError::InvalidAIController;
+}
+
+ESquadPathFindingError ASquadController::BuildPathQuery(const ASquadUnit& Soldier, const AAIController& SoldierController,
+                                                        const FVector& Goal, UNavigationSystemV1& NavSystem,
+                                                        FPathFindingQuery& OutQuery)
+{
 	// Project location to the navmesh.
 	FNavLocation NavLocation;
-	if (not NavSystem->ProjectPointToNavigation(M_TSquadUnits[0]->GetPathStartLocation(), NavLocation,
-	                                            FVector(100.0f, 100.0f, 500.0f)))
+	if (not NavSystem.ProjectPointToNavigation(Soldier.GetPathStartLocation(), NavLocation, FVector(100.0f, 100.0f, 500.0f)))
 	{
 		return ESquadPathFindingError::CannotProjectStartLocation;
 	}
 
-	FAIMoveRequest MoveRequest(MoveToLocation);
+	FAIMoveRequest MoveRequest(Goal);
 	FRTSNavigationHelpers::ConfigureMoveRequestForPartialPathFinding(MoveRequest);
-	MoveRequest.SetNavigationFilter(AIController->GetDefaultNavigationFilterClass());
+	MoveRequest.SetNavigationFilter(SoldierController.GetDefaultNavigationFilterClass());
 	MoveRequest.SetAcceptanceRadius(DeveloperSettings::GamePlay::Navigation::SquadUnitAcceptanceRadius);
 	MoveRequest.SetReachTestIncludesAgentRadius(false);
 	MoveRequest.SetCanStrafe(false);
 
 	// Build the pathfinding query
-	if (not AIController->BuildPathfindingQuery(MoveRequest, OutPFQuery))
+	if (not SoldierController.BuildPathfindingQuery(MoveRequest, OutQuery))
 	{
 		return ESquadPathFindingError::CannotBuildValidPathFindingQuery;
 	}
 	// The query was built from where the soldier stands, which for one that holds a cover socket (in a trench)
 	// lies off the navmesh; the path has to start where he will be put back to walk.
-	OutPFQuery.StartLocation = NavLocation.Location;
+	OutQuery.StartLocation = NavLocation.Location;
 	return ESquadPathFindingError::NoError;
 }
 
