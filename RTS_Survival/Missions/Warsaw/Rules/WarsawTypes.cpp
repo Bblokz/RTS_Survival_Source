@@ -64,3 +64,9 @@ float FWarsawState::GetSeedShare() const
 	}
 	return VaultTotal > 0.f ? FMath::Clamp(VaultLeft / VaultTotal, 0.f, 1.f) : 0.f;
 }
+
+int32 FWarsawState::GetShownSeedPercent() const
+{
+	constexpr float FullPercent = 100.f;
+	return FMath::FloorToInt32(GetSeedShare() * FullPercent);
+}

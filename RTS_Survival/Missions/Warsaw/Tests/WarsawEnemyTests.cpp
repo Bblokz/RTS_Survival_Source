@@ -158,6 +158,21 @@ bool FWarsawEnemyBatteryWarningTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWarsawEnemyBatteryShellsTest, "RTS.Warsaw.Enemy.BatteryShells", WarsawEnemyTestsPrivate::Flags)
+
+bool FWarsawEnemyBatteryShellsTest::RunTest(const FString& Parameters)
+{
+	FWarsawState State;
+	State.Stage = EWarsawStageId::Citadel;
+	TestTrue(TEXT("It fires while the fight goes on"), WarsawEnemyRules::GetHasBatteryShells(State));
+	State.Stage = EWarsawStageId::Ended;
+	TestFalse(TEXT("Silent in the end film, although the dump stands"), WarsawEnemyRules::GetHasBatteryShells(State));
+	State.Stage = EWarsawStageId::Citadel;
+	State.Sites.Add(EWarsawSite::AmmoDump);
+	TestFalse(TEXT("Silent without the dump"), WarsawEnemyRules::GetHasBatteryShells(State));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWarsawPolesPostTest, "RTS.Warsaw.Poles.Posts", WarsawEnemyTestsPrivate::Flags)
 
 bool FWarsawPolesPostTest::RunTest(const FString& Parameters)

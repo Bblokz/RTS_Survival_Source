@@ -9,6 +9,7 @@
 class AActor;
 class ACPPTurretsMaster;
 class AWarsawDirector;
+class UWorld;
 struct FEnemyPlacementUnit;
 
 /** @brief Making, finding out about and removing units the mission commands itself (Harvest groups and Poles). */
@@ -32,6 +33,20 @@ namespace WarsawUnits
 	bool GetIsLiving(AActor* Unit);
 	/** @return False while a squad still loads its soldiers: it refuses orders until then. */
 	bool GetIsReady(AActor& Unit);
+
+	/**
+	 * @brief Hides the units of the Harvest from their first moment on, until the fog shows them. The fog takes a new unit in only
+	 * after some seconds; before that it would stand in the last picture that the tactical map takes of the ground, for good.
+	 * Does nothing without a picture, where no fog could show them again.
+	 */
+	void HideUntilSeen(const UWorld& World);
+	void HideUntilSeen(AActor& Unit);
+	/**
+	 * @brief Leaves the units of the Harvest out of the picture that the tactical map takes of the ground, or lets them in again.
+	 * The opening film lifts the fog over all its places at once, so the fog alone does not keep them out. The player's own view
+	 * does not change.
+	 */
+	void SetInMapPicture(const UWorld& World, bool bIsIn);
 	bool GetIsFighting(const AActor& Unit);
 	bool GetIsIdle(AActor& Unit);
 	/** @return True while a tank stands behind its dug wall or builds it. */

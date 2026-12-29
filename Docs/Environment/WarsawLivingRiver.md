@@ -52,6 +52,9 @@ island and the lighter in the north, whose coal still glows.
 ## Changing it (`Source/Tools/WarsawMap/living_river/`)
 
 1. `lrv_textures.py`, `lrv_sounds.py` (prints level and seam).
+   Then `lrv_pbr_bake.py`: `T_WAR_LRV_Atlas_ORM` from the same seeds as the atlas (run it after every change of the atlas).
+   `../pbr_material.py` (called by `lrv_build.py`) wires it behind the static switch `UsePbrMaps`, on in `MI_WAR_LRV_Solid` and `_Turn` only;
+   cloth and sludge are unchanged. `lrv_atlas.sh` re-imports the atlas only: after it run `lrv_build.py build` with the materials step (or `pbr_material.apply_river()`).
 2. `CustomMapItems/Environment/WarsawLivingRiver/generate_warsaw_living_river.py` in Blender with `-- nopreview`; then `lrv_pose.py` (seams, bounds
    growth) and `lrv_preview.py` (pictures in motion without a graphics card).
 3. `run_headless.sh .../lrv_build.py build` (`LRV_ONLY` picks steps, `LRV_KEYS` objects; `base` deletes the children, so run `blueprints` with it).

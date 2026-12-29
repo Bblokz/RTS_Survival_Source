@@ -244,3 +244,5 @@ The orchestrator can give the place of one waiting job to a more urgent one:
 - The asker's command starts in the giver's slot, in the asker's folder and with its `WARSAW_*` variables.
 - The giver's job ends with **exit code 77**. That is no fault of your work: queue it again.
 - Only the orchestrator swaps places. Berlin and Paris jobs never give theirs away.
+
+- **Trap (26 December):** the build scripts copy `MI_ParisRuin_*` when one of our own instances is missing. Paris gets new masters with relief, so such a copy would show the Paris look. Never delete our instances under `Environment/Warsaw`; copy a missing one from another Warsaw instance.

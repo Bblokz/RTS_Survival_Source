@@ -49,6 +49,9 @@ if [ "$ONLY" = last ]; then
   SCRIPT="$SCRIPT;Go VaultLastMinute;$Q;Cut;Vault 2;Wait 6;Shot ${NAME}_film_DefeatVault"
   SCRIPT="$SCRIPT;Go PowerJoined;$Q;Cut;Reveal;Raid Power;Look pocket_power;Wait 34"
   for I in 1 2 3 4 5 6; do SCRIPT="$SCRIPT;Wait 3;Effects;Shot ${NAME}_ring_$I"; done
+  # Two green arcs beside the power station, 80 seconds after TwoRaids (map_picture_5_second_080): what are they?
+  SCRIPT="$SCRIPT;Go TwoRaids;$Q;Cut;Look pocket_power;Wait 62"
+  for I in 1 2 3 4 5 6 7 8; do SCRIPT="$SCRIPT;Wait 3;Effects;Shot ${NAME}_green_$I"; done
   SCRIPT="$SCRIPT;Go GateFight;$Q;Cut;Reveal;Wait 14;March rad_saxon;Look rad_saxon;Wait 14"
   for I in 1 2 3 4 5 6 7 8 9; do SCRIPT="$SCRIPT;Wait 4;Shot ${NAME}_shells_$I"; done
   SCRIPT="$SCRIPT;March g_gate;Wait 14;Assault;Breach;Wait 1.6;Effects;Shot ${NAME}_film_BreachGate_1;Wait 5.2;Effects;Shot ${NAME}_film_BreachGate_2;$(python $(dirname $0)/check_play.py script sight_card)"
@@ -73,6 +76,14 @@ fi
 if [ "$ONLY" = campaign ]; then
   WAY=("-WarsawMapPicture=$NAME" -WarsawCampaign=Breakthrough -RTSWorldCampaignSaveSlot=WarsawTest)
   SCRIPT="Wait 90;Go Start;Wait 90;Quit"
+fi
+# ONLY=hidden: two campaign starts with the watcher of the map picture; in the second one picture per shot of the opening film, and who of the
+# Harvest is hidden before, while and after three tanks stand in the Citadel next to the battery.
+if [ "$ONLY" = hidden ]; then
+  WAY=("-WarsawMapPicture=$NAME" -WarsawCampaign=Breakthrough -RTSWorldCampaignSaveSlot=WarsawTest)
+  WHO="Exec getall BuildingExpansion bHidden;Exec getall TankMaster bHidden;Exec getall SquadUnit bHidden"
+  SCRIPT="Wait 90;Go Start;$Q;Cut;Wait 2;Film Opening;Wait 6.8;Shot ${NAME}_Opening_1;$WHO;Wait 14.7;Shot ${NAME}_Opening_2;Wait 12.6;Shot ${NAME}_Opening_3;$WHO;Wait 6.4;Shot ${NAME}_Opening_4;Wait 3.4;Shot ${NAME}_Opening_5;Wait 6.4;Shot ${NAME}_Opening_6;$WHO;Wait 6.2;Shot ${NAME}_Opening_7"
+  SCRIPT="$SCRIPT;Wait 6;Cut;Wait 8;Look dz_breach;Wait 2;$WHO;Shot ${NAME}_unseen;Spawn 225,-165 Tank_PzIV_G*3;Wait 7;$WHO;Shot ${NAME}_seen_a;Wait 4;$WHO;Shot ${NAME}_seen_b;Wait 4;$WHO;Shot ${NAME}_seen_c;Disband;Wait 10;$WHO;Shot ${NAME}_unseen_again;Quit"
 fi
 L=$R/Saved/Warsaw/mission/logs/shots_$NAME
 take_game

@@ -86,6 +86,19 @@ void UWarsawShellMarks::Begin(const float RadiusCm)
 	                                       LookEverySeconds, bIsRepeated);
 }
 
+void UWarsawShellMarks::End()
+{
+	GetWorld()->GetTimerManager().ClearTimer(M_Timer);
+	for (const TPair<TWeakObjectPtr<AProjectile>, TWeakObjectPtr<AWarsawShellMark>>& Mark : M_Marks)
+	{
+		if (Mark.Value.IsValid())
+		{
+			(void)Mark.Value->Destroy();
+		}
+	}
+	M_Marks.Reset();
+}
+
 void UWarsawShellMarks::Look()
 {
 	using namespace WarsawShellMarksPrivate;

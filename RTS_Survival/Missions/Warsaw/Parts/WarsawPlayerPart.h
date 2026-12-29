@@ -29,7 +29,10 @@ public:
 	ANomadicVehicle* GetHeadquarters() const;
 	AActor* GetHeadquartersActor() const;
 
-	/** @brief Replaces the headquarters truck by an unfolded one at its place in Praga (checkpoints, console). */
+	/**
+	 * @brief Replaces the headquarters truck by an unfolded one at its place in Praga (checkpoints, console). It comes at
+	 * once; when the profile's truck arrives later, that one is taken away.
+	 */
 	void DeployHeadquartersNow();
 
 	/** @return Blueprints of the victory payout; 0 before the end. */
@@ -46,7 +49,17 @@ protected:
 
 private:
 	void WatchHeadquarters(float Seconds);
-	void SpawnHeadquarters(bool bIsDeployed);
+	/** @brief Puts our own headquarters at its place, instead of the one that may already be there. */
+	void PlaceHeadquarters(bool bIsDeployed);
+	void SpawnHeadquarters(UClass& Kind, const FVector& Place, bool bIsDeployed);
+	/** @brief The profile's truck can come after ours, because it loads in the background: there is only ever one. */
+	void RemoveLateTruck(ANomadicVehicle& Kept);
+	/** @brief Tells the log a while after the start how many headquarters the player has. */
+	void CountHeadquarters(float Seconds);
+	void LogHeadquarters() const;
+	/** @return The living headquarters of the player in the world, also those this part does not know of. */
+	TArray<ANomadicVehicle*> FindAllHeadquarters() const;
+	bool GetIsProfileDone() const;
 	void SpawnStrandedTruck();
 	void ShowVault() const;
 	void EndMission(const FWarsawEvent& Event);
@@ -61,7 +74,11 @@ private:
 
 	bool bM_HasHadHeadquarters = false;
 	bool bM_WantsDeployed = false;
+	// Ours came, not the profile's: the profile's truck may still follow.
+	bool bM_HasPlacedOwn = false;
 	float M_SecondsWithoutHeadquarters = 0.f;
+	float M_SecondsSinceStart = 0.f;
+	int32 M_CountsLogged = 0;
 	int32 M_Payout = 0;
 	bool bM_WaitsForResult = false;
 	float M_QuietSeconds = 0.f;

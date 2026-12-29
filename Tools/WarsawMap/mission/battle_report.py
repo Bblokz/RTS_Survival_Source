@@ -12,7 +12,8 @@ for line in open(sys.argv[1], encoding="utf-8", errors="ignore"):
     now, text = seconds(line), line.split("RTS_WARSAW ", 1)[1].strip()
     if text.startswith("script [State]") and start is None: before = [text]
     if text.startswith("battle damage_to="): sums[text[17]] = text[19:]
-    if text.startswith("script [Fight"):
+    if text.startswith("script [Go "): start, losses, marks, first_army, last, kills = None, [], [], None, "", {"1": collections.Counter(), "2": collections.Counter()}
+    if text.startswith("script [Fight") or start is None and re.match(r"script \[Reinforce \S+ hq", text):  # the hold runs have no Fight
         start = now; marks.append((0, text[:120]))
     if start is None or now is None:
         continue

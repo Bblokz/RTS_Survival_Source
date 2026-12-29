@@ -281,6 +281,7 @@ void UWarsawBatteryCrew::OnGunArrived(AActor* const Gun)
 		return;
 	}
 	constexpr bool bGoesAfterEnemies = false;
+	WarsawUnits::HideUntilSeen(*Gun);
 	WarsawUnits::TakeForMission(*Gun);
 	WarsawUnits::SetStance(*Gun, bGoesAfterEnemies);
 	M_Guns.Add(Gun);
@@ -321,6 +322,11 @@ void UWarsawBatteryCrew::SpawnFireControl(const AWarsawDirector& Director)
 
 void UWarsawBatteryCrew::Step(const AWarsawDirector& Director)
 {
+	if (Director.GetState().GetIsOver() && IsValid(M_Marks))
+	{
+		// Shells that are in the air still land, but no ring lies in the end film.
+		M_Marks->End();
+	}
 	const TArray<AActor*> Guns = GetLivingGuns();
 	if (M_GunsComing > 0 || Guns.IsEmpty())
 	{
@@ -332,7 +338,7 @@ void UWarsawBatteryCrew::Step(const AWarsawDirector& Director)
 	}
 	if (M_FireControl.IsValid())
 	{
-		const bool bHasAmmo = not Director.GetState().GetIsSiteDone(EWarsawSite::AmmoDump);
+		const bool bHasAmmo = WarsawEnemyRules::GetHasBatteryShells(Director.GetState());
 		const bool bMayFire = bHasAmmo && StepWarning(Director);
 		M_FireControl->StepBattery(Guns, WarsawBatteryPrivate::FindLivingYards(Director), bHasAmmo, bMayFire);
 		StepMarks(Director, bHasAmmo);

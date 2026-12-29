@@ -34,7 +34,7 @@ Type `Warsaw` for this list, `Warsaw <command>` to run one.
 | `Plate` | reads the mission's plate in the tactical map, and names its widgets over the battlefield (must be none) |
 | `Press <Brewery, Power or OldTown>` | presses that button of the newest truck in the tactical map |
 | `Click <Brewery, Power or OldTown>` | the same with a real mouse click; the map must be open |
-| `Convoy [South\|River]` | sends a grain convoy now |
+| `Convoy [South\|River\|Broken]` | sends a grain convoy now; `Broken` = the next one gets a road nobody can drive |
 | `Raid <IslandNorth\|IslandSouth\|Power\|Brewery\|OldTown\|Praga>` | sends a raid now |
 | `Clear <pocket>` | removes the raids at a pocket, so its truck road opens again |
 | `Block <pocket>` | puts a raid on the truck road of a pocket at once |
@@ -65,6 +65,14 @@ Type `Warsaw` for this list, `Warsaw <command>` to run one.
 | `Roads` | names the legs of the convoy and raid roads that vehicles cannot drive on this map; run it after every change of the terrain |
 | `Drive [class path]` | puts a unit at the headquarters; without a class all of them drive 200 m west; `?` shows their speed |
 | `Check` | names the unit types of the mission that the unit spawner does not know |
+| `Goals` | shows whether a truck reaches the yard of each pocket |
+| `LeaveWalls <On\|Off>` | attack moves leave targets behind walls, or do not, until the map loads again. On in every map from the start |
+| `Marks <Off\|On>` | standing vehicles mark the navigation or not, to measure what that costs |
+| `Tremble <seconds>` | logs how every vehicle trembles on the spot |
+| `Sight <seconds>` | logs who is seen, how late, and which guns aim at something behind a wall |
+| `Raze` | shoots your drop-offs and all your units; the headquarters dies too |
+| `Film <name>` | plays that film now, for example `Film Opening` |
+| `Effects` | names every effect and area mark in the picture, for the log |
 | `Cut` | ends the running film; the mission clock stands still while one plays |
 
 A match waits for "Press To Start". Whoever starts at a checkpoint skips that.
@@ -96,7 +104,9 @@ A match waits for "Press To Start". Whoever starts at a checkpoint skips that.
 
 `-WarsawScript="Wait 5;State;Feed Brewery 3;Wait 5;State;Quit"` plays a list of commands, also over several `Go`. Its lines in
 the log start with `RTS_WARSAW`. Only in scripts: `Wait <seconds>`, `Record` (writes every unit you lose, where, and the nearest enemies), `Shot <name>`
-(a picture with the HUD), `Exec <console command>`, `Quit`. `VOICES=1 job.sh ...` runs the voice lines; without it a run has no sound and
+(a picture with the HUD), `Exec <console command>`, `Nav` (what the navigation still has to build), `Quit`, and the test player:
+`Fight <layout point>... [Groups=<n>]` attacks these points one after the other as an average player does (draws hurt vehicles back, waits for
+new units when half the front is gone), `Join` sends new units after it. `Salvo` measures the first salvo of the battery. `VOICES=1 job.sh ...` runs the voice lines; without it a run has no sound and
 reports lines as lost. Scripts: `Source/Tools/WarsawMap/mission/`.
 
 | Test | Command |
@@ -110,6 +120,11 @@ reports lines as lost. Scripts: `Source/Tools/WarsawMap/mission/`.
 | Every mechanism (truck, convoy, raid, breach, silos, win ...) | the same two calls of `check_play.py`, with part names behind them for a few |
 | Units that find no path, counted per checkpoint | `python Source/Tools/WarsawMap/mission/path_errors.py Saved/Warsaw/mission/logs/game_<tag>.log` |
 | A whole battle with march orders only | part `battle` of `check_play.py`; about 15 minutes |
+| Judged battles, one after the other | `bash Saved/Warsaw/mission/tools/battle.sh normal_a_6 normal_b_1 hold_1`: part name plus a new number each time. A battle ends 25 s after it was won or lost, at the latest after 26 minutes. Prints losses, killers and the build used. `battle_table.py <tag>...` gives one line per battle |
+| How the enemy stands and fights at a post | parts `posts`, `posts_back`, `pits`, `trench`, `bait`, `senate`, `senate_men` |
+| Attack moves at a closed wall | parts `wall`, `wall_on`, `wall_out`, `wall_out_on`, `wall_order`; read with `Saved/Warsaw/mission/tools/wall_moves.py` |
+| Does the headquarters guard hold | parts `hold` and `hold_blown` (rail junction blown) |
+| All films, shells and effects in pictures | `ONLY=lasta` and `ONLY=lastb` with `shots_last.sh <name>` |
 
 ## Start through the campaign
 
@@ -120,3 +135,13 @@ Ger_Warschau has no place on the world map yet, so this run borrows the Berlin m
 ```
 CAMPAIGN=Breakthrough bash Source/Tools/WarsawMap/mission/job.sh "play:campaign:1200:Cut;Wait 20;Units;State;Win;Wait 40"
 ```
+
+## What keeps the runs honest
+
+- Every run writes the build it used to `Saved/Warsaw/mission/logs/run_builds.txt` (time of the game DLL). Compare battles of one build only.
+- A game opens only on a build that passed the short crash run; the first job on a new build does that by itself.
+- At most one job has the big map open. These files in `Saved/Warsaw/mission/logs/` stop what has not started yet: `hold_map` (while somebody
+  saves the map), `hold_battles`, `no_battles`, `no_salvo`. Delete the file to go on.
+- `unit_names.py` checks the units in every script against the game's own names. A script with a wrong name does not start, and a game that
+  still answers "No such unit" is ended at once.
+- `switch_walls.py` turns the attack-move setting of the mission on (`WALLS=off`: off). It saves only while nobody is in the editor.

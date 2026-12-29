@@ -403,4 +403,6 @@ struct RTS_SURVIVAL_API FWarsawState
 	int32 GetWeighState() const;
 	/** @return Share of the seed that is left, 0-1. */
 	float GetSeedShare() const;
+	/** @return The share in whole percent as the player reads it: rounded down, so that 59.7 % never looks like the 60 % of the next payout. */
+	int32 GetShownSeedPercent() const;
 };

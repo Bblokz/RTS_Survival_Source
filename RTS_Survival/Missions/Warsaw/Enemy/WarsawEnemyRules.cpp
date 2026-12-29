@@ -185,6 +185,11 @@ FVector WarsawEnemyRules::GetLanding(const FVector& From, const FVector& Velocit
 	return FVector(From.X + Velocity.X * Seconds, From.Y + Velocity.Y * Seconds, GroundZ);
 }
 
+bool WarsawEnemyRules::GetHasBatteryShells(const FWarsawState& State)
+{
+	return not State.GetIsOver() && not State.GetIsSiteDone(EWarsawSite::AmmoDump);
+}
+
 bool WarsawEnemyRules::GetMayBatteryFireAt(const FVector& Target, const FVector& Battery, const double Range,
                                            const TArray<FVector>& Yards, const double YardRadius)
 {

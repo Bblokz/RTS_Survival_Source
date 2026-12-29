@@ -5,8 +5,10 @@
 #include "RTS_Survival/Missions/Warsaw/WarsawEngine.h"
 
 #include "GameFramework/Character.h"
+#include "NavigationData.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishSiteChecks.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Missions/Warsaw/Director/WarsawDirector.h"
@@ -42,7 +44,18 @@ namespace WarsawBattlePlayerPrivate
 	constexpr double HowitzerSeconds = 40.0;
 	// Long enough to drive up to a target; then somebody should have hit it.
 	constexpr double GiveUpSeconds = 45.0;
-	constexpr double GivenUpSeconds = 120.0;
+	constexpr double GivenUpSeconds = 60.0;
+	// After a target was given up the group only goes on.
+	constexpr double OnwardSeconds = 20.0;
+	constexpr double WayByLine = 1.5;
+	constexpr double WayMoreCm = 1000.0;
+	constexpr double WayKnownSeconds = 8.0;
+	constexpr int32 SearchesPerStep = 4;
+	// Whoever stands this near to the goal belongs to it.
+	constexpr double AtGoalCm = 3500.0;
+	constexpr double PassesWallCm = 6000.0;
+	// Standing vehicles cut a hole into the navigation, so the nearest free ground beside them counts.
+	const FVector BesideUnit(1000.0, 1000.0, 500.0);
 	constexpr double TogetherCm = 4500.0;
 	constexpr double WaitForStragglersSeconds = 20.0;
 	constexpr double InfantryBehindCm = 2000.0;
@@ -65,6 +78,49 @@ namespace WarsawBattlePlayerPrivate
 			Nearest = FMath::Min(Nearest, FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(*Unit), Place));
 		}
 		return Nearest;
+	}
+
+	FVector GetNearestPlace(const TArray<AActor*>& Units, const FVector& Place)
+	{
+		FVector Nearest = Place;
+		double Least = TNumericLimits<double>::Max();
+		for (AActor* const Unit : Units)
+		{
+			const FVector Here = SkirmishUnitOrders::GetUnitLocation(*Unit);
+			if (FVector::Dist2D(Here, Place) < Least)
+			{
+				Least = FVector::Dist2D(Here, Place);
+				Nearest = Here;
+			}
+		}
+		return Nearest;
+	}
+
+	/** @return The length of the whole way for a tank, or a negative number when no way leads there. */
+	double GetWayCm(UWorld& World, const FVector& From, const FVector& To)
+	{
+		const UNavigationSystemV1* const Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+		const ANavigationData* const NavData = SkirmishSiteChecks::FindAttackNavData(World);
+		constexpr double NoWay = -1.0;
+		FNavLocation Start;
+		FNavLocation End;
+		if (not IsValid(Navigation) || not IsValid(NavData) || not Navigation->ProjectPointToNavigation(From, Start, BesideUnit, NavData)
+			|| not Navigation->ProjectPointToNavigation(To, End, BesideUnit, NavData))
+		{
+			return NoWay;
+		}
+		bool bIsPartial = true;
+		const TArray<FVector> Points = SkirmishSiteChecks::FindStagedPath(World, NavData, Start.Location, End.Location, bIsPartial);
+		if (bIsPartial || Points.IsEmpty())
+		{
+			return NoWay;
+		}
+		double Length = 0.0;
+		for (int32 Index = 1; Index < Points.Num(); ++Index)
+		{
+			Length += FVector::Dist2D(Points[Index - 1], Points[Index]);
+		}
+		return Length;
 	}
 
 	bool GetIsGun(const AActor& Unit)
@@ -169,7 +225,7 @@ void FWarsawBattlePlayer::LeadComers()
 		}
 		if (FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(*Fighter.Unit), Goal) > TogetherCm)
 		{
-			OrderMove(Fighter, Goal);
+			OrderMove(Fighter, Goal, not bM_PassesWall);
 			continue;
 		}
 		Fighter.bIsComing = false;
@@ -202,7 +258,8 @@ bool FWarsawBattlePlayer::GetIsHoldingOff(const AWarsawDirector& Director)
 		M_FrontAtStart = CountFront();
 		UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW fight goes on, front=%d"), M_FrontAtStart);
 	}
-	return M_Now < M_BackUntil;
+	// The vault burns: nobody falls back as a whole any more, only the hurt tanks do.
+	return not Director.GetState().bIsBreached && M_Now < M_BackUntil;
 }
 
 void FWarsawBattlePlayer::DropBack(const AWarsawDirector& Director, const FVector& Centre)
@@ -303,7 +360,9 @@ void FWarsawBattlePlayer::Step(AWarsawDirector& Director)
 	}
 	M_BackPlace = FVector::ZeroVector;
 	double Distance = 0.0;
-	AActor* const Target = FindTarget(Director, Leaders, Distance);
+	AActor* const Found = FindTarget(Director, Leaders, Distance);
+	bM_PassesWall = bM_PassesWall || M_Now < M_OnwardUntil;
+	AActor* const Target = M_Now < M_OnwardUntil ? nullptr : Found;
 	if (IsValid(Target) && GetIsForHowitzer(*Target, Distance))
 	{
 		Tell(TEXT("shells"), Centre, Target->GetName());
@@ -400,33 +459,68 @@ FVector FWarsawBattlePlayer::GetCentre(const TArray<AActor*>& Units)
 	return Units.IsEmpty() ? Sum : Sum / Units.Num();
 }
 
-AActor* FWarsawBattlePlayer::FindTarget(const AWarsawDirector& Director, const TArray<AActor*>& Leaders, double& OutDistance) const
+AActor* FWarsawBattlePlayer::FindTarget(const AWarsawDirector& Director, const TArray<AActor*>& Leaders, double& OutDistance)
 {
 	using namespace WarsawBattlePlayerPrivate;
 	const UGameUnitManager* const Manager = FRTS_Statics::GetGameUnitManager(&Director);
-	AActor* Best = nullptr;
-	double BestWorth = EngageCm;
+	bM_PassesWall = false;
+	M_SearchesLeft = SearchesPerStep;
 	if (not IsValid(Manager))
 	{
 		return nullptr;
 	}
-	for (const FWarsawBody& Enemy : WarsawBattleUnits::GetBodies(*Manager, HarvestPlayer))
+	TArray<FWarsawBody> Enemies = WarsawBattleUnits::GetBodies(*Manager, HarvestPlayer);
+	Enemies.RemoveAll([&Leaders](const FWarsawBody& Enemy)
 	{
-		const double* const GivenUpUntil = M_GivenUpUntil.Find(Enemy.Body);
-		if (Enemy.Body->IsHidden() || (GivenUpUntil != nullptr && *GivenUpUntil > M_Now))
-		{
-			continue;
-		}
+		return Enemy.Body->IsHidden() || GetNearestDistance(Leaders, Enemy.Place) >= EngageCm;
+	});
+	const auto GetWorth = [&Leaders](const FWarsawBody& Enemy)
+	{
+		return GetNearestDistance(Leaders, Enemy.Place) - (Enemy.bIsVehicle ? VehicleFirstCm : 0.0);
+	};
+	Enemies.Sort([&GetWorth](const FWarsawBody& First, const FWarsawBody& Second) { return GetWorth(First) < GetWorth(Second); });
+	for (const FWarsawBody& Enemy : Enemies)
+	{
 		const double Distance = GetNearestDistance(Leaders, Enemy.Place);
-		const double Worth = Distance - (Enemy.bIsVehicle ? VehicleFirstCm : 0.0);
-		if (Distance < EngageCm && Worth < BestWorth)
+		const bool bIsGivenUp = M_GivenUpUntil.FindRef(Enemy.Name) > M_Now;
+		if (not bIsGivenUp && GetIsWithinReach(Director, Enemy, GetNearestPlace(Leaders, Enemy.Place)))
 		{
-			BestWorth = Worth;
 			OutDistance = Distance;
-			Best = Enemy.Body;
+			M_TargetName = Enemy.Name;
+			return Enemy.Body;
 		}
+		bM_PassesWall = bM_PassesWall || Distance < PassesWallCm;
 	}
-	return Best;
+	return nullptr;
+}
+
+bool FWarsawBattlePlayer::GetIsWithinReach(const AWarsawDirector& Director, const FWarsawBody& Enemy, const FVector& From)
+{
+	using namespace WarsawBattlePlayerPrivate;
+	FVector Goal;
+	if (Director.TryGetGround(M_Goals[0], Goal) && FVector::Dist2D(Enemy.Place, Goal) < AtGoalCm)
+	{
+		return true;
+	}
+	const FWay* const Known = M_Ways.Find(Enemy.Name);
+	const bool bIsNew = Known == nullptr;
+	const bool bWasShort = Known != nullptr && Known->bIsShort;
+	if ((not bIsNew && Known->KnownUntil > M_Now) || M_SearchesLeft <= 0)
+	{
+		return bWasShort;
+	}
+	--M_SearchesLeft;
+	const double Line = FVector::Dist2D(From, Enemy.Place);
+	const double Way = GetWayCm(*Director.GetWorld(), From, Enemy.Place);
+	const bool bIsShort = Way >= 0.0 && Way <= Line * WayByLine + WayMoreCm;
+	M_Ways.Add(Enemy.Name, {bIsShort, M_Now + WayKnownSeconds});
+	if (bIsNew || bIsShort != bWasShort)
+	{
+		constexpr double CmPerMetre = 100.0;
+		UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW fight %s %s line=%.0f way=%.0f at=(%.0f, %.0f)"), bIsShort ? TEXT("may_fight") : TEXT("skips"),
+		       *Enemy.Name, Line / CmPerMetre, Way / CmPerMetre, Enemy.Place.X / CmPerMetre, Enemy.Place.Y / CmPerMetre);
+	}
+	return bIsShort;
 }
 
 void FWarsawBattlePlayer::MayGiveUp(AActor& Target)
@@ -445,9 +539,10 @@ void FWarsawBattlePlayer::MayGiveUp(AActor& Target)
 	{
 		return;
 	}
-	M_GivenUpUntil.Add(&Target, M_Now + GivenUpSeconds);
+	M_GivenUpUntil.Add(M_TargetName, M_Now + GivenUpSeconds);
+	M_OnwardUntil = M_Now + OnwardSeconds;
 	M_Target = nullptr;
-	UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW fight gives up on %s"), *Target.GetName());
+	UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW fight gives up on %s of %s"), *Target.GetName(), *M_TargetName);
 }
 
 void FWarsawBattlePlayer::Shoot(AActor& Target, const double Distance, const FVector& Centre)
@@ -508,7 +603,7 @@ void FWarsawBattlePlayer::Advance(const AWarsawDirector& Director, const FVector
 		++Column;
 		const double Side = (Column % 2 == 0 ? 1.0 : -1.0) * (Column / 2) * BesideCm;
 		const double Behind = Fighter.Role == ERole::Tank ? 0.0 : Fighter.Role == ERole::Gun ? GunsBehindCm : InfantryBehindCm;
-		OrderMove(Fighter, Next - Ahead * Behind + Beside * Side);
+		OrderMove(Fighter, Next - Ahead * Behind + Beside * Side, not bM_PassesWall);
 	}
 }
 
@@ -558,7 +653,8 @@ void FWarsawBattlePlayer::OrderAttack(FFighter& Fighter, AActor& Target)
 void FWarsawBattlePlayer::OrderMove(FFighter& Fighter, const FVector& Goal, const bool bIsFighting)
 {
 	using namespace WarsawBattlePlayerPrivate;
-	const bool bIsSame = not Fighter.Target.IsValid() && FVector::Dist2D(Fighter.Goal, Goal) < SameGoalCm;
+	const bool bIsSame = not Fighter.Target.IsValid() && Fighter.bStopsToShoot == bIsFighting
+		&& FVector::Dist2D(Fighter.Goal, Goal) < SameGoalCm;
 	if (bIsSame && M_Now - Fighter.OrderedAt < RepeatOrderSeconds)
 	{
 		return;
@@ -566,6 +662,7 @@ void FWarsawBattlePlayer::OrderMove(FFighter& Fighter, const FVector& Goal, cons
 	Fighter.Target = nullptr;
 	Fighter.Goal = Goal;
 	Fighter.OrderedAt = M_Now;
+	Fighter.bStopsToShoot = bIsFighting;
 	if (not bIsFighting)
 	{
 		(void)SkirmishUnitOrders::IssueMove(*Fighter.Unit, Goal, ProjectCm);

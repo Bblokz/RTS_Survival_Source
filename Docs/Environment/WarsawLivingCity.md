@@ -59,6 +59,9 @@ people: warm light, no smoke. They are plain meshes without collision.
 ## Changing it (`Source/Tools/WarsawMap/livingcity/`)
 
 1. `textures.py`, `sims.py` (vertex animation), `sounds.py` (prints level and seam), Blender `WarsawLivingCity/generate_living_city.py`.
+   Then `pbr_bake.py`: `T_WAR_LCT_Atlas_ORM` and `_N` from the same seeds as the atlas (run it after every change of the atlas).
+   `../pbr_material.py` (called by `build.py`) wires them behind the static switch `UsePbrMaps`, on in the `_Solid` instances only;
+   cloth, crops, glow, birds and the flag keep their constant roughness. `M_WAR_LCT_VAT` gets no normal map.
 2. `run_headless.sh .../build_all.py build_all` makes every asset. `atmo_build.py only=threads,reach,warm` (or `import_smoke.sh`) and `build.py steps=...` make parts of it.
    After `atmo_build.py` step `systems` run `flame_end.py` again: it sets the flames to end with their house. `flame_end.py check` reads the saved systems.
    `place.py` sets the birds per flock (`BIRDS`) and the chimney smoke on the placed actors, so both can change while an editor holds the Blueprints.

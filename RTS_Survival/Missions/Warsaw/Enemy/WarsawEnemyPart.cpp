@@ -22,6 +22,8 @@ namespace WarsawEnemyPartPrivate
 	const FName EastRoad = TEXT("raid_6");
 	const FName LateDivisionName = TEXT("late_division");
 	constexpr int32 MostSpawnTries = 3;
+	// The tactical map takes its last picture of the ground 10 s after the map starts.
+	constexpr double MapPictureSeconds = 20.0;
 	constexpr double CourtSpreadCm = 1500.0;
 
 	EWarsawPocket GetPocketOf(const EWarsawRaidTarget Target)
@@ -77,8 +79,24 @@ void UWarsawEnemyPart::Hear(const FWarsawEvent& Event)
 	}
 }
 
+void UWarsawEnemyPart::StepMapPicture()
+{
+	if (bM_IsMapPictureOver)
+	{
+		return;
+	}
+	const UWorld& World = *GetDirector()->GetWorld();
+	bM_IsMapPictureOver = World.GetTimeSeconds() >= WarsawEnemyPartPrivate::MapPictureSeconds;
+	WarsawUnits::SetInMapPicture(World, bM_IsMapPictureOver);
+	if (not bM_IsMapPictureOver)
+	{
+		WarsawUnits::HideUntilSeen(World);
+	}
+}
+
 void UWarsawEnemyPart::Step(const float Seconds)
 {
+	StepMapPicture();
 	if (not bM_HasStarted && WarsawUnits::GetIsGroundUnfinished(*this))
 	{
 		return;

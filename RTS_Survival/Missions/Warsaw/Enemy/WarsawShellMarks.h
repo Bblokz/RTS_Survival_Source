@@ -40,6 +40,8 @@ class RTS_SURVIVAL_API UWarsawShellMarks : public UObject
 
 public:
 	void Begin(float RadiusCm);
+	/** @brief Takes all rings away and shows no new ones. */
+	void End();
 
 private:
 	void Look();

@@ -12,6 +12,7 @@
 #include "RTS_Survival/Missions/Warsaw/Parts/WarsawSitesPart.h"
 #include "RTS_Survival/Missions/Warsaw/Poles/WarsawPolesPart.h"
 #include "RTS_Survival/Missions/Warsaw/Tests/WarsawBattleUnits.h"
+#include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
@@ -48,6 +49,8 @@ namespace WarsawBattleLogPrivate
 	TMap<TWeakObjectPtr<AProjectile>, FShell> Shells;
 	// Damage by player that was hit, and by what hit it.
 	TMap<FString, float> Sums[2];
+	// Damage that arrived although something of the map stood on the straight line, by what it was.
+	TMap<FString, float> ThroughSums;
 
 	/** @brief Writes when a shell of the battery leaves its gun and where it comes down. Accurate to one step of the script. */
 	void NoteFlight(const AProjectile& Projectile, FShell& Shell, const bool bMoves, const double Now)
@@ -109,14 +112,57 @@ namespace WarsawBattleLogPrivate
 		return bIsBattery ? FString(TEXT("battery_152mm")) : FString::Printf(TEXT("blast_%dmm"), Best->GetWeaponCalibre());
 	}
 
-	/** @return The vehicle and not its turret. */
-	FString GetUnitName(const AActor* Unit)
+	const AActor* GetUnit(const AActor* Unit)
 	{
 		while (IsValid(Unit) && IsValid(Unit->GetParentActor()))
 		{
 			Unit = Unit->GetParentActor();
 		}
-		return GetNameSafe(Unit);
+		return Unit;
+	}
+
+	/** @return The vehicle and not its turret. */
+	FString GetUnitName(const AActor* Unit)
+	{
+		return GetNameSafe(GetUnit(Unit));
+	}
+
+	/**
+	 * @brief What stands on the straight line between two units. Units do not count, and shells of a howitzer fly over it.
+	 * @param bAsksWeapons True asks what stops a shot, false what solid piece of the map stands there at all.
+	 */
+	FString FindBetween(const AActor& Attacker, const AActor& Victim, const int32 Player, const bool bAsksWeapons)
+	{
+		constexpr double GunHeightCm = 130.0;
+		constexpr double BodyHeightCm = 80.0;
+		const FVector From = Attacker.GetActorLocation() + FVector(0.0, 0.0, GunHeightCm);
+		const FVector To = Victim.GetActorLocation() + FVector(0.0, 0.0, BodyHeightCm);
+		FCollisionQueryParams Query;
+		Query.AddIgnoredActor(GetUnit(&Attacker));
+		Query.AddIgnoredActor(&Attacker);
+		Query.AddIgnoredActor(GetUnit(&Victim));
+		Query.AddIgnoredActor(&Victim);
+		FHitResult Hit;
+		const UWorld& World = *Victim.GetWorld();
+		const bool bIsHit = bAsksWeapons
+			? World.LineTraceSingleByChannel(Hit, From, To, FRTSPlayerCollision::GetWeaponTraceChannel(Player), Query)
+			: World.LineTraceSingleByObjectType(Hit, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), Query);
+		return bIsHit ? GetNameSafe(Hit.GetActor()) : FString(TEXT("-"));
+	}
+
+	/** @return The words for the log: who stood where, and what stood between them. */
+	FString NoteBetween(const AActor& Attacker, const AActor& Victim, const FMapTestDamageReport& Report)
+	{
+		const FString Stops = FindBetween(Attacker, Victim, Report.AttackingPlayer, true);
+		const FString Stands = FindBetween(Attacker, Victim, Report.AttackingPlayer, false);
+		if (Stops != TEXT("-") || Stands != TEXT("-"))
+		{
+			ThroughSums.FindOrAdd(FString::Printf(TEXT("of=%d|%s|%s"), Report.VictimOwner, *Stops, *Stands)) += Report.AppliedDamage;
+		}
+		const FVector From = Attacker.GetActorLocation() / CmPerMetre;
+		const FVector To = Victim.GetActorLocation() / CmPerMetre;
+		return FString::Printf(TEXT("from=(%.0f, %.0f, %.0f) to=(%.0f, %.0f, %.0f) stops=%s stands=%s"), From.X, From.Y, From.Z,
+		                       To.X, To.Y, To.Z, *Stops, *Stands);
 	}
 
 	void NoteKill(const FMapTestDamageReport& Report)
@@ -139,13 +185,14 @@ namespace WarsawBattleLogPrivate
 			UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW battle battery_hit=%s damage=%.0f at=(%.1f, %.1f) t=%.2f"), *GetUnitName(Victim),
 			       Report.AppliedDamage, Place.X, Place.Y, Victim->GetWorld()->GetTimeSeconds());
 		}
+		const FString Between = IsValid(Attacker) ? NoteBetween(*Attacker, *Victim, Report) : FString(TEXT("blast"));
 		if (not Report.bKilled)
 		{
 			return;
 		}
 		const double Metres = IsValid(Attacker) ? FVector::Dist2D(Attacker->GetActorLocation(), Victim->GetActorLocation()) / CmPerMetre : -1.0;
-		UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW battle killed=%s of=%d by=%s of=%d metres=%.0f"), *GetUnitName(Victim),
-		       Report.VictimOwner, *By, Report.AttackingPlayer, Metres);
+		UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW battle killed=%s of=%d by=%s of=%d metres=%.0f %s"), *GetUnitName(Victim),
+		       Report.VictimOwner, *By, Report.AttackingPlayer, Metres, *Between);
 	}
 
 	void TellSums()
@@ -159,6 +206,17 @@ namespace WarsawBattleLogPrivate
 				Text += FString::Printf(TEXT("%s=%.0f "), *Row.Key, Row.Value);
 			}
 			UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW battle damage_to=%d %s"), Index + 1, *Text);
+		}
+		ThroughSums.ValueSort([](const float First, const float Second) { return First > Second; });
+		constexpr int32 MostRows = 12;
+		int32 Row = 0;
+		for (const TPair<FString, float>& Piece : ThroughSums)
+		{
+			if (++Row > MostRows)
+			{
+				break;
+			}
+			UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW battle through %s damage=%.0f"), *Piece.Key, Piece.Value);
 		}
 	}
 #endif
@@ -189,6 +247,7 @@ void FWarsawBattleLog::Start()
 	WarsawBattleLogPrivate::Shells.Reset();
 	WarsawBattleLogPrivate::Sums[0].Reset();
 	WarsawBattleLogPrivate::Sums[1].Reset();
+	WarsawBattleLogPrivate::ThroughSums.Reset();
 	FDamageMapTestHooks::OnDamageApplied().Remove(WarsawBattleLogPrivate::DamageHandle);
 	WarsawBattleLogPrivate::DamageHandle = FDamageMapTestHooks::OnDamageApplied().AddStatic(&WarsawBattleLogPrivate::NoteKill);
 #endif

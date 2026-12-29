@@ -8,7 +8,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
+#include "Misc/App.h"
 #include "NavigationData.h"
+#include "UObject/UObjectIterator.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
@@ -152,6 +154,16 @@ namespace WarsawUnitsPrivate
 		}
 	}
 
+	void SetPartsInMapPicture(const AActor& Unit, const bool bIsIn)
+	{
+		TInlineComponentArray<UPrimitiveComponent*> Parts(&Unit);
+		for (UPrimitiveComponent* const Part : Parts)
+		{
+			// Does nothing when it is so already.
+			Part->SetHiddenInSceneCapture(not bIsIn);
+		}
+	}
+
 	/** Soldiers come later than their squad, so what they need is done when all are there. */
 	void WhenLoaded(ASquadController& Squad, const TFunction<void(ASquadController&)>& Then)
 	{
@@ -271,6 +283,56 @@ void WarsawUnits::RequestClass(UObject& Owner, const TSoftClassPtr<AActor>& Clas
 bool WarsawUnits::GetIsLiving(AActor* const Unit)
 {
 	return RTSFunctionLibrary::RTSIsValid(Unit);
+}
+
+void WarsawUnits::HideUntilSeen(const UWorld& World)
+{
+	for (TObjectIterator<UFowComp> It; It; ++It)
+	{
+		AActor* const Unit = It->GetOwner();
+		const URTSComponent* const Identity = It->GetWorld() == &World && IsValid(Unit)
+			? Unit->FindComponentByClass<URTSComponent>() : nullptr;
+		if (IsValid(Identity) && Identity->GetOwningPlayer() == WarsawUnitsPrivate::Harvest)
+		{
+			HideUntilSeen(*Unit);
+		}
+	}
+}
+
+void WarsawUnits::HideUntilSeen(AActor& Unit)
+{
+	UFowComp* const Fog = Unit.FindComponentByClass<UFowComp>();
+	if (FApp::CanEverRender() && IsValid(Fog) && not Fog->Retired())
+	{
+		// Does nothing for a unit that the fog knows already.
+		Fog->StartFowNowHiddenUntilSeen();
+	}
+}
+
+void WarsawUnits::SetInMapPicture(const UWorld& World, const bool bIsIn)
+{
+	if (not FApp::CanEverRender())
+	{
+		return;
+	}
+	for (TObjectIterator<URTSComponent> It; It; ++It)
+	{
+		const AActor* const Unit = It->GetOwner();
+		if (It->GetWorld() != &World || not IsValid(Unit) || It->GetOwningPlayer() != WarsawUnitsPrivate::Harvest)
+		{
+			continue;
+		}
+		// The gun of a pit is an actor of its own.
+		TArray<AActor*> Actors;
+		constexpr bool bEmptiesList = true;
+		constexpr bool bTakesTheirsToo = true;
+		Unit->GetAttachedActors(Actors, bEmptiesList, bTakesTheirsToo);
+		WarsawUnitsPrivate::SetPartsInMapPicture(*Unit, bIsIn);
+		for (const AActor* const Attached : Actors)
+		{
+			WarsawUnitsPrivate::SetPartsInMapPicture(*Attached, bIsIn);
+		}
+	}
 }
 
 bool WarsawUnits::GetIsReady(AActor& Unit)

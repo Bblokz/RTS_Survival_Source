@@ -170,6 +170,13 @@ bool FWarsawHudVaultTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Seconds"), Model.VaultSeconds, 150);
 	TestTrue(TEXT("One burnt, one burning"), Model.Silos == TArray<int32>({2, 1, 0, 0}));
 	TestTrue(TEXT("No marks"), WarsawHudModel::MakeMarks(State, FWarsawNumbers(), {}).IsEmpty());
+	// The payout grows at 60 %, so 59.7 % must not read as 60.
+	State.VaultTotal = 1000.f;
+	State.VaultLeft = 597.f;
+	TestEqual(TEXT("0.597 reads as 59 in the result"), State.GetShownSeedPercent(), 59);
+	TestEqual(TEXT("0.597 reads as 59 in the tactical map"), MakeModel(State).VaultPercent, 59);
+	State.VaultLeft = 600.f;
+	TestEqual(TEXT("0.6 reads as 60"), State.GetShownSeedPercent(), 60);
 	State.Stage = EWarsawStageId::Ended;
 	TestTrue(TEXT("Nothing after the end"), MakeModel(State).Mode == EWarsawHudMode::Hidden);
 	return true;

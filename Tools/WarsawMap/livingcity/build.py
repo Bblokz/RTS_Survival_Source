@@ -119,6 +119,7 @@ def build_materials():
     instance("MI_WAR_LCT_PigeonAir", bird, vectors={"Tint": (0.40, 0.42, 0.47, 1)})
     for kind in ("Swift", "Gull"):
         instance("MI_WAR_LCT_" + kind, master, {"ClipFramesPerSecond": 30.0, "ClipStartRow": 0.0, "ClipNumFrames": float(INFO[PRE + kind]["vat"][1])}, {"VATOffsetTexture": unreal.load_asset(VAT + "/T_WAR_LCT_%s_Offset" % kind), "VATNormalTexture": unreal.load_asset(VAT + "/T_WAR_LCT_%s_Normal" % kind)}, two_sided=True)
+    sys.path.insert(0, os.path.dirname(C.__file__) + "/.."); import pbr_material; pbr_material.apply_city()      # ORM + normal (run pbr_bake.py first)
     log("bird parameters", [str(x) for x in MEL.get_scalar_parameter_names(master)], [str(x) for x in MEL.get_texture_parameter_names(master)], [str(x) for x in MEL.get_vector_parameter_names(master)], "dove", {str(k): round(MEL.get_material_instance_scalar_parameter_value(bird, k), 3) for k in MEL.get_scalar_parameter_names(master)})
 
 

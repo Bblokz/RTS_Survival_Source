@@ -6,6 +6,7 @@
 
 struct FEnemyPlacementUnit;
 struct FWarsawFighterNumbers;
+struct FWarsawState;
 enum class EWarsawPostFit : uint8;
 
 /** How far one marching unit got. */
@@ -90,6 +91,9 @@ namespace WarsawEnemyRules
 	 */
 	RTS_SURVIVAL_API bool GetMayBatteryFireAt(const FVector& Target, const FVector& Battery, double Range,
 	                                          const TArray<FVector>& Yards, double YardRadius);
+
+	/** @return False once the ammo dump is gone or the mission is over: then the battery is silent for good. */
+	RTS_SURVIVAL_API bool GetHasBatteryShells(const FWarsawState& State);
 
 	/** @return Where a shell without drag comes down to the height GroundZ; Gravity is negative. */
 	RTS_SURVIVAL_API FVector GetLanding(const FVector& From, const FVector& Velocity, double Gravity, double GroundZ);

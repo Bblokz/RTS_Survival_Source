@@ -118,8 +118,7 @@ namespace WarsawHudModelPrivate
 	void AddVault(FWarsawHudModel& Model, const FWarsawState& State)
 	{
 		Model.VaultSeconds = FMath::Max(0, ToWhole(State.VaultLeft));
-		const float Share = State.VaultTotal > 0.f ? State.VaultLeft / State.VaultTotal : 0.f;
-		Model.VaultPercent = FMath::Clamp(FMath::CeilToInt32(Share * Percent), 0, static_cast<int32>(Percent));
+		Model.VaultPercent = State.GetShownSeedPercent();
 		for (int32 Silo = 0; Silo < FWarsawState::SiloCount; ++Silo)
 		{
 			Model.Silos.Add(State.GetSiloState(Silo));

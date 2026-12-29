@@ -7,12 +7,14 @@
 
 class AActor;
 class AWarsawDirector;
+struct FWarsawBody;
 
 /**
  * @brief Test runs only: attacks about as a person does. Tanks go first and shoot together at the nearest enemy they see, from the
  * edge of their range; infantry follows and closes in on what is near; guns stay behind. The group waits for its stragglers
  * between two steps, and a reserve comes when the gate is open or half of the front is lost.
- * A target that nobody can hurt is left alone for a while. A howitzer shells guns and vehicles first while the rest holds. When a leading tank is badly hit the whole group drops back.
+ * Enemies behind a wall, to whom only a long way round leads, are left alone, and the group drives past them without stopping.
+ * A target that nobody can hurt is left alone for a while, with its whole squad. A howitzer shells guns and vehicles first while the rest holds. When a leading tank is badly hit the whole group drops back.
  * With half of the front gone it goes back to where it came from and waits for the units that are still to come.
  * Script words: Fight <layout point> [layout point]... [Groups=N], and Join for N groups that arrive later. The guard at the
  * headquarters and the Polish posts take no part.
@@ -42,6 +44,14 @@ private:
 		TWeakObjectPtr<AActor> Target;
 		FVector Goal = FVector::ZeroVector;
 		double OrderedAt = -1000.0;
+		bool bStopsToShoot = false;
+	};
+
+	/** What the last search said about the way to a squad or vehicle of the enemy. */
+	struct FWay
+	{
+		bool bIsShort = false;
+		double KnownUntil = 0.0;
 	};
 
 	/** @return Your fighting units that neither guard the headquarters, nor are Poles, nor fight for this group already. */
@@ -62,8 +72,10 @@ private:
 	/** @return The tanks that lead, or the infantry when no tank is left. */
 	TArray<AActor*> GetLeaders() const;
 	static FVector GetCentre(const TArray<AActor*>& Units);
-	/** @return The nearest enemy of the leaders that they can see, or null. */
-	AActor* FindTarget(const AWarsawDirector& Director, const TArray<AActor*>& Leaders, double& OutDistance) const;
+	/** @return The nearest enemy of the leaders that they can see and drive to, or null. */
+	AActor* FindTarget(const AWarsawDirector& Director, const TArray<AActor*>& Leaders, double& OutDistance);
+	/** @return Does the enemy stand at the current goal, or does a way lead there that is not much longer than the straight line. */
+	bool GetIsWithinReach(const AWarsawDirector& Director, const FWarsawBody& Enemy, const FVector& From);
 	/** @brief Leaves a target alone for a while when shooting at it brings nothing, for example because a wall stands between. */
 	void MayGiveUp(AActor& Target);
 	void Shoot(AActor& Target, double Distance, const FVector& Centre);
@@ -92,7 +104,14 @@ private:
 	TWeakObjectPtr<AActor> M_Target;
 	float M_TargetHealth = 0.0f;
 	double M_TargetHurtAt = 0.0;
-	TMap<TWeakObjectPtr<AActor>, double> M_GivenUpUntil;
+	FString M_TargetName;
+	// By squad or vehicle, as the ways are.
+	TMap<FString, double> M_GivenUpUntil;
+	TMap<FString, FWay> M_Ways;
+	int32 M_SearchesLeft = 0;
+	// Enemies stand near whom the group cannot get to: an attack move would stop at the wall between.
+	bool bM_PassesWall = false;
+	double M_OnwardUntil = -1.0;
 	double M_Now = 0.0;
 	double M_NextStepAt = 0.0;
 	double M_NextTellAt = 0.0;

@@ -136,7 +136,7 @@ FString WarsawNavProbe::SetMarks(UWorld& World, const bool bIsOn)
 	for (TActorIterator<ATankMaster> It(&World); It; ++It)
 	{
 		URTSNavCollision* const Marks = It->FindComponentByClass<URTSNavCollision>();
-		if (not IsValid(Marks) || Marks->CanEverAffectNavigation() == bIsOn)
+		if (not IsValid(Marks) || Marks->IsNavigationRelevant() == bIsOn)
 		{
 			continue;
 		}

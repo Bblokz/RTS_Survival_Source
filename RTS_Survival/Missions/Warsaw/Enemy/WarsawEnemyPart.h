@@ -57,6 +57,9 @@ private:
 	TArray<FEnemyPlacementUnit> Scale(const TArray<FEnemyPlacementUnit>& Units) const;
 	FWarsawGroup* FindGarrison(FName Point);
 
+	/** @brief Keeps the Harvest out of the pictures that the tactical map takes in the first seconds. */
+	void StepMapPicture();
+
 	// ----- Spawning -----
 	void SpawnSome();
 	/** @return How many units it asked for, at most Most. */
@@ -81,5 +84,6 @@ private:
 	TObjectPtr<UWarsawBatteryCrew> M_Battery;
 
 	bool bM_HasStarted = false;
+	bool bM_IsMapPictureOver = false;
 	bool bM_IsLateDivisionSent = false;
 };

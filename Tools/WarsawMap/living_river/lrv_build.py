@@ -220,6 +220,10 @@ def build_materials():
                   {"SubSurface_Colour": (0.30, 0.22, 0.09, 1)}, {"Albedo": MATERIALS + "/T_WAR_LRV_Reed_BC", "Normal": MATERIALS + "/T_WAR_LRV_Reed_N"}, None)
     REPORT["reed_material"] = mi.get_path_name()
 
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(motion.__file__))))
+    import pbr_material
+    pbr_material.apply_river()          # ORM of the atlas (run lrv_pbr_bake.py first)
+
     build_dust_material()
 
 

@@ -21,6 +21,7 @@
 #include "RTS_Survival/Environment/Warsaw/Death/WarsawTruckWay.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Interfaces/AttackMove/AttackMoveSight.h"
 #include "RTS_Survival/Missions/Warsaw/Checkpoints/WarsawStartSubsystem.h"
 #include "RTS_Survival/Missions/Warsaw/Data/WarsawData.h"
 #include "RTS_Survival/Missions/Warsaw/Director/WarsawDirector.h"
@@ -609,6 +610,17 @@ namespace WarsawDeveloperPrivate
 		return WarsawNavProbe::SetMarks(*Director.GetWorld(), Words.IsValidIndex(1) && Words[1] == TEXT("On"));
 	}
 
+	FString LeaveWalls(AWarsawDirector& Director, const FWords& Words)
+	{
+		UAttackMoveRule* const Rule = Director.GetWorld()->GetSubsystem<UAttackMoveRule>();
+		if (not IsValid(Rule))
+		{
+			return TEXT("No such rule here");
+		}
+		Rule->SetIsOn(Words.IsValidIndex(1) && Words[1] == TEXT("On"));
+		return UAttackMoveRule::GetIsOn(Director.GetWorld()) ? TEXT("on") : TEXT("off");
+	}
+
 	/** Deadly damage from nobody to your drop-offs, the headquarters among them, and to every combat unit you have. */
 	FString Raze(AWarsawDirector& Director, const FWords&)
 	{
@@ -1094,6 +1106,7 @@ namespace WarsawDeveloperPrivate
 		{TEXT("Film"), TEXT("<name> plays that film now"), &Film},
 		{TEXT("Tremble"), TEXT("<seconds> logs how every vehicle trembles on the spot"), &Tremble},
 		{TEXT("Marks"), TEXT("Off|On: standing vehicles mark the navigation or not, to measure the cost"), &Marks},
+		{TEXT("LeaveWalls"), TEXT("On|Off: attack moves leave targets behind walls, until the map loads again"), &LeaveWalls},
 		{TEXT("Sight"), TEXT("<seconds> logs who is seen, how late, and which guns aim at something behind a wall"), &Sight},
 		{TEXT("Raze"), TEXT("shoots your drop-offs and all your units; the headquarters dies too"), &Raze},
 		{TEXT("Effects"), TEXT("names every effect and area mark in the picture, for the log"), &Effects},

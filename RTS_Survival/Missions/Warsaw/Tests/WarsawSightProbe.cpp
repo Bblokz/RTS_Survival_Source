@@ -50,6 +50,8 @@ namespace WarsawSightProbePrivate
 	/** One gun and its target, with the seconds it aimed there and the seconds something stood between. */
 	struct FAim
 	{
+		double LastAt = -1.0;
+		int32 Times = 0;
 		int32 Seconds = 0;
 		int32 Blocked = 0;
 		double Metres = 0.0;
@@ -168,6 +170,16 @@ namespace WarsawSightProbePrivate
 		const AActor* const Between = bIsHit ? Hit.GetActor() : nullptr;
 		const bool bIsBlocked = bIsHit && Between != Target && not (IsValid(Between) && Between->IsAttachedTo(Target));
 		FAim& Aim = Watch.Aims.FindOrAdd(FString::Printf(TEXT("player=%d %s to %s"), Player, *Unit.GetName(), *Target->GetName()));
+		const double Now = World.GetTimeSeconds();
+		// One look may be missed; a longer pause is a new fight.
+		constexpr double PauseSeconds = 2.5;
+		if (Aim.LastAt < 0.0 || Now - Aim.LastAt > PauseSeconds)
+		{
+			++Aim.Times;
+			UE_LOG(LogWarsaw, Display, TEXT("RTS_WARSAW aim_begins player=%d %s to %s time=%d blocked=%d"), Player, *Unit.GetName(),
+			       *Target->GetName(), Aim.Times, bIsBlocked ? 1 : 0);
+		}
+		Aim.LastAt = Now;
 		++Aim.Seconds;
 		Aim.Blocked += bIsBlocked ? 1 : 0;
 		Aim.Metres = FVector::Dist2D(Muzzle, Goal) / CmPerMetre;
@@ -199,7 +211,7 @@ namespace WarsawSightProbePrivate
 			const AInfantryWeaponMaster* const Rifle = IsValid(Soldier) ? Soldier->GetInfantryWeapon() : nullptr;
 			if (IsValid(Rifle))
 			{
-				NoteAim(Watch, World, *Soldier, *Rifle, Soldier->GetActorLocation(), Rifle->GetCurrentTargetActor(), Player);
+				NoteAim(Watch, World, *Soldier, *Rifle, Rifle->GetActorLocation(), Rifle->GetCurrentTargetActor(), Player);
 			}
 		}
 	}
