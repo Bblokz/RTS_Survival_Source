@@ -86,6 +86,7 @@ void FPurpleDeathField::Reset()
 {
 	M_Cells.Empty();
 	M_Sources.Empty();
+	M_Anchors.Empty();
 	M_Wave.Empty();
 	M_Planned.Empty();
 	M_Size = FIntPoint::ZeroValue;
@@ -199,11 +200,52 @@ void FPurpleDeathField::Cut(const float Time, const TConstArrayView<FPurpleDeath
 	RestartWaveAt(Time, Cuts, Changed);
 }
 
+void FPurpleDeathField::Reopen(const float Time, const FVector2D& Location, const float RadiusCm)
+{
+	if (M_Cells.IsEmpty() || RadiusCm <= 0.f)
+	{
+		return;
+	}
+	(void)Advance(Time);
+	const FVector2D Half(RadiusCm);
+	const FIntPoint Low = (PurpleDeathField::ToCell(Location - Half) - M_MinCell).ComponentMax(FIntPoint::ZeroValue);
+	const FIntPoint High = (PurpleDeathField::ToCell(Location + Half) - M_MinCell).ComponentMin(M_Size - FIntPoint(1));
+	TArray<int32> Changed;
+	for (int32 Y = Low.Y; Y <= High.Y; ++Y)
+	{
+		for (int32 X = Low.X; X <= High.X; ++X)
+		{
+			const int32 Index = ToIndex(FIntPoint(X, Y));
+			FPurpleDeathCell& Cell = M_Cells[Index];
+			// Covered ground keeps its height; only what is still to be entered is looked at again.
+			const bool bIsAhead = Cell.Arrival > Time && not Cell.bIsWithering && not GetIsInAnyCollar(Index);
+			if (bIsAhead && FVector2D::DistSquared(GetCellCentre(Index), Location) <= FMath::Square(RadiusCm))
+			{
+				Cell.Terrain = TerrainUnknown;
+				Cell.Arrival = PurpleDeath::Never;
+				Changed.Add(Index);
+			}
+		}
+	}
+	const FPurpleDeathCut Circle{Location, RadiusCm, 0.f};
+	RestartWaveAt(Time, MakeArrayView(&Circle, 1), Changed);
+}
+
+bool FPurpleDeathField::GetIsAnchored(const int32 Index) const
+{
+	constexpr float AnchorCm = 250.f;
+	const FVector2D Centre = GetCellCentre(Index);
+	return M_Anchors.ContainsByPredicate([&Centre](const FVector2D& Anchor)
+	{
+		return FVector2D::DistSquared(Centre, Anchor) <= FMath::Square(AnchorCm);
+	});
+}
+
 bool FPurpleDeathField::CutCell(const int32 Index, const FPurpleDeathCut& Hole, const float Time)
 {
 	FPurpleDeathCell& Cell = M_Cells[Index];
 	if (FVector2D::DistSquared(GetCellCentre(Index), Hole.Location) > FMath::Square(Hole.RadiusCm) ||
-		Cell.bIsWithering || GetIsInAnyCollar(Index))
+		Cell.bIsWithering || GetIsInAnyCollar(Index) || GetIsAnchored(Index))
 	{
 		return false;
 	}

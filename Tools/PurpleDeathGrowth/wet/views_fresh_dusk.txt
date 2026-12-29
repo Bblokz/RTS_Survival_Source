@@ -1,0 +1,69 @@
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+1 danger 1
+1 exec RTS.PurpleDevour.KeepNests
+1 exec RTS.PurpleDevour.KeepVehicles
+2 nest Nest_Arc 16200 -2700 9000 50
+40 unit coated 1 -5800 -200 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+60.00 view 13900 -4760 400 3000 -52 -90 90
+60.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/light.py dusk
+66.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/coat.py liveshare 0.9 290 0 -5800 -200
+66.50 view 13900 -4760 400 3000 -52 -90 90
+66.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+66.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+66.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+67.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+67.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+67.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+67.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+67.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+69.10 shot match30
+69.40 view 13900 -4760 400 3000 -52 90 90
+69.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+69.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+69.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+71.50 shot match30opp
+71.80 view 14900 -1500 300 2000 -52 -90 90
+72.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+72.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+72.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+73.90 shot sun20
+74.20 view 18500 -5200 60 3500 -52 -90 90
+74.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+74.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+74.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+76.30 shot sun35
+76.60 view 18500 -5200 60 3500 -52 90 90
+76.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+76.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+77.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+78.70 shot sun35opp
+79.00 view 15800 -700 450 1400 -50 -90 90
+79.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+79.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+79.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+81.10 shot shade14
+81.40 view 19600 -2400 100 1600 -50 -90 90
+81.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+81.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+81.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+83.50 shot rubble16
+83.80 view 16000 -1950 60 4873 -52 -90 90
+84.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+84.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+84.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+85.90 shot nest49
+86.20 view 14312 2773 200 7504 -46 -36 90
+86.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+86.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+86.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+88.30 shot film
+88.60 view -5800 -200 100 1500 -48 -90 90
+88.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+88.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+89.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+90.70 shot tank15
+91.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+91.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/coat.py count
+91.40 quit

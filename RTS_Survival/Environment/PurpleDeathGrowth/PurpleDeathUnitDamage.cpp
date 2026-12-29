@@ -2,14 +2,15 @@
 
 #include "PurpleDeathUnitDamage.h"
 
+#include "PurpleDeathDevour.h"
 #include "PurpleDeathExposureBehaviour.h"
 #include "PurpleDeathField.h"
-#include "PurpleDeathGrowthSettings.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDUnits.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -43,13 +44,21 @@ int32 FPurpleDeathUnitDamage::GetInfantryLost(const int32 Player) const
 	return FRTSPlayers::IsValidPlayer(Player) ? M_InfantryLost[Player] : 0;
 }
 
+void FPurpleDeathUnitDamage::NoteInfantryLost(const int32 Player)
+{
+	if (FRTSPlayers::IsValidPlayer(Player))
+	{
+		++M_InfantryLost[Player];
+	}
+}
+
 float FPurpleDeathUnitDamage::GetVehicleDamageSeconds(const int32 Player) const
 {
 	return FRTSPlayers::IsValidPlayer(Player) ? M_VehicleSeconds[Player] : 0.f;
 }
 
 void FPurpleDeathUnitDamage::Update(const UWorld& World, const FPurpleDeathField& Field, const float Time,
-                                    const float DamageMlt)
+                                    const FPurpleDeathAppetite& Appetite)
 {
 	using namespace PurpleDeathUnitDamage;
 	if (Time < M_NextStepTime)
@@ -64,11 +73,12 @@ void FPurpleDeathUnitDamage::Update(const UWorld& World, const FPurpleDeathField
 	{
 		return;
 	}
-	const float SecondsToKill = FMath::Max(UPurpleDeathGrowthSettings::Get().SecondsToKillInfantry, 0.5f);
+	const float SecondsToKill = FMath::Max(Appetite.SecondsToKillInfantry, 0.5f);
 	const float FullDamage = DeveloperSettings::GameBalance::UnitHealth::BasicInfantryHealth / SecondsToKill *
-		RoundSeconds * DamageMlt;
+		RoundSeconds * Appetite.DamageMlt;
+	M_ExposureSeconds = Appetite.ExposureSeconds;
 	DamageInfantry(*Units, Field, Player, Time, FullDamage);
-	DamageVehicles(*Units, Field, Player, Time, FullDamage);
+	DamageVehicles(*Units, Field, Player, Time, FullDamage * Appetite.VehicleMlt, Appetite.bTakesVehicles);
 	ForgetOldExposures(Time);
 }
 
@@ -120,7 +130,8 @@ void FPurpleDeathUnitDamage::DamageInfantry(const UGameUnitManager& Units, const
 }
 
 void FPurpleDeathUnitDamage::DamageVehicles(const UGameUnitManager& Units, const FPurpleDeathField& Field,
-                                            const int32 Player, const float Time, const float FullDamage)
+                                            const int32 Player, const float Time, const float FullDamage,
+                                            const bool bTakesVehicles)
 {
 	TArray<FHit, TInlineAllocator<32>> Hits;
 	for (ATankMaster* const Vehicle : Units.GetTanksOfPlayerView(uint8(Player)))
@@ -145,7 +156,11 @@ void FPurpleDeathUnitDamage::DamageVehicles(const UGameUnitManager& Units, const
 			continue;
 		}
 		UPurpleDeathExposureBehaviour::Show(Vehicle);
-		(void)Vehicle->TakeDamage(Hit.Damage, DamageEvent, nullptr, nullptr);
+		const float Damage = bTakesVehicles ? FPurpleDeathDevour::LimitDamage(*Vehicle, Hit.Damage) : Hit.Damage;
+		if (Damage > 0.f)
+		{
+			(void)Vehicle->TakeDamage(Damage, DamageEvent, nullptr, nullptr);
+		}
 		bDamagedAny = true;
 	}
 	M_VehicleSeconds[Player] += bDamagedAny ? PurpleDeathUnitDamage::RoundSeconds : 0.f;
@@ -153,6 +168,10 @@ void FPurpleDeathUnitDamage::DamageVehicles(const UGameUnitManager& Units, const
 
 float FPurpleDeathUnitDamage::UpdateExposure(AActor& Unit, const FPurpleDeathField& Field, const float Time)
 {
+	if (PDUnits::GetIsOfGrowth(&Unit))
+	{
+		return 0.f;
+	}
 	using namespace PurpleDeathUnitDamage;
 	const FVector Location = Unit.GetActorLocation();
 	const int32 Cell = Field.FindCell(FVector2D(Location));
@@ -163,7 +182,7 @@ float FPurpleDeathUnitDamage::UpdateExposure(AActor& Unit, const FPurpleDeathFie
 		FExposure& Exposure = M_Exposures.FindOrAdd(&Unit);
 		Exposure.StartTime = Exposure.EndTime <= Time ? Time : Exposure.StartTime;
 		Exposure.LastThickness = Thickness;
-		Exposure.EndTime = Time + UPurpleDeathGrowthSettings::Get().ExposureSeconds;
+		Exposure.EndTime = Time + M_ExposureSeconds;
 		return Thickness * GetSoftStart(Exposure, Time);
 	}
 	const FExposure* const Exposure = M_Exposures.Find(&Unit);

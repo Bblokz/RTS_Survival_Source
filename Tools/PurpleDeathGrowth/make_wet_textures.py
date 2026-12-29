@@ -1,9 +1,10 @@
 """Makes the tileable textures of the wet Purple Death (Coop_Paris). Output: Saved/Paris/death2/look/tex.
 
 T_PD_Wet_Flow  6.4 m, vessels that branch along +U under a stretched skin.   RG normal, B height, A vessel
+T_PD_Wet_Trunk 28 m, one great vessel and some thinner ones, nothing else.    channels as Flow
 T_PD_Wet_Fold  32 m, swellings and gut-like folds with deep creases.         RG normal, B height, A openness (0 = in a crease)
 T_PD_Wet_Film  2 m, thin slime: ripples, drops and strings.                  RG normal, B strings, A thickness
-Normals are stored as slopes of the real height (green down, as Unreal wants), so the shader can add and rotate them.
+RG = normal.xy of the real height along +U and +V, so the shader can turn it back into a slope, add and rotate it.
 """
 import sys
 import numpy as np
@@ -82,10 +83,11 @@ def worley_at(n, cells, seed, u, v, jitter=0.9, ax=1.0):
     return f1, f2
 
 
-def flow():
-    n, size = 2048, 640.0
+def flow(name="T_PD_Wet_Flow", seed=7):
+    trunk = name.endswith("Trunk")
+    n, size = (1024, 640.0) if trunk else (2048, 640.0)
     px = size / n
-    rng, band = tools(n, 7)
+    rng, band = tools(n, seed)
     bend = band(1.5, 5) * 0.55 + band(5, 14) * 0.25              # heading of a vessel, radians off +U
     h = np.zeros((n, n), np.float32)                              # cm above the skin
     core = np.zeros((n, n), np.float32)
@@ -114,25 +116,33 @@ def flow():
         while gone < length_cm:
             t = gone / length_cm
             r = r_cm * (1 - t) ** 0.75 * (1 + 0.16 * np.sin(gone / beads * 6.3 + phase))
-            if r < 0.35:
+            r *= min(1.0, 0.25 + gone / (9 * r_cm))                 # rises out of the skin, no blunt end
+            if r < 0.35 and gone > 5 * r_cm:
                 break
             ix, iy = int(x) % n, int(y) % n
             want = bend[iy, ix] * (1.0 + 0.35 * depth) + own + (angle if depth else 0) * (1 - 0.7 * min(1, gone / 60.0))
             stamp(x, y, r, 1.0 if depth < 2 else 0.8)
             x += np.cos(want) * step; y += np.sin(want) * step
             gone += step * px
-            if depth < 3 and gone > next_child:
+            if depth < (2 if trunk else 3) and gone > next_child:
                 side = rng.choice([-1, 1])
                 grow(x, y, side * rng.uniform(0.45, 1.05), r * rng.uniform(0.38, 0.62), length_cm * (1 - t) * rng.uniform(0.35, 0.7), depth + 1)
                 next_child = gone + rng.uniform(0.05, 0.16) * length_cm * (0.7 + 0.5 * depth)
         return
 
-    for i in range(6):
-        grow(rng.random() * n, (i + rng.uniform(0.1, 0.9)) / 6 * n, 0, rng.uniform(8.5, 13.5), rng.uniform(560, 900), 0)
-    for i in range(12):
-        grow(rng.random() * n, (i + rng.random()) / 12 * n, 0, rng.uniform(3.0, 5.5), rng.uniform(220, 420), 1)
+    if trunk:       # few and very different: one great vessel, one half as thick, some thin ones, calm skin between
+        for r_cm, y0, length in ((14.0, 0.22, 950), (6.5, 0.62, 620), (4.0, 0.80, 420), (2.6, 0.45, 300), (2.4, 0.95, 260)):
+            grow(rng.random() * n, y0 * n, 0, r_cm, length, 0 if r_cm > 5 else 1)
+    else:
+        for i in range(5):
+            grow(rng.random() * n, (i + rng.uniform(0.1, 0.9)) / 5 * n, 0, rng.uniform(5.0, 9.5), rng.uniform(460, 800), 0)
+        for i in range(8):
+            grow(rng.random() * n, (i + rng.random()) / 8 * n, 0, rng.uniform(2.4, 4.5), rng.uniform(200, 380), 1)
     vessel = blur(core, 1.5)
     h = blur(h, 1.6)
+    if trunk:
+        pack(name, h, size, np.clip(h / np.percentile(h, 99.8), 0, 1), np.clip(vessel, 0, 1), 1.0)
+        return
     # Skin stretched between the vessels: high at them, sagging in the middle.
     pad = 400
     away = distance_transform_edt(np.pad(h < 2.5, pad, mode="wrap"))[pad:-pad, pad:-pad] * px
@@ -154,9 +164,13 @@ def flow():
     total = smax(h + 0.45 * web, skin + 4.6 * blister - 3.2 * pit, 1.6)
     total = total - total.min()
     norm = np.clip(total / np.percentile(total, 99.7), 0, 1)
-    pack("T_PD_Wet_Flow", total, size, norm, np.clip(vessel, 0, 1), 1.0)
+    pack(name, total, size, norm, np.clip(vessel, 0, 1), 1.0)
     print("vessels", count[0])
     np.save(OUT + "flow_h.npy", total.astype(np.float32))
+
+
+def trunk():
+    flow("T_PD_Wet_Trunk", 19)
 
 
 def fold():
@@ -202,5 +216,5 @@ def film():
 
 import os
 os.makedirs(OUT, exist_ok=True)
-for name in (sys.argv[1:] or ["flow", "fold", "film"]):
+for name in (sys.argv[1:] or ["flow", "trunk", "fold", "film"]):
     globals()[name]()

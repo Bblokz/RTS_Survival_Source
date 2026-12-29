@@ -4,11 +4,16 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "PurpleDeathGrowthSettings.h"
+#include "PurpleDeathGrowthSubsystem.h"
 #include "PurpleDeathMeshes.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -72,6 +77,9 @@ UClass* APurpleDeathTarget::GetClassOfKind(const EPurpleDeathTargetKind Kind)
 	case EPurpleDeathTargetKind::ArteryWeakSpot: return APurpleDeathWeakSpotTarget::StaticClass();
 	case EPurpleDeathTargetKind::Heart: return APurpleDeathHeartTarget::StaticClass();
 	case EPurpleDeathTargetKind::Boil: return APurpleDeathBoilTarget::StaticClass();
+	case EPurpleDeathTargetKind::Scythe: return APurpleDeathScytheTarget::StaticClass();
+	case EPurpleDeathTargetKind::Quill: return APurpleDeathQuillTarget::StaticClass();
+	case EPurpleDeathTargetKind::RootScythe: return APurpleDeathRootScytheTarget::StaticClass();
 	default: return APurpleDeathNestTarget::StaticClass();
 	}
 }
@@ -82,6 +90,10 @@ void APurpleDeathTarget::BeginPlay()
 	BeginPlay_SetupHitBox();
 	BeginPlay_SetupBoil();
 	Super::BeginPlay();
+	if (UPurpleDeathGrowthSubsystem* const Growth = GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>())
+	{
+		Growth->NoteTarget(*this);
+	}
 }
 
 void APurpleDeathTarget::BeginPlay_SetupHitBox()
@@ -101,6 +113,15 @@ void APurpleDeathTarget::BeginPlay_SetupBoil()
 		return;
 	}
 	FPurpleDeathMeshes::Apply(*M_BoilMesh, TEXT("SM_PD_Boil"), M_HalfSize);
+	const UPurpleDeathGrowthSubsystem* const Growth = GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
+	const bool bIsWet = Growth != nullptr && Growth->GetIsDangerous() && UPurpleDeathGrowthSettings::Get().bWearsWetBodies;
+	if (UMaterialInterface* const Wet = bIsWet ? FPurpleDeathMeshes::FindMaterial(TEXT("Organisms/MI_PD_BoilWet")) : nullptr)
+	{
+		for (int32 Slot = 0; Slot < M_BoilMesh->GetNumMaterials(); ++Slot)
+		{
+			M_BoilMesh->SetMaterial(Slot, Wet);
+		}
+	}
 	M_BoilMesh->SetRelativeLocation(FVector(0.f, 0.f, -M_HalfSize.Z));
 	M_BoilMesh->SetRelativeScale3D(M_BoilMesh->GetRelativeScale3D() * PurpleDeathTarget::BoilStartScale);
 	SetActorTickEnabled(true);
@@ -151,12 +172,60 @@ float APurpleDeathTarget::GetHealthShare() const
 	return HealthComponent->GetCurrentHealth() / FMath::Max(HealthComponent->GetMaxHealth(), 1.f);
 }
 
+float APurpleDeathTarget::GetHealth() const
+{
+	return GetIsValidHealthComponent() ? HealthComponent->GetCurrentHealth() : 0.f;
+}
+
+float APurpleDeathTarget::GetMaxHealth() const
+{
+	return GetIsValidHealthComponent() ? HealthComponent->GetMaxHealth() : 0.f;
+}
+
+void APurpleDeathTarget::SetHealthPoints(const float MaxHealth, const float Health)
+{
+	if (GetIsValidHealthComponent())
+	{
+		HealthComponent->SetMaxHealth(MaxHealth);
+		HealthComponent->SetCurrentHealth(Health);
+	}
+}
+
 void APurpleDeathTarget::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const
 {
 	for (const float HeightShare : PurpleDeathTarget::AimHeightShares)
 	{
 		OutLocalOffsets.Add(FVector(0.f, 0.f, (HeightShare * 2.f - 1.f) * M_HalfSize.Z));
 	}
+}
+
+void APurpleDeathTarget::SetIsOffered(const bool bIsOffered)
+{
+	if (bIsOffered && bM_IsOffered)
+	{
+		return;
+	}
+	bM_IsOffered = bIsOffered;
+	UGameUnitManager* const Units = FRTS_Statics::GetGameUnitManager(this);
+	if (not IsValid(Units) || not GetIsValidRTSComponent())
+	{
+		return;
+	}
+	const uint8 OwningPlayer = uint8(RTSComponent->GetOwningPlayer());
+	if (bIsOffered)
+	{
+		Units->AddActorForPlayer(this, OwningPlayer);
+		return;
+	}
+	// Every time: a change of the owner lists it again.
+	Units->RemoveActorForPlayer(this, OwningPlayer);
+}
+
+bool APurpleDeathTarget::TakeFlameNote()
+{
+	const bool bHadMet = bM_HasMetFlame;
+	bM_HasMetFlame = false;
+	return bHadMet;
 }
 
 float APurpleDeathTarget::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent,
@@ -169,8 +238,9 @@ float APurpleDeathTarget::TakeDamage(const float DamageAmount, FDamageEvent cons
 		M_LastAttacker = Attacker;
 	}
 	const bool bIsFlame = FRTSWeaponHelpers::GetRTSDamageType(DamageEvent) == ERTSDamageType::Fire;
-	return Super::TakeDamage(bIsFlame ? DamageAmount * M_FlameDamageMultiplier : DamageAmount, DamageEvent, EventInstigator,
-	                         DamageCauser);
+	bM_HasMetFlame |= bIsFlame;
+	const float Amount = DamageAmount * M_DamageTaken;
+	return Super::TakeDamage(bIsFlame ? Amount * M_FlameDamageMultiplier : Amount, DamageEvent, EventInstigator, DamageCauser);
 }
 
 APurpleDeathNestTarget::APurpleDeathNestTarget(const FObjectInitializer& ObjectInitializer)
@@ -199,4 +269,27 @@ APurpleDeathBoilTarget::APurpleDeathBoilTarget(const FObjectInitializer& ObjectI
 {
 	M_Kind = EPurpleDeathTargetKind::Boil;
 	M_HalfSize = FVector(110.f, 110.f, 90.f);
+}
+
+APurpleDeathScytheTarget::APurpleDeathScytheTarget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	M_Kind = EPurpleDeathTargetKind::Scythe;
+	M_HalfSize = FVector(110.f, 110.f, 260.f);
+}
+
+APurpleDeathQuillTarget::APurpleDeathQuillTarget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	M_Kind = EPurpleDeathTargetKind::Quill;
+	M_HalfSize = FVector(100.f, 100.f, 240.f);
+}
+
+APurpleDeathRootScytheTarget::APurpleDeathRootScytheTarget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	// Sounds and lists treat it as any scythe; only its size differs.
+	M_Kind = EPurpleDeathTargetKind::Scythe;
+	// Height as it is drawn. Wider than 0.65 of the free one, so that it is still easy to click from high up.
+	M_HalfSize = FVector(90.f, 90.f, 170.f);
 }

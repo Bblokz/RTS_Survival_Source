@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "PurpleDeathPartTimer.h"
 #include "PurpleDeathGrowthSettings.h"
 #include "PurpleDeathGrowthSubsystem.h"
 #include "PurpleDeathOrganism.h"
@@ -71,6 +73,13 @@ void UPurpleDeathGrowthSubsystem::WarnNest(const FName Id, const FVector& Locati
 	{
 		return;
 	}
+#if RTS_WITH_MAP_TESTS
+	// A played match can try the danger before its mission asks for it.
+	if (FParse::Param(FCommandLine::Get(), TEXT("PurpleDeathDanger")))
+	{
+		SetDangerous(true);
+	}
+#endif
 	PrepareWorld();
 	FPurpleDeathOp Op;
 	Op.Type = EPurpleDeathOp::Warn;
@@ -136,7 +145,7 @@ bool UPurpleDeathGrowthSubsystem::OpenHeart(const FName Id, const FVector& Locat
 	Op.Id = Id;
 	Op.Location = FVector(Location.X, Location.Y, M_Terrain.GetGroundAt(Location));
 	Op.ReachCm = ReachCm;
-	Op.SpeedCmPerSecond = UPurpleDeathGrowthSettings::Get().HeartFrontCmPerSecond;
+	Op.SpeedCmPerSecond = M_Balance.Cover.HeartFrontCmPerSecond;
 	Op.SurgeStepCm = SurgeStepCm;
 	Op.SurgeCapCm = SurgeCapCm;
 	Op.Seconds = SurgeSeconds;
@@ -247,7 +256,23 @@ void UPurpleDeathGrowthSubsystem::TickHost()
 		M_NextBoilCheckTime = M_Time + PurpleDeathGrowthHost::BoilCheckSeconds;
 		TickBoils();
 	}
-	M_UnitDamage.Update(*GetWorld(), M_Field, M_Time, GetDifficulty().UnitDamageMlt);
+	if (bM_IsDangerous)
+	{
+		{
+			const FPurpleDeathPartTimer Timer(M_Parts.Devour);
+			M_Devour.TickHost(*this);
+		}
+		const FPurpleDeathPartTimer Timer(M_Parts.Spines);
+		M_SpineHost.Tick(*this);
+	}
+	const FPurpleDeathPartTimer Timer(M_Parts.Units);
+	FPurpleDeathAppetite Appetite;
+	Appetite.SecondsToKillInfantry = M_Balance.Cover.SecondsToKillInfantry;
+	Appetite.ExposureSeconds = M_Balance.Cover.ExposureSeconds;
+	Appetite.DamageMlt = GetDifficulty().UnitDamageMlt;
+	Appetite.VehicleMlt = bM_IsDangerous ? M_Balance.Spines.CoverVehicleMlt : 1.f;
+	Appetite.bTakesVehicles = bM_IsDangerous;
+	M_UnitDamage.Update(*GetWorld(), M_Field, M_Time, Appetite);
 	if (M_Time >= M_NextClockTime)
 	{
 		M_NextClockTime = M_Time + PurpleDeathGrowthHost::ClockRowSeconds;
@@ -280,11 +305,21 @@ const FPurpleDeathDifficulty& UPurpleDeathGrowthSubsystem::GetDifficulty()
 	{
 		ERTSGameDifficulty Difficulty = ERTSGameDifficulty::Normal;
 		const bool bIsKnown = EnemyPlacement::TryGetGameDifficulty(this, Difficulty);
+#if RTS_WITH_MAP_TESTS
+		int32 Tested = int32(Difficulty);
+		(void)FParse::Value(FCommandLine::Get(), TEXT("PurpleDeathDifficulty="), Tested);
+		Difficulty = ERTSGameDifficulty(Tested);
+#endif
 		M_Difficulty = Difficulty;
 		UE_LOG(LogPurpleDeathHost, Display, TEXT("Difficulty %d%s"), int32(Difficulty),
 		       bIsKnown ? TEXT("") : TEXT(" (unknown here, so normal)"));
 	}
-	return UPurpleDeathGrowthSettings::Get().GetDifficulty(M_Difficulty.GetValue());
+	return M_Balance.GetDifficulty(M_Difficulty.GetValue());
+}
+
+float UPurpleDeathGrowthSubsystem::GetUnitDamageMlt()
+{
+	return GetDifficulty().UnitDamageMlt;
 }
 
 // ---- Targets ----
@@ -349,7 +384,13 @@ void UPurpleDeathGrowthSubsystem::SpawnBodyTarget(FPurpleDeathBody& Body)
 	{
 		return;
 	}
+	if (bM_IsDangerous && Body.Kind == EPurpleDeathBodyKind::Nest)
+	{
+		Target->SetHealth(Target->GetMaxHealth() * Difficulty.DangerousNestMlt, Body.HealthShare);
+	}
 	Body.Target = Target;
+	Body.OwnHealth = Target->GetMaxHealth();
+	Body.NumRootsJoined = 0;
 	Target->OnUnitDies.AddUObject(this, &UPurpleDeathGrowthSubsystem::OnBodyTargetDied, Body.Id);
 }
 
@@ -397,15 +438,15 @@ int32 UPurpleDeathGrowthSubsystem::CountBoils(const FName BodyId)
 
 void UPurpleDeathGrowthSubsystem::TickBoils()
 {
-	const UPurpleDeathGrowthSettings& Settings = UPurpleDeathGrowthSettings::Get();
+	const FPurpleDeathCoverNumbers& Numbers = M_Balance.Cover;
 	for (FPurpleDeathBody& Body : M_Bodies)
 	{
 		if (not Body.GetIsAlive() || Body.Kind == EPurpleDeathBodyKind::Artery || M_Time < Body.NextBoilTime)
 		{
 			continue;
 		}
-		const int32 MostBoils = Body.Kind == EPurpleDeathBodyKind::Heart ? Settings.MaxBoilsOfHeart
-			: Settings.MaxBoilsPerNest;
+		const int32 MostBoils = Body.Kind == EPurpleDeathBodyKind::Heart ? Numbers.MaxBoilsOfHeart
+			: Numbers.MaxBoilsPerNest;
 		if (CountBoils(Body.Id) < MostBoils && SpawnBoil(Body))
 		{
 			// The next one never comes in the same breath.
@@ -455,11 +496,11 @@ bool UPurpleDeathGrowthSubsystem::GetIsBoilSpot(const int32 Cell, const FPurpleD
 
 void UPurpleDeathGrowthSubsystem::OnBoilDied(const FVector Location, const FName BodyId)
 {
-	const UPurpleDeathGrowthSettings& Settings = UPurpleDeathGrowthSettings::Get();
-	AddCut(Location, Settings.BoilHoleRadiusCm);
+	const FPurpleDeathCoverNumbers& Numbers = M_Balance.Cover;
+	AddCut(Location, Numbers.BoilHoleRadiusCm);
 	if (FPurpleDeathBody* const Body = FindBodyMutable(BodyId))
 	{
-		Body->NextBoilTime = M_Time + Settings.BoilRegrowSeconds;
+		Body->NextBoilTime = M_Time + Numbers.BoilRegrowSeconds;
 	}
 }
 

@@ -8,10 +8,11 @@
 #include "GameFramework/PlayerController.h"
 #include "PurpleDeathField.h"
 #include "PurpleDeathOrganism.h"
+#include "PurpleDeathSpeakerLog.h"
 #include "PurpleDeathTypes.h"
 #include "Sound/SoundWave.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogPurpleDeathSound, Log, All);
+DEFINE_LOG_CATEGORY(LogPurpleDeathSound);
 
 namespace PurpleDeathSpeaker
 {
@@ -24,6 +25,8 @@ namespace PurpleDeathSpeaker
 
 	// A warning starts as a murmur and is loudest just before the burst.
 	constexpr float FirstWarningShare = 0.3f;
+	// What is left of a beat in the silence before a surge.
+	constexpr float LeastBeatShare = 0.3f;
 
 	// Cells that get covered within this time are the moving edge; the front needs 4 s for a cell.
 	constexpr float FrontSeconds = 5.f;
@@ -38,19 +41,6 @@ namespace PurpleDeathSpeaker
 	constexpr double FarOffSeconds = 0.3;
 	constexpr double FirstStartAgainSeconds = 1.0;
 	constexpr double StartAgainSeconds = 10.0;
-}
-
-const FPurpleDeathSound& UPurpleDeathSoundSet::GetCue(const EPurpleDeathCue Cue) const
-{
-	switch (Cue)
-	{
-	case EPurpleDeathCue::Surge: return Surge;
-	case EPurpleDeathCue::NestDeath: return NestDeath;
-	case EPurpleDeathCue::NestBurst: return NestBurst;
-	case EPurpleDeathCue::HeartBurst: return HeartBurst;
-	case EPurpleDeathCue::HeartDeath: return HeartDeath;
-	default: return WeakSpotBurst;
-	}
 }
 
 APurpleDeathSpeaker::APurpleDeathSpeaker()
@@ -126,6 +116,7 @@ void APurpleDeathSpeaker::Update(const TConstArrayView<FPurpleDeathBody> Bodies,
 	{
 		return;
 	}
+	UpdateQuiet(Bodies);
 	UpdateBeats(Bodies, Ear);
 	if (bJumpedBack || Time >= M_NextCrawlTime)
 	{
@@ -133,6 +124,7 @@ void APurpleDeathSpeaker::Update(const TConstArrayView<FPurpleDeathBody> Bodies,
 		UpdateCrawl(Field, Ear);
 	}
 	MoveCrawl(FMath::Max(Time - LastTime, UpdateSeconds));
+	UpdateDanger(Bodies, Field, Ear);
 }
 
 // ---- Beats ----
@@ -195,6 +187,11 @@ void APurpleDeathSpeaker::UpdateBeats(const TConstArrayView<FPurpleDeathBody> Bo
 			M_BeatComponents[Index]->SetVolumeMultiplier(
 				Voice.Loop->Volume * FMath::Lerp(PurpleDeathSpeaker::FirstWarningShare, 1.f, Warned));
 		}
+		else if (GetIsDangerReady())
+		{
+			M_BeatComponents[Index]->SetVolumeMultiplier(
+				Voice.Loop->Volume * FMath::Lerp(PurpleDeathSpeaker::LeastBeatShare, 1.f, M_Hush));
+		}
 		// Not playing: the engine took the voice for something louder.
 		const bool bIsSilent = GetWorld()->GetAudioDevice().IsValid() && not M_BeatComponents[Index]->IsPlaying();
 		if (bIsSilent || Voice.bHasToStartAgain)
@@ -219,9 +216,14 @@ void APurpleDeathSpeaker::UpdateBeats(const TConstArrayView<FPurpleDeathBody> Bo
 
 void APurpleDeathSpeaker::StartBeat(const int32 Index, const FPurpleDeathBody& Body, const FPurpleDeathBeatLoop& Loop)
 {
+	PlayBeat(M_Beats[Index], *M_BeatComponents[Index], Body, Loop, Body.Location);
+}
+
+void APurpleDeathSpeaker::PlayBeat(FBeatVoice& Voice, UAudioComponent& Component, const FPurpleDeathBody& Body,
+                                   const FPurpleDeathBeatLoop& Loop, const FVector& Street)
+{
 	const float LoopSeconds = FMath::Max(Loop.Sound->Duration, 1.f);
 	const int32 Beats = FMath::Max(Loop.Beats, 1);
-	FBeatVoice& Voice = M_Beats[Index];
 	Voice.BodyId = Body.Id;
 	Voice.Loop = &Loop;
 	Voice.bUsesGrowthClock = &Loop == &M_Sounds->Warning;
@@ -233,12 +235,11 @@ void APurpleDeathSpeaker::StartBeat(const int32 Index, const FPurpleDeathBody& B
 	Voice.bHasToStartAgain = false;
 	Voice.MayStartAgainTime = GetWorld()->GetTimeSeconds() + PurpleDeathSpeaker::FirstStartAgainSeconds;
 
-	UAudioComponent* const Component = M_BeatComponents[Index];
-	Component->SetWorldLocation(Body.Location + FVector(0.f, 0.f, Loop.HeightCm));
-	Component->SetSound(Loop.Sound);
-	Component->SetVolumeMultiplier(Loop.Volume * (Voice.bUsesGrowthClock ? PurpleDeathSpeaker::FirstWarningShare : 1.f));
-	Component->SetPitchMultiplier(float(Voice.LoopsPerSecond * LoopSeconds));
-	Component->FadeIn(PurpleDeathSpeaker::BeatFadeInSeconds, 1.f, float(GetWantedShare(Voice) * LoopSeconds));
+	Component.SetWorldLocation(Street + FVector(0.f, 0.f, Loop.HeightCm));
+	Component.SetSound(Loop.Sound);
+	Component.SetVolumeMultiplier(Loop.Volume * (Voice.bUsesGrowthClock ? PurpleDeathSpeaker::FirstWarningShare : 1.f));
+	Component.SetPitchMultiplier(float(Voice.LoopsPerSecond * LoopSeconds));
+	Component.FadeIn(PurpleDeathSpeaker::BeatFadeInSeconds, 1.f, float(GetWantedShare(Voice) * LoopSeconds));
 }
 
 void APurpleDeathSpeaker::StopBeat(const int32 Index)
@@ -279,11 +280,11 @@ void APurpleDeathSpeaker::OnBeatHeard(const UAudioComponent* Component, const US
 	{
 		return Beat.Get() == Component;
 	});
-	if (Index == INDEX_NONE || M_Beats[Index].Loop == nullptr || Wave != M_Beats[Index].Loop->Sound)
+	if (Index == INDEX_NONE || GetBeatVoice(Index).Loop == nullptr || Wave != GetBeatVoice(Index).Loop->Sound)
 	{
 		return;
 	}
-	FBeatVoice& Voice = M_Beats[Index];
+	FBeatVoice& Voice = GetBeatVoice(Index);
 	const int32 Beats = FMath::Max(Voice.Loop->Beats, 1);
 	const double Heard = FMath::Frac(double(Share));
 	const double Wanted = GetWantedShare(Voice);
@@ -396,25 +397,36 @@ void APurpleDeathSpeaker::MoveCrawl(const float Seconds)
 			UAudioComponent* const Component = M_CrawlComponents[Index];
 			Component->SetWorldLocation(FMath::VInterpConstantTo(Component->GetComponentLocation(), M_CrawlTargets[Index],
 			                                                     Seconds, PurpleDeathSpeaker::CrawlCmPerSecond));
+			if (GetIsDangerReady())
+			{
+				Component->SetVolumeMultiplier(M_Sounds->Crawl.Volume * M_Hush * M_Duck);
+			}
 		}
 	}
 }
 
 // ---- Single sounds ----
 
-bool APurpleDeathSpeaker::PlayCue(const EPurpleDeathCue Cue, const FVector& Street)
+bool APurpleDeathSpeaker::PlayCue(const EPurpleDeathCue Cue, const FVector& Street, const float AgeSeconds, const float Volume)
 {
 	FVector Ear;
 	if (not IsValid(M_Sounds) || not FindEar(Ear))
 	{
 		return false;
 	}
-	const FPurpleDeathSound& Entry = M_Sounds->GetCue(Cue);
-	const FVector Location = Street + FVector(0.f, 0.f, Entry.HeightCm);
-	if (FVector::Distance(Ear, Location) >= GetRange(Entry))
+	if (Cue >= EPurpleDeathCue::FirstDanger)
 	{
-		return false;
+		return PlayDangerCue(Cue, Street, AgeSeconds, Volume, Ear);
 	}
+	const FPurpleDeathSound& Entry = M_Sounds->GetCue(Cue);
+	const bool bIsInRange = FVector::Distance(Ear, Street + FVector(0.f, 0.f, Entry.HeightCm)) < GetRange(Entry);
+	return bIsInRange && PlayBodySound(Cue, Entry, Street, 1.f);
+}
+
+bool APurpleDeathSpeaker::PlayBodySound(const EPurpleDeathCue Cue, const FPurpleDeathSound& Entry, const FVector& Street,
+                                        const float Pitch)
+{
+	const FVector Location = Street + FVector(0.f, 0.f, Entry.HeightCm);
 	int32 Chosen = 0;
 	for (int32 Index = 0; Index < NumCueVoices; ++Index)
 	{
@@ -432,12 +444,13 @@ bool APurpleDeathSpeaker::PlayCue(const EPurpleDeathCue Cue, const FVector& Stre
 		return false;
 	}
 	Voice.Cue = Cue;
-	Voice.EndTime = M_Time + Entry.Sound->Duration;
+	Voice.EndTime = M_Time + Entry.Sound->Duration / Pitch;
 	++M_NumCuesPlayed;
 	UAudioComponent* const Component = M_CueComponents[Chosen];
 	Component->SetWorldLocation(Location);
 	Component->SetSound(Entry.Sound);
 	Component->SetVolumeMultiplier(Entry.Volume);
+	Component->SetPitchMultiplier(Pitch);
 	Component->Play();
 	UE_LOG(LogPurpleDeathSound, Verbose, TEXT("PD_CUE %s at %s"), *Entry.Sound->GetName(), *Location.ToCompactString());
 	return true;

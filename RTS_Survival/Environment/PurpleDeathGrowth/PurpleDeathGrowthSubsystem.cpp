@@ -11,7 +11,9 @@
 #include "PurpleDeathGround.h"
 #include "PurpleDeathGrowthSettings.h"
 #include "PurpleDeathOrganism.h"
+#include "PurpleDeathPartTimer.h"
 #include "PurpleDeathSpeaker.h"
+#include "PurpleDeathSpineView.h"
 #include "PurpleDeathTarget.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSCameraShakeSubsystem.h"
@@ -31,6 +33,8 @@ namespace PurpleDeathGrowth
 	constexpr float SpineStepCm = 400.f;
 	// The longest withering, a nest at full reach, takes about 40 s.
 	constexpr float SleepAfterDeathSeconds = 60.f;
+	// The last of a dangerous nest dries after some 40 seconds, and its coat thins out for 22 more.
+	constexpr float DangerousSleepSeconds = 75.f;
 	constexpr float WarnShockSeconds = 2.4f;
 	constexpr int32 WarnFirstCalibre = 30;
 	constexpr int32 WarnLastCalibre = 105;
@@ -49,8 +53,15 @@ bool UPurpleDeathGrowthSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	return World && World->IsGameWorld() && Super::ShouldCreateSubsystem(Outer);
 }
 
+void UPurpleDeathGrowthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	FollowSettings();
+}
+
 void UPurpleDeathGrowthSubsystem::Deinitialize()
 {
+	M_Devour.Reset();
 	M_Field.SetTerrain(nullptr);
 	M_Bodies.Empty();
 	M_Boils.Empty();
@@ -69,10 +80,10 @@ bool UPurpleDeathGrowthSubsystem::IsTickable() const
 
 bool UPurpleDeathGrowthSubsystem::GetIsAsleep() const
 {
-	return not M_Bodies.ContainsByPredicate([this](const FPurpleDeathBody& Body)
+	const float Awake = bM_IsDangerous ? PurpleDeathGrowth::DangerousSleepSeconds : PurpleDeathGrowth::SleepAfterDeathSeconds;
+	return not M_Bodies.ContainsByPredicate([this, Awake](const FPurpleDeathBody& Body)
 	{
-		return Body.DeathTime >= PurpleDeath::Never ||
-			M_Time < Body.DeathTime + PurpleDeathGrowth::SleepAfterDeathSeconds;
+		return Body.DeathTime >= PurpleDeath::Never || M_Time < Body.DeathTime + Awake;
 	});
 }
 
@@ -81,8 +92,18 @@ void UPurpleDeathGrowthSubsystem::Tick(const float DeltaTime)
 	TRACE_CPUPROFILER_EVENT_SCOPE(UPurpleDeathGrowthSubsystem::Tick);
 	Super::Tick(DeltaTime);
 	const double Start = FPlatformTime::Seconds();
+	M_Parts = FTickParts();
+	FollowSettings();
 	M_Time += DeltaTime;
-	(void)M_Field.Advance(M_Time, PurpleDeathGrowth::GroundTracesPerTick);
+	{
+		const FPurpleDeathPartTimer Timer(M_Parts.Field);
+		(void)M_Field.Advance(M_Time, PurpleDeathGrowth::GroundTracesPerTick);
+	}
+	if (bM_IsDangerous)
+	{
+		const FPurpleDeathPartTimer Timer(M_Parts.Shared);
+		TickDanger();
+	}
 	TickWarnings(DeltaTime);
 	for (const FPurpleDeathBody& Body : M_Bodies)
 	{
@@ -95,8 +116,20 @@ void UPurpleDeathGrowthSubsystem::Tick(const float DeltaTime)
 	{
 		TickHost();
 	}
-	TickGround();
-	TickSounds();
+	{
+		const FPurpleDeathPartTimer Timer(M_Parts.Picture);
+		TickGround();
+		TickSpineView();
+	}
+	{
+		const FPurpleDeathPartTimer Timer(M_Parts.Sounds);
+		TickSounds();
+	}
+	if (bM_IsDangerous && GetIsAsleep())
+	{
+		ClearSpines();
+		M_Devour.Sleep();
+	}
 	if (GetIsAsleep() && M_Ground.IsValid())
 	{
 		M_Ground->Destroy();
@@ -107,8 +140,40 @@ void UPurpleDeathGrowthSubsystem::Tick(const float DeltaTime)
 		M_Speaker->Destroy();
 		M_Speaker.Reset();
 	}
+	if (bM_IsDangerous && GetIsAsleep())
+	{
+		// For the next nest.
+		PrepareLooks();
+	}
 	constexpr double MsPerSecond = 1000.0;
 	M_LastTickMs = float((FPlatformTime::Seconds() - Start) * MsPerSecond);
+	NoteSlowTick();
+}
+
+void UPurpleDeathGrowthSubsystem::NoteSlowTick() const
+{
+#if RTS_WITH_MAP_TESTS
+	constexpr float SlowMs = 2.f;
+	if (not bM_IsDangerous || M_LastTickMs < SlowMs)
+	{
+		return;
+	}
+	UE_LOG(LogPurpleDeath, Log,
+	       TEXT("PD_SLOW ms=%.1f field=%.1f shared=%.1f devour=%.1f spines=%.1f units=%.1f picture=%.1f sounds=%.1f t=%.2f"),
+	       M_LastTickMs, M_Parts.Field, M_Parts.Shared, M_Parts.Devour, M_Parts.Spines, M_Parts.Units, M_Parts.Picture,
+	       M_Parts.Sounds, M_Time);
+#endif
+}
+
+void UPurpleDeathGrowthSubsystem::MakeGround()
+{
+	FActorSpawnParameters Parameters;
+	Parameters.ObjectFlags |= RF_Transient;
+	M_Ground = GetWorld()->SpawnActor<APurpleDeathGround>(Parameters);
+	if (M_Ground.IsValid())
+	{
+		M_Ground->SetIsWet(bM_IsDangerous);
+	}
 }
 
 void UPurpleDeathGrowthSubsystem::TickGround()
@@ -119,9 +184,7 @@ void UPurpleDeathGrowthSubsystem::TickGround()
 	}
 	if (not M_Ground.IsValid())
 	{
-		FActorSpawnParameters Parameters;
-		Parameters.ObjectFlags |= RF_Transient;
-		M_Ground = GetWorld()->SpawnActor<APurpleDeathGround>(Parameters);
+		MakeGround();
 	}
 	if (M_Ground.IsValid())
 	{
@@ -199,9 +262,10 @@ void UPurpleDeathGrowthSubsystem::LoadSounds()
 	}
 }
 
-void UPurpleDeathGrowthSubsystem::NoteCue(const EPurpleDeathCue Cue, const FVector& Street, const float Time)
+void UPurpleDeathGrowthSubsystem::NoteCue(const EPurpleDeathCue Cue, const FVector& Street, const float Time,
+                                          const float Volume)
 {
-	M_PendingCues.Add({Cue, Street, Time});
+	M_PendingCues.Add({Cue, Street, Time, Volume});
 }
 
 void UPurpleDeathGrowthSubsystem::NoteDeathCue(const FPurpleDeathBody& Body, const float Time)
@@ -244,12 +308,16 @@ void UPurpleDeathGrowthSubsystem::TickSounds()
 		}
 		M_Speaker->Setup(*Sounds);
 	}
+	if (bM_IsDangerous)
+	{
+		SetSoundScene();
+	}
 	M_Speaker->Update(M_Bodies, M_Field, M_Time);
 	for (const FPendingCue& Pending : Cues)
 	{
 		if (M_Time - Pending.Time < PurpleDeathGrowth::MaxCueAgeSeconds)
 		{
-			(void)M_Speaker->PlayCue(Pending.Cue, Pending.Street);
+			(void)M_Speaker->PlayCue(Pending.Cue, Pending.Street, FMath::Max(M_Time - Pending.Time, 0.f), Pending.Volume);
 		}
 	}
 }
@@ -273,8 +341,40 @@ void UPurpleDeathGrowthSubsystem::PrepareWorld()
 {
 	M_Terrain.SetWorld(GetWorld());
 	M_Field.SetTerrain(&M_Terrain);
+	FollowSettings();
 	LoadDust();
 	LoadSounds();
+}
+
+// ---- Balance ----
+
+void UPurpleDeathGrowthSubsystem::SetTuning(const UPurpleDeathTuning* Tuning)
+{
+#if RTS_WITH_MAP_TESTS
+	// The project settings can be changed on the command line, an asset cannot.
+	if (FParse::Param(FCommandLine::Get(), TEXT("PurpleDeathProjectSettings")))
+	{
+		UE_LOG(LogPurpleDeath, Display, TEXT("RTS_PD_TUNING ignored, the project settings count"));
+		return;
+	}
+#endif
+	bM_HasTuning = IsValid(Tuning);
+	if (not bM_HasTuning)
+	{
+		FollowSettings();
+		UE_LOG(LogPurpleDeath, Error, TEXT("The tuning asset of this map is missing, the project settings count."));
+		return;
+	}
+	M_Balance = Tuning->MakeBalance();
+	UE_LOG(LogPurpleDeath, Display, TEXT("RTS_PD_TUNING asset=%s %s"), *Tuning->GetName(), *Tuning->Describe());
+}
+
+void UPurpleDeathGrowthSubsystem::FollowSettings()
+{
+	if (not bM_HasTuning)
+	{
+		M_Balance = FPurpleDeathBalance::FromSettings();
+	}
 }
 
 // ---- Queries ----
@@ -387,6 +487,15 @@ void UPurpleDeathGrowthSubsystem::ApplyOp(const FPurpleDeathOp& Op)
 	case EPurpleDeathOp::OpenHeart:
 		ApplyOpen(Op, EPurpleDeathBodyKind::Heart);
 		return;
+	case EPurpleDeathOp::SpineGrow:
+	case EPurpleDeathOp::SpineAttack:
+	case EPurpleDeathOp::SpineDie:
+	case EPurpleDeathOp::SpineHit:
+	case EPurpleDeathOp::Danger:
+	case EPurpleDeathOp::Reopen:
+	case EPurpleDeathOp::Devour:
+		ApplyDangerOp(Op);
+		return;
 	default:
 		ApplyOpToBody(Op);
 		return;
@@ -477,6 +586,7 @@ void UPurpleDeathGrowthSubsystem::ApplyKill(FPurpleDeathBody& Body, const float 
 	Body.DeathTime = Time;
 	Body.NextSurgeTime = PurpleDeath::Never;
 	NoteDeathCue(Body, Time);
+	KillSpinesOf(Body, Time);
 	if (Body.Organism.IsValid())
 	{
 		Body.Organism->SetStopsShots(false);

@@ -1,0 +1,33 @@
+// vein_shader.py for Cycles (processor), so that the sketches show the real shader. Lengths in line radii.
+float swell(float s, float spacing) { float c = floor(s), x = s - c, h = c * 0.618 + 0.31; h = clamp(1.6 * (h - floor(h)) - 0.25, 0, 1); return h * 6.75 * x * x * (1 - x); }
+shader vein(point Uv = 0, vector Tan = 0, float LineRadius = 8, float When = 3, float Alarm = 0,
+	color StrandColor = color(0.150, 0.0065, 0.013), color GlassTint = color(0.42, 0.36, 0.50), float Strand = 0.21, float Drop = 0.60, float Twist = 1.6, float Wander = 0.10,
+	float DropSpacing = 0.9, float Speed = 0.22, float AlarmSpeed = 1.1, float StrandGlow = 0.03, float AlarmGlow = 0.12, float Smoke = 0.45,
+	output color Colour = 0, output color Glow = 0, output normal Nor = N)
+{
+	vector n = normalize(N), t = normalize(Tan - n * dot(Tan, n)), b = cross(n, t), Eye = -I;
+	vector V = normalize(vector(dot(Eye, t), dot(Eye, b), dot(Eye, n))), Up = vector(t[2], b[2], n[2]);
+	float Radii = 100 / LineRadius, M = Uv[1] * Radii, Pix = 0.06;
+	vector No = normalize(vector(sin(M * 0.47 + 1.3 * sin(M * 0.33)) * 0.16, sin(M * 0.83 + 2.1) * 0.12, 1));
+	vector D = refract(-V, No, 1 / 1.33);
+	float Flat = max(D[0] * D[0] + D[2] * D[2], 0.02), End = 2 * -D[2] / Flat;
+	float a = Uv[0] * 6.2832, ox = Wander * sin(M * 0.33), oy = 0;
+	float Ox = -(ox * cos(a) - oy * sin(a)), Oz = 1 - (ox * sin(a) + oy * cos(a));
+	float Near = -(Ox * D[0] + Oz * D[2]) / Flat, Miss = hypot(Ox + D[0] * Near, Oz + D[2] * Near);
+	float T = Near - sqrt(max(0.12 - Miss * Miss, 0) / Flat), s = Uv[1] + T * D[1] / Radii;
+	float Thick = mix(swell((s - When * Speed) / DropSpacing, 1), swell((s - When * AlarmSpeed) / DropSpacing, 1), Alarm);
+	float Rad = Strand + (Drop - Strand) * Thick;
+	T = clamp(Near - sqrt(max(Rad * Rad - Miss * Miss, 0) / Flat), 0, End);
+	float Hit = clamp((Rad - Miss) / Pix + 0.5, 0, 1);
+	float Ax = (Ox + D[0] * T) / Rad, Az = (Oz + D[2] * T) / Rad; vector Out = normalize(vector(Ax, 0, Az));
+	float Cord = sin((M + T * D[1]) * Twist + 2.6 * (Ax * V[2] - Az * V[0])); Cord = 1 - 0.75 * pow(0.5 + 0.5 * Cord, 3);
+	float Lit = Cord * (0.24 + 0.86 * clamp(dot(Out, Up) * 0.5 + 0.5, 0, 1)) * (0.30 + 0.75 * clamp(-1.4 * dot(Out, D), 0, 1));
+	float Wet = pow(clamp(dot(Out, normalize(V + 1.2 * Up)), 0, 1), 18) * 0.09, Clear = exp(-Smoke * T);
+	color Inside = (StrandColor * (Lit * mix(0.60, 1.45, Thick) * (1 + 0.7 * Alarm)) + Wet * color(1, 0.5, 0.55)) * Clear;
+	vector Far = vector(D[0] * End, 0, 1 + D[2] * End);
+	float Catch = clamp(0.35 - 0.65 * dot(Far, Up), 0, 1), Rim = pow(1 - clamp(dot(No, V), 0, 1), 2);
+	color Back = GlassTint * (0.016 + 0.11 * Catch * Catch) * exp(-Smoke * End) + StrandColor * 0.16 * clamp(1.6 - 1.6 * (Miss - Rad), 0, 1) * (0.4 + Thick);
+	Colour = mix(Back, Inside, Hit) + GlassTint * (0.004 + 0.06 * Rim);
+	Glow = StrandColor * (Hit * Clear * Lit * (0.4 + Thick) * mix(StrandGlow, AlarmGlow, Alarm));
+	Nor = normalize(t * No[0] + b * No[1] + n * No[2]);
+}

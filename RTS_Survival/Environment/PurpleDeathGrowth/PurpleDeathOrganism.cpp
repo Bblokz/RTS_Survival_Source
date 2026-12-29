@@ -8,6 +8,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "PurpleDeathGrowthSettings.h"
+#include "PurpleDeathGrowthSubsystem.h"
 #include "PurpleDeathMeshes.h"
 #include "PurpleDeathTypes.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -138,6 +141,20 @@ namespace PurpleDeathOrganism
 		}
 		return Found;
 	}
+
+	// The wet look has copies of its own, so Warsaw's blooms keep the materials they had. No copy: the old one stays.
+	void WearWetCopy(UPrimitiveComponent& Part, const int32 Slot)
+	{
+		const UMaterialInterface* const Own = Part.GetMaterial(Slot);
+		if (Own == nullptr)
+		{
+			return;
+		}
+		if (UMaterialInterface* const Wet = FPurpleDeathMeshes::FindMaterial(*FString::Printf(TEXT("Organisms/%sWet"), *Own->GetName())))
+		{
+			Part.SetMaterial(Slot, Wet);
+		}
+	}
 }
 
 APurpleDeathOrganism::APurpleDeathOrganism()
@@ -169,6 +186,7 @@ void APurpleDeathOrganism::SetupNest()
 	M_Bud = AddPart(TEXT("SM_PD_NestBud"), BudHalfSize, 0.f);
 	M_BudScale = M_Bud->GetRelativeScale3D();
 	M_Body = AddPart(TEXT("SM_PD_NestBody"), NestHalfSize, 0.f);
+	M_BodyScale = M_Body->GetRelativeScale3D();
 	M_Husk = AddPart(TEXT("SM_PD_NestHusk"), NestHuskHalfSize, 0.f);
 	AddPlates(TEXT("SM_PD_NestFlap"), FlapScales, FlapHingeRadius, FlapHingeHeight, FlapHalfSize);
 	constexpr float LightHeightCm = 480.f;
@@ -334,9 +352,15 @@ void APurpleDeathOrganism::AddPlates(const TCHAR* MeshName, const TConstArrayVie
 
 void APurpleDeathOrganism::CollectMaterials(UPrimitiveComponent& Part)
 {
+	const UPurpleDeathGrowthSubsystem* const Growth = GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
+	const bool bIsWet = Growth != nullptr && Growth->GetIsDangerous() && UPurpleDeathGrowthSettings::Get().bWearsWetBodies;
 	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>& Materials = M_Materials.Add(&Part);
 	for (int32 Slot = 0; Slot < Part.GetNumMaterials(); ++Slot)
 	{
+		if (bIsWet)
+		{
+			PurpleDeathOrganism::WearWetCopy(Part, Slot);
+		}
 		if (Part.GetMaterial(Slot) != nullptr)
 		{
 			Materials.Add(Part.CreateDynamicMaterialInstance(Slot));
@@ -411,6 +435,35 @@ void APurpleDeathOrganism::UpdatePose(const FPurpleDeathBody& Body, const float 
 		break;
 	}
 	PoseLight(Body, Time);
+}
+
+float APurpleDeathOrganism::GetClench(const int32 Wounds, const float Seconds)
+{
+	constexpr float Stays[] = {0.f, 0.35f, 0.6f};
+	constexpr float JerkSeconds = 0.12f;
+	constexpr float EaseSeconds = 0.6f;
+	const int32 Passed = FMath::Clamp(Wounds, 0, int32(UE_ARRAY_COUNT(Stays)) - 1);
+	if (Passed == 0)
+	{
+		return 0.f;
+	}
+	if (Seconds < JerkSeconds)
+	{
+		return FMath::Lerp(Stays[Passed - 1], 1.f, FMath::Clamp(Seconds / JerkSeconds, 0.f, 1.f));
+	}
+	return FMath::Lerp(1.f, Stays[Passed], FMath::SmoothStep(0.f, EaseSeconds, Seconds - JerkSeconds));
+}
+
+void APurpleDeathOrganism::ShowWound(const float Strength, const float Clench) const
+{
+	using namespace PurpleDeathOrganism;
+	constexpr float HitShare = 0.6f;
+	// The morph ends at 1; the rest of the way the whole body goes.
+	constexpr float NarrowerShare = 0.15f;
+	SetPartScalar(M_Body, MorphName, FMath::Max(HitShare * Strength, Clench));
+	const float Width = 1.f - NarrowerShare * Clench;
+	M_Body->SetRelativeScale3D(M_BodyScale * FVector(Width, Width, 1.f));
+	SetPartScalar(M_Body, GlowName, FMath::Lerp(CalmGlow, FlareGlow, Strength));
 }
 
 void APurpleDeathOrganism::SetPlates(const TConstArrayView<float> OpenPitches, const float Open, const float Wither) const

@@ -19,6 +19,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathDevour.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGround.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathOrganism.h"
@@ -28,7 +29,11 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
@@ -41,6 +46,9 @@ namespace PurpleDeathScript
 	const TCHAR* const DirectorySwitch = TEXT("PurpleDeathOut=");
 	constexpr double SettleSeconds = 6.0;
 	constexpr double MaxShaderSeconds = 900.0;
+	// A player sees the tank slow down and pulls it out; the clock has run back after this time on open ground.
+	constexpr float LeaveAtClockShare = 0.6f;
+	constexpr float RestSeconds = 18.f;
 
 	FString GetWord(const TArray<FString>& Words, const int32 Index)
 	{
@@ -55,6 +63,26 @@ namespace PurpleDeathScript
 	FVector GetPlace(const TArray<FString>& Words, const int32 Index)
 	{
 		return FVector(GetNumber(Words, Index), GetNumber(Words, Index + 1), 0.f);
+	}
+
+	/** @return Metres to the nearest open ground, 0 outside the cover, 80 when it is further. */
+	float GetMetresToEdge(const UPurpleDeathGrowthSubsystem& Growth, const FVector& Place)
+	{
+		constexpr int32 NumDirections = 24;
+		constexpr int32 MostMetres = 80;
+		constexpr float CmPerMetre = 100.f;
+		for (int32 Metres = 0; Metres < MostMetres; Metres += 2)
+		{
+			for (int32 Index = 0; Index < NumDirections; ++Index)
+			{
+				const FVector Way = FRotator(0.f, Index * 360.f / NumDirections, 0.f).Vector();
+				if (not Growth.IsCovered(Place + Way * Metres * CmPerMetre))
+				{
+					return float(Metres);
+				}
+			}
+		}
+		return float(MostMetres);
 	}
 
 	float GetShare(TArray<float>& Values, const float Share)
@@ -109,6 +137,12 @@ void UPurpleDeathScriptSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	}
 	M_Commands.StableSort([](const FCommand& A, const FCommand& B) { return A.Time < B.Time; });
 	UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_SCRIPT %d commands from %s"), M_Commands.Num(), *File);
+	if (M_Commands.IsEmpty())
+	{
+		// Without a script the game would hold its place in the queue for ever.
+		UE_LOG(LogPurpleDeathScript, Error, TEXT("PD_SCRIPT FAILED: nothing to play in %s"), *File);
+		FPlatformMisc::RequestExit(false, TEXT("PurpleDeathScript"));
+	}
 }
 
 TStatId UPurpleDeathScriptSubsystem::GetStatId() const
@@ -138,6 +172,9 @@ void UPurpleDeathScriptSubsystem::Tick(const float DeltaTime)
 	}
 	M_ScriptTime += DeltaTime;
 	RecordFrame();
+	TickCutters();
+	TickHolding();
+	LogEnds();
 	while (M_Commands.IsValidIndex(M_NextCommand) && M_Commands[M_NextCommand].Time <= M_ScriptTime)
 	{
 		const FCommand Command = M_Commands[M_NextCommand++];
@@ -212,6 +249,17 @@ bool UPurpleDeathScriptSubsystem::RunGrowthCommand(const FCommand& Command)
 		}
 		return true;
 	}
+	if (Words[0] == TEXT("spine"))
+	{
+		// spine kind x y: 0 lancet, 1 tusk, 2 scythe, 3 quill.
+		Growth.GrowSpineForTest(int32(GetNumber(Words, 1)), GetPlace(Words, 2));
+		return true;
+	}
+	if (Words[0] == TEXT("danger"))
+	{
+		Growth.SetDangerous(GetNumber(Words, 1) > 0.f);
+		return true;
+	}
 	if (Words[0] == TEXT("shell"))
 	{
 		UPurpleDeathGrowthSubsystem::NoteExplosion(this, GetPlace(Words, 1), GetNumber(Words, 3));
@@ -231,14 +279,26 @@ void UPurpleDeathScriptSubsystem::RunToolCommand(const FCommand& Command)
 	else if (Words[0] == TEXT("move"))
 	{
 		// move tag x y: the plain move order a player gives.
-		for (const FTrackedUnit& Unit : M_Units)
-		{
-			ICommands* const Ordered = Unit.Tag == GetWord(Words, 1) ? Cast<ICommands>(Unit.Actor.Get()) : nullptr;
-			if (Ordered != nullptr)
-			{
-				(void)Ordered->MoveToLocation(GetPlace(Words, 2), true, FRotator::ZeroRotator);
-			}
-		}
+		OrderMove(GetWord(Words, 1), GetPlace(Words, 2));
+	}
+	else if (Words[0] == TEXT("hold"))
+	{
+		// hold tag: it never shoots, so that no smoke hides what is filmed. hold *: every tank and squad of the map.
+		M_Holding.Add(GetWord(Words, 1));
+	}
+	else if (Words[0] == TEXT("attack"))
+	{
+		OrderAttack(GetWord(Words, 1), *GetWord(Words, 2));
+	}
+	else if (Words[0] == TEXT("cut"))
+	{
+		// cut tag nest [restX restY [clock share]]: the roots of the nest first, then the nest. Without such a nest it only leaves.
+		FRootCutter& Cutter = M_Cutters.AddDefaulted_GetRef();
+		Cutter.Tag = GetWord(Words, 1);
+		Cutter.Body = *GetWord(Words, 2);
+		Cutter.RestPlace = GetPlace(Words, 3);
+		Cutter.bRests = Words.Num() > 3;
+		Cutter.LeaveShare = Words.Num() > 5 ? GetNumber(Words, 5) : LeaveAtClockShare;
 	}
 	else if (Words[0] == TEXT("view"))
 	{
@@ -319,6 +379,202 @@ void UPurpleDeathScriptSubsystem::SpawnUnit(const FCommand& Command)
 	const FTransform Place(FRotator(0.f, GetNumber(Words, 5), 0.f), GetPlace(Words, 3) + FVector(0.f, 0.f, DropCm));
 	AActor* const Unit = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), Class, Place, uint8(GetNumber(Words, 2)));
 	M_Units.Add({GetWord(Words, 1), Unit});
+}
+
+void UPurpleDeathScriptSubsystem::OrderAttack(const FString& Tag, const FName Body) const
+{
+	// attack tag id: the attack order a player gives on a nest, a weak spot or the heart.
+	const FPurpleDeathBody* const Growth = GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>()->FindBody(Body);
+	OrderAttackOn(Tag, Growth != nullptr ? Growth->Target.Get() : nullptr);
+}
+
+void UPurpleDeathScriptSubsystem::OrderAttackOn(const FString& Tag, AActor* const Target) const
+{
+	for (const FTrackedUnit& Unit : M_Units)
+	{
+		ICommands* const Ordered = Unit.Tag == Tag ? Cast<ICommands>(Unit.Actor.Get()) : nullptr;
+		if (Ordered == nullptr || not IsValid(Target))
+		{
+			continue;
+		}
+		const ECommandQueueError Error = Ordered->AttackActor(Target, true);
+		UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_SCRIPT %.1f %s attacks %s: %s"), M_ScriptTime, *Tag, *Target->GetName(),
+		       Error == ECommandQueueError::NoError ? TEXT("taken") : TEXT("REFUSED"));
+	}
+}
+
+void UPurpleDeathScriptSubsystem::TickHolding()
+{
+	if (M_Holding.IsEmpty())
+	{
+		return;
+	}
+	TArray<AActor*> Units;
+	for (const FTrackedUnit& Unit : M_Units)
+	{
+		if (Unit.Actor.IsValid() && M_Holding.Contains(Unit.Tag))
+		{
+			Units.Add(Unit.Actor.Get());
+		}
+	}
+	if (M_Holding.Contains(TEXT("*")))
+	{
+		for (TActorIterator<ATankMaster> It(GetWorld()); It; ++It)
+		{
+			Units.AddUnique(*It);
+		}
+		for (TActorIterator<ASquadController> It(GetWorld()); It; ++It)
+		{
+			Units.AddUnique(*It);
+		}
+	}
+	for (AActor* const Unit : Units)
+	{
+		if (not M_Silenced.Contains(Unit))
+		{
+			M_Silenced.Add(Unit);
+			UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_SCRIPT %.1f holds %s at %.0f %.0f"), M_ScriptTime, *Unit->GetName(),
+			       Unit->GetActorLocation().X, Unit->GetActorLocation().Y);
+		}
+		ATankMaster* const Tank = Cast<ATankMaster>(Unit);
+		if (Tank != nullptr && not Tank->GetHasMountedWeaponLock())
+		{
+			Tank->AcquireMountedWeaponLock(this);
+		}
+		ASquadController* const Squad = Cast<ASquadController>(Unit);
+		if (Squad == nullptr || not Squad->GetIsSquadFullyLoadedAndInitialized())
+		{
+			continue;
+		}
+		for (const ASquadUnit* const Soldier : Squad->GetSquadUnitsChecked())
+		{
+			AInfantryWeaponMaster* const Weapon = IsValid(Soldier) ? Soldier->GetInfantryWeapon() : nullptr;
+			if (IsValid(Weapon) && not M_Silenced.Contains(Weapon))
+			{
+				M_Silenced.Add(Weapon);
+				Weapon->LockWeaponFire();
+			}
+		}
+	}
+}
+
+void UPurpleDeathScriptSubsystem::TickCutters()
+{
+	const UPurpleDeathGrowthSubsystem& Growth = *GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
+	for (FRootCutter& Cutter : M_Cutters)
+	{
+		const FTrackedUnit* const Unit = M_Units.FindByPredicate([&Cutter](const FTrackedUnit& Other)
+		{
+			return Other.Tag == Cutter.Tag;
+		});
+		const FPurpleDeathBody* const Nest = Growth.FindBody(Cutter.Body);
+		const bool bIsBusy = Cutter.bShootsRoot && Cutter.Target.IsValid();
+		if (Unit == nullptr || not Unit->Actor.IsValid())
+		{
+			continue;
+		}
+		if (TickRest(Cutter, *Unit->Actor) || bIsBusy || Nest == nullptr)
+		{
+			continue;
+		}
+		AActor* Best = nullptr;
+		float BestDistance = TNumericLimits<float>::Max();
+		for (const FPurpleDeathSpine& Spine : Growth.GetSpines().GetAll())
+		{
+			AActor* const Root = Spine.bIsRoot && Spine.Source == Nest->Source ? Growth.GetSpineHost().FindTarget(Spine.Id) : nullptr;
+			const float Distance = IsValid(Root) ? Root->GetDistanceTo(Unit->Actor.Get()) : BestDistance;
+			if (Distance < BestDistance)
+			{
+				Best = Root;
+				BestDistance = Distance;
+			}
+		}
+		Cutter.bShootsRoot = Best != nullptr;
+		Best = Best != nullptr ? Best : Nest->Target.Get();
+		if (Best != Cutter.Target.Get())
+		{
+			Cutter.Target = Best;
+			OrderAttackOn(Cutter.Tag, Best);
+		}
+	}
+}
+
+bool UPurpleDeathScriptSubsystem::TickRest(FRootCutter& Cutter, AActor& Unit) const
+{
+	using namespace PurpleDeathScript;
+	if (M_ScriptTime < Cutter.RestUntil)
+	{
+		return true;
+	}
+	const float Share = FPurpleDeathDevour::GetClockShare(Unit);
+	if (Cutter.RestUntil > 0.f && Share > 0.f)
+	{
+		// Still on its way out: a second order would only stop it.
+		return true;
+	}
+	if (not Cutter.bRests || Share < Cutter.LeaveShare)
+	{
+		Cutter.RestUntil = 0.f;
+		return false;
+	}
+	UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_SCRIPT %.1f %s pulls out share=%.2f"), M_ScriptTime, *Cutter.Tag, Share);
+	Cutter.RestUntil = M_ScriptTime + RestSeconds;
+	Cutter.Target = nullptr;
+	Cutter.bShootsRoot = false;
+	// Just beyond the edge on the way to the rest place, where a player sends a tank; the place itself may be covered by now.
+	constexpr float StepCm = 200.f;
+	constexpr float BeyondCm = 1500.f;
+	constexpr float MostCm = 10000.f;
+	const UPurpleDeathGrowthSubsystem& Growth = *GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
+	const FVector From = Unit.GetActorLocation();
+	const FVector Way = (Cutter.RestPlace - From).GetSafeNormal2D();
+	float Along = 0.f;
+	while (Along < MostCm && Growth.IsCovered(From + Way * Along))
+	{
+		Along += StepCm;
+	}
+	OrderMove(Cutter.Tag, From + Way * (Along + BeyondCm));
+	return true;
+}
+
+void UPurpleDeathScriptSubsystem::OrderMove(const FString& Tag, const FVector& Place) const
+{
+	for (const FTrackedUnit& Unit : M_Units)
+	{
+		ICommands* const Ordered = Unit.Tag == Tag ? Cast<ICommands>(Unit.Actor.Get()) : nullptr;
+		if (Ordered != nullptr)
+		{
+			(void)Ordered->MoveToLocation(Place, true, FRotator::ZeroRotator);
+		}
+	}
+}
+
+void UPurpleDeathScriptSubsystem::LogEnds()
+{
+	const UPurpleDeathGrowthSubsystem& Growth = *GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
+	const auto Note = [this](const FString& Name, const TCHAR* const How)
+	{
+		if (not M_Ended.Contains(Name))
+		{
+			M_Ended.Add(Name);
+			UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_END %.1f %s %s"), M_ScriptTime, *Name, How);
+		}
+	};
+	for (const FTrackedUnit& Unit : M_Units)
+	{
+		const bool bIsTaken = Unit.Actor.IsValid() && FPurpleDeathDevour::GetIsTaken(*Unit.Actor);
+		if (bIsTaken || not Unit.Actor.IsValid())
+		{
+			Note(Unit.Tag, bIsTaken ? TEXT("swallowed") : TEXT("destroyed"));
+		}
+	}
+	for (const FRootCutter& Cutter : M_Cutters)
+	{
+		if (Growth.FindBody(Cutter.Body) != nullptr && Growth.GetHealthShare(Cutter.Body) <= 0.f)
+		{
+			Note(Cutter.Body.ToString(), TEXT("dead"));
+		}
+	}
 }
 
 void UPurpleDeathScriptSubsystem::SetView(const FCommand& Command)
@@ -437,6 +693,14 @@ void UPurpleDeathScriptSubsystem::Report(const FString& Name) const
 	       *Name, Growth.GetField().CountCovered(Growth.GetGrowthTime()), Growth.GetField().GetNumCells(),
 	       Growth.GetField().GetNumSamplesTaken(), Growth.GetNumBoils(), NumTiles, NumDetails, NumOnWalls, Growth.GetGrowthOwner(),
 	       Growth.GetInfantryLost(1), Growth.GetInfantryLost(2), Growth.GetVehicleDamageSeconds(1));
+	const FPurpleDeathSpineSet& Spines = Growth.GetSpines();
+	const FPurpleDeathSpineHost& SpineHost = Growth.GetSpineHost();
+	UE_LOG(LogPurpleDeathScript, Display,
+	       TEXT("PD_REPORT %s dangerous=%d area=%.0f spines=%d standing=%d targets=%d hits: lancet=%d tusk=%d scythe=%d quill=%d"),
+	       *Name, Growth.GetIsDangerous(), Growth.GetCoveredSquareMetres(), Spines.GetAll().Num(), Spines.CountStanding(),
+	       SpineHost.GetNumTargets(), SpineHost.GetNumHits(EPurpleDeathSpineKind::Lancet),
+	       SpineHost.GetNumHits(EPurpleDeathSpineKind::Tusk), SpineHost.GetNumHits(EPurpleDeathSpineKind::Scythe),
+	       SpineHost.GetNumHits(EPurpleDeathSpineKind::Quill));
 	for (const TCHAR* const Id : {TEXT("Nest_Arc"), TEXT("Nest_Invalides"), TEXT("Nest_Tower"), TEXT("Artery_Arc"), TEXT("Heart")})
 	{
 		UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_REPORT %s %s health=%.3f hit=%d surges=%d"), *Name, Id,
@@ -449,8 +713,9 @@ void UPurpleDeathScriptSubsystem::Report(const FString& Name) const
 		const FString State = Health != nullptr
 			? FString::Printf(TEXT("%.0f of %.0f"), Health->GetCurrentHealth(), Health->GetMaxHealth()) : TEXT("gone");
 		const FVector Place = IsValid(Actor) ? Actor->GetActorLocation() : FVector::ZeroVector;
-		UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_REPORT %s unit %s %s at %.0f %.0f covered=%d"), *Name, *Unit.Tag, *State,
-		       Place.X, Place.Y, Growth.IsCovered(Place));
+		UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_REPORT %s unit %s %s at %.0f %.0f covered=%d share=%.2f edge=%.0f"), *Name,
+		       *Unit.Tag, *State, Place.X, Place.Y, Growth.IsCovered(Place),
+		       Unit.Actor.IsValid() ? FPurpleDeathDevour::GetClockShare(*Unit.Actor) : 0.f, PurpleDeathScript::GetMetresToEdge(Growth, Place));
 	}
 }
 

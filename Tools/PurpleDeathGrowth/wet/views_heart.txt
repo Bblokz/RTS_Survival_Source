@@ -1,0 +1,75 @@
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+1 danger 1
+2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/fog_off.py
+2 nest Nest_Tower -9000 -10300 9000 50
+2 nest Nest_Arc 16200 -2700 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+20 heart Heart -8300 -5000 11000 2000 15000 40
+120.00 view -8300 -5000 300 3000 -52 -90 90
+120.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+120.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+120.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+120.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+122.20 shot heart_closed_m30
+122.60 view -8300 -5000 300 5200 -52 -90 90
+122.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+122.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+123.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+123.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+124.80 shot heart_closed_m52
+125.20 view -8300 -5000 300 3500 -52 0 90
+125.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+125.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+125.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+125.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+127.40 shot heart_closed_yaw0
+127.80 view -8300 -5000 300 3500 -52 90 90
+128.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+128.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+128.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+128.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+130.00 shot heart_closed_yaw90
+130.40 view -8300 -5000 300 3500 -52 180 90
+130.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+130.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+130.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+130.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+132.60 shot heart_closed_yaw180
+133.00 kill Artery_Arc
+133.00 kill Nest_Arc
+133.00 kill Nest_Tower
+137.00 vulnerable Heart 1
+141.00 view -8300 -5000 300 3000 -52 -90 90
+141.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+141.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+141.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+141.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+143.20 shot heart_open_m30
+143.60 view -8300 -5000 300 5200 -52 -90 90
+143.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+143.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+144.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+144.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+145.80 shot heart_open_m52
+146.20 view -8300 -5000 300 3500 -52 0 90
+146.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+146.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+146.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+146.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+148.40 shot heart_open_yaw0
+148.80 view -8300 -5000 300 3500 -52 90 90
+149.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+149.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+149.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+149.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+151.00 shot heart_open_yaw90
+151.40 view -8300 -5000 300 3500 -52 180 90
+151.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+151.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+151.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+151.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+153.60 shot heart_open_yaw180
+154.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+154.30 quit

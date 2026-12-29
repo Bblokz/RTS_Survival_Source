@@ -36,6 +36,20 @@ public:
 	 */
 	void UpdatePose(const FPurpleDeathBody& Body, float Time);
 
+	/**
+	 * @brief An open nest that is hit clenches and lights up; one that its roots shield does not.
+	 * @param Strength 1 at the hit, 0 when it is over.
+	 * @param Clench How far the whole nest is drawn together, see GetClench.
+	 */
+	void ShowWound(float Strength, float Clench) const;
+
+	/**
+	 * @brief At half and at a quarter of its health a nest jerks together once and stays narrower.
+	 * @param Wounds How many of the two it has passed. @param Seconds Since the last of them.
+	 * @return 0 as it grew, 1 at the height of the jerk.
+	 */
+	static float GetClench(int32 Wounds, float Seconds);
+
 	/** @brief A closed heart stops shells itself; once it is open its target does. */
 	void SetStopsShots(bool bStopsShots);
 
@@ -82,6 +96,7 @@ private:
 
 	// Scale of the full grown bud; a placeholder ball has its own.
 	FVector M_BudScale = FVector::OneVector;
+	FVector M_BodyScale = FVector::OneVector;
 	float M_WeakSpotDistance = 0.f;
 	float M_SegmentLength = 0.f;
 	float M_SettledAfter = -1.f;

@@ -1,0 +1,115 @@
+# Coop_Paris. 6 Panzer IV on attack move to the nest: what do they shoot by themselves?
+1 start
+1.5 exec Log LogPurpleDeathSpines Verbose
+2 danger 1
+3 nest Nest_Arc 16200 -2700 9000 50
+31 unit pz1 1 12400 -3600 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+31 unit pz2 1 12400 -2700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+31 unit pz3 1 12400 -1800 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+31 unit pz4 1 11300 -3600 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+31 unit pz5 1 11300 -2700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+31 unit pz6 1 11300 -1800 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+32 report before
+33 exec ke Ger_Vehicle_PanzerIV_H_C_0 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Ger_Vehicle_PanzerIV_H_C_1 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Ger_Vehicle_PanzerIV_H_C_2 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Ger_Vehicle_PanzerIV_H_C_3 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Ger_Vehicle_PanzerIV_H_C_4 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Ger_Vehicle_PanzerIV_H_C_5 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33.2 exec getall PurpleDeathTarget bHidden
+34 exec getall BoxComponent RelativeLocation
+36 exec getall CPPTurretsMaster TargetingData
+38 report t38
+38.2 exec getall PurpleDeathTarget bHidden
+43 report t43
+43 exec getall CPPTurretsMaster TargetingData
+43.2 exec getall PurpleDeathTarget bHidden
+48 report t48
+48.2 exec getall PurpleDeathTarget bHidden
+48.5 exec getall CPPTurretsMaster TargetingData
+50.5 exec getall CPPTurretsMaster TargetingData
+52.5 exec getall CPPTurretsMaster TargetingData
+53 report t53
+53 exec getall CPPTurretsMaster TargetingData
+53.2 exec getall PurpleDeathTarget bHidden
+53.3 exec getall BoxComponent RelativeLocation
+54.5 exec getall CPPTurretsMaster TargetingData
+56.5 exec getall CPPTurretsMaster TargetingData
+58 report t58
+58.2 exec getall PurpleDeathTarget bHidden
+58.5 exec getall CPPTurretsMaster TargetingData
+60.5 exec getall CPPTurretsMaster TargetingData
+62.5 exec getall CPPTurretsMaster TargetingData
+63 report t63
+63.2 exec getall PurpleDeathTarget bHidden
+64.5 exec getall CPPTurretsMaster TargetingData
+66.5 exec getall CPPTurretsMaster TargetingData
+68 report t68
+68.2 exec getall PurpleDeathTarget bHidden
+68.5 exec getall CPPTurretsMaster TargetingData
+70.5 exec getall CPPTurretsMaster TargetingData
+72.5 exec getall CPPTurretsMaster TargetingData
+73 report t73
+73.2 exec getall PurpleDeathTarget bHidden
+74.5 exec getall CPPTurretsMaster TargetingData
+76.5 exec getall CPPTurretsMaster TargetingData
+78 report t78
+78.2 exec getall PurpleDeathTarget bHidden
+78.5 exec getall CPPTurretsMaster TargetingData
+80.5 exec getall CPPTurretsMaster TargetingData
+82.5 exec getall CPPTurretsMaster TargetingData
+83 report t83
+83.2 exec getall PurpleDeathTarget bHidden
+83.3 exec getall BoxComponent RelativeLocation
+84.5 exec getall CPPTurretsMaster TargetingData
+86.5 exec getall CPPTurretsMaster TargetingData
+88 report t88
+88.2 exec getall PurpleDeathTarget bHidden
+88.5 exec getall CPPTurretsMaster TargetingData
+90.5 exec getall CPPTurretsMaster TargetingData
+92.5 exec getall CPPTurretsMaster TargetingData
+93 report t93
+93.2 exec getall PurpleDeathTarget bHidden
+94.5 exec getall CPPTurretsMaster TargetingData
+96.5 exec getall CPPTurretsMaster TargetingData
+98 report t98
+98.2 exec getall PurpleDeathTarget bHidden
+98.5 exec getall CPPTurretsMaster TargetingData
+100.5 exec getall CPPTurretsMaster TargetingData
+102.5 exec getall CPPTurretsMaster TargetingData
+103 report t103
+103.2 exec getall PurpleDeathTarget bHidden
+104.5 exec getall CPPTurretsMaster TargetingData
+106.5 exec getall CPPTurretsMaster TargetingData
+108 report t108
+108.2 exec getall PurpleDeathTarget bHidden
+108.5 exec getall CPPTurretsMaster TargetingData
+110.5 exec getall CPPTurretsMaster TargetingData
+112.5 exec getall CPPTurretsMaster TargetingData
+113 report t113
+113.2 exec getall PurpleDeathTarget bHidden
+114.5 exec getall CPPTurretsMaster TargetingData
+116.5 exec getall CPPTurretsMaster TargetingData
+118 report t118
+118.2 exec getall PurpleDeathTarget bHidden
+123 report t123
+123.2 exec getall PurpleDeathTarget bHidden
+128 report t128
+128.2 exec getall PurpleDeathTarget bHidden
+133 report t133
+133.2 exec getall PurpleDeathTarget bHidden
+138 report t138
+143 report t143
+148 report t148
+153 report t153
+158 report t158
+163 report t163
+168 report t168
+173 report t173
+178 report t178
+183 report t183
+188 report t188
+193 report t193
+198 report t198
+203 report t203
+205 quit

@@ -16,6 +16,7 @@ public:
 	void SetWorld(UWorld* World) { M_World = World; }
 	// The growth's own bodies are no ground.
 	void Ignore(const AActor& Actor) { M_QueryParams.AddIgnoredActor(&Actor); }
+	const FCollisionQueryParams& GetQueryParams() const { return M_QueryParams; }
 
 	virtual FPurpleDeathTerrainSample Sample(const FVector& From, const FVector2D& Location) override;
 

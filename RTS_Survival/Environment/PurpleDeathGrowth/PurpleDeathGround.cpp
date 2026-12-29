@@ -26,6 +26,8 @@ namespace PurpleDeathGround
 	constexpr float WallDelaySeconds = 1.5f;
 	constexpr float OffsetToleranceSeconds = 0.02f;
 	constexpr uint16 KnownGroundBit = 1;
+	// The material thins a dry coat out until 21 seconds after the cell dried.
+	constexpr float DryCoatSeconds = 22.f;
 
 	constexpr int32 MaxDetails = 4000;
 	// Finishes the tile it is in, so a few more are possible.
@@ -106,6 +108,7 @@ void APurpleDeathGround::Update(const FPurpleDeathField& Field, const float Time
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(APurpleDeathGround::Update);
 	M_LastPaintedTiles = 0;
+	M_Now = Time;
 	if (Field.GetIsEmpty())
 	{
 		return;
@@ -138,10 +141,13 @@ void APurpleDeathGround::Sweep(const FPurpleDeathField& Field, TArray<int32>& Ou
 	const int32 NumTiles = M_SizeInTiles.X * M_SizeInTiles.Y;
 	if (M_NextTile == INDEX_NONE)
 	{
-		if (M_PaintedRevision == Field.GetRevision())
+		const bool bIsCoatOver = M_Now > M_CoatEnd;
+		if (M_PaintedRevision == Field.GetRevision() && not bIsCoatOver)
 		{
 			return;
 		}
+		// Coats that are still kept set it again.
+		M_CoatEnd = MAX_flt;
 		M_SweepRevision = Field.GetRevision();
 		M_NextTile = 0;
 	}
@@ -188,11 +194,23 @@ void APurpleDeathGround::PaintSoon(const FPurpleDeathField& Field, const FVector
 void APurpleDeathGround::Resize(const FPurpleDeathField& Field)
 {
 	using namespace PurpleDeathGround;
+	const TArray<FPurpleDeathTexel> OldPixels = MoveTemp(M_Pixels);
+	const FIntPoint OldSize = M_Size;
+	const FIntPoint OldShift = M_MinCell - Field.GetMinCell();
 	M_Size = Field.GetSize();
 	M_MinCell = Field.GetMinCell();
 	M_SizeInTiles = FIntPoint(FMath::DivideAndRoundUp(M_Size.X, TileCells), FMath::DivideAndRoundUp(M_Size.Y, TileCells));
 	const int32 NumTiles = M_SizeInTiles.X * M_SizeInTiles.Y;
 	M_Pixels.Init(FPurpleDeathTexel(), M_Size.X * M_Size.Y);
+	// A dry coat is only in the picture, so it moves to the new one.
+	for (int32 Index = 0; Index < OldPixels.Num(); ++Index)
+	{
+		const FIntPoint Local = FIntPoint(Index % OldSize.X, Index / OldSize.X) + OldShift;
+		if (Local.X >= 0 && Local.Y >= 0 && Local.X < M_Size.X && Local.Y < M_Size.Y)
+		{
+			M_Pixels[Local.Y * M_Size.X + Local.X] = OldPixels[Index];
+		}
+	}
 	M_UrgentTiles.Reset();
 	M_TileIsDrawn.Init(false, NumTiles);
 	M_NextTile = INDEX_NONE;
@@ -201,8 +219,17 @@ void APurpleDeathGround::Resize(const FPurpleDeathField& Field)
 	M_CellHasDetail.Init(false, M_Pixels.Num());
 	M_NextDetailTile = INDEX_NONE;
 	M_DetailRevision = MAX_uint32;
-	SetupTiles();
-	SetupDetails();
+	while (MakeNextPart())
+	{
+	}
+	M_Tiles->ClearInstances();
+	for (UInstancedStaticMeshComponent* const Detail : M_Details)
+	{
+		if (IsValid(Detail))
+		{
+			Detail->ClearInstances();
+		}
+	}
 
 	M_FieldTexture = UTexture2D::CreateTransient(M_Size.X, M_Size.Y, PF_A16B16G16R16);
 	if (not IsValid(M_FieldTexture))
@@ -222,20 +249,121 @@ void APurpleDeathGround::Resize(const FPurpleDeathField& Field)
 	Mip.BulkData.Unlock();
 	M_FieldTexture->UpdateResource();
 	M_PaintedRevision = Field.GetRevision();
+	SetFieldParameters();
+	M_TimeOffset = MAX_flt;
+}
+
+void APurpleDeathGround::SetFieldParameters() const
+{
+	if (not IsValid(M_FieldTexture))
+	{
+		return;
+	}
 	for (UMaterialInstanceDynamic* const Material : M_Materials)
 	{
-		Material->SetTextureParameterValue(FieldName, M_FieldTexture);
-		Material->SetVectorParameterValue(FieldMinName, FLinearColor(M_MinCell.X, M_MinCell.Y, M_Size.X, M_Size.Y));
+		SetFieldParametersOn(*Material);
 	}
+	for (const TPair<FName, TObjectPtr<UMaterialInstanceDynamic>>& Shared : M_SharedMaterials)
+	{
+		SetFieldParametersOn(*Shared.Value);
+	}
+}
+
+void APurpleDeathGround::SetFieldParametersOn(UMaterialInstanceDynamic& Material) const
+{
+	using namespace PurpleDeathGround;
+	Material.SetTextureParameterValue(FieldName, M_FieldTexture);
+	Material.SetVectorParameterValue(FieldMinName, FLinearColor(M_MinCell.X, M_MinCell.Y, M_Size.X, M_Size.Y));
+}
+
+UMaterialInstanceDynamic* APurpleDeathGround::GetFieldMaterial(const TCHAR* Name)
+{
+	if (not IsValid(M_FieldTexture))
+	{
+		return nullptr;
+	}
+	if (const TObjectPtr<UMaterialInstanceDynamic>* const Known = M_SharedMaterials.Find(FName(Name)))
+	{
+		return *Known;
+	}
+	UMaterialInterface* const Material = FPurpleDeathMeshes::FindMaterial(Name);
+	UMaterialInstanceDynamic* const Dynamic = Material != nullptr ? UMaterialInstanceDynamic::Create(Material, this) : nullptr;
+	if (Dynamic == nullptr)
+	{
+		return nullptr;
+	}
+	SetFieldParametersOn(*Dynamic);
+	// Right after the texture was made anew there is no offset yet; the next update sets it.
+	if (M_TimeOffset < MAX_flt)
+	{
+		Dynamic->SetScalarParameterValue(PurpleDeathGround::TimeOffsetName, M_TimeOffset);
+	}
+	M_SharedMaterials.Add(FName(Name), Dynamic);
+	return Dynamic;
+}
+
+UMaterialInterface* APurpleDeathGround::FindCoverMaterial(const TCHAR* Wet, const TCHAR* Plain) const
+{
+	UMaterialInterface* const Material = bM_IsWet ? FPurpleDeathMeshes::FindMaterial(Wet) : nullptr;
+	return Material != nullptr ? Material : FPurpleDeathMeshes::FindMaterial(Plain);
+}
+
+void APurpleDeathGround::SetIsWet(const bool bIsWet)
+{
+	if (bM_IsWet == bIsWet)
+	{
+		return;
+	}
+	bM_IsWet = bIsWet;
+	if (not bM_HasTiles)
+	{
+		return;
+	}
+	// Tiles and small pieces stay where they are; only what they wear changes.
+	M_Materials.Reset();
+	const auto Wear = [this](UInstancedStaticMeshComponent* const Part, UMaterialInterface* const Material)
+	{
+		if (not IsValid(Part) || Material == nullptr)
+		{
+			return;
+		}
+		UMaterialInstanceDynamic* const Dynamic = UMaterialInstanceDynamic::Create(Material, this);
+		for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+		{
+			Part->SetMaterial(Slot, Dynamic);
+		}
+		M_Materials.Add(Dynamic);
+	};
+	Wear(M_Tiles, FindCoverMaterial(TEXT("M_PD_GroundWet"), TEXT("M_PD_Ground")));
+	UMaterialInterface* const Detail = FindCoverMaterial(TEXT("M_PD_DetailWet"), TEXT("M_PD_Detail"));
+	for (UInstancedStaticMeshComponent* const Part : M_Details)
+	{
+		Wear(Part, Detail);
+	}
+	SetFieldParameters();
 	M_TimeOffset = MAX_flt;
+}
+
+bool APurpleDeathGround::MakeNextPart()
+{
+	if (not bM_HasTiles)
+	{
+		bM_HasTiles = true;
+		SetupTiles();
+		return true;
+	}
+	if (M_Details.Num() < UE_ARRAY_COUNT(PurpleDeathGround::DetailKinds))
+	{
+		AddDetailKind(M_Details.Num());
+		return true;
+	}
+	return false;
 }
 
 void APurpleDeathGround::SetupTiles()
 {
-	M_Materials.Reset();
-	M_Tiles->ClearInstances();
 	UStaticMesh* const Tile = FPurpleDeathMeshes::Find(TEXT("SM_PD_GroundTile"));
-	UMaterialInterface* const Material = FPurpleDeathMeshes::FindMaterial(TEXT("M_PD_Ground"));
+	UMaterialInterface* const Material = FindCoverMaterial(TEXT("M_PD_GroundWet"), TEXT("M_PD_Ground"));
 	if (Tile == nullptr || Material == nullptr)
 	{
 		return;
@@ -246,46 +374,35 @@ void APurpleDeathGround::SetupTiles()
 	M_Materials.Add(Dynamic);
 }
 
-void APurpleDeathGround::SetupDetails()
+void APurpleDeathGround::AddDetailKind(const int32 Kind)
 {
 	using namespace PurpleDeathGround;
-	for (UInstancedStaticMeshComponent* const Old : M_Details)
+	UMaterialInterface* const Material = FindCoverMaterial(TEXT("M_PD_DetailWet"), TEXT("M_PD_Detail"));
+	UStaticMesh* const Mesh = FPurpleDeathMeshes::Find(DetailKinds[Kind].Mesh);
+	if (Mesh == nullptr || Material == nullptr)
 	{
-		if (IsValid(Old))
-		{
-			Old->DestroyComponent();
-		}
+		// Keeps its place in the list, so kinds and components stay in step.
+		M_Details.Add(nullptr);
+		return;
 	}
-	M_Details.Reset();
-	UMaterialInterface* const Material = FPurpleDeathMeshes::FindMaterial(TEXT("M_PD_Detail"));
-	for (const FDetailKind& Kind : DetailKinds)
+	UInstancedStaticMeshComponent* const Detail = NewObject<UInstancedStaticMeshComponent>(this);
+	Detail->SetupAttachment(GetRootComponent());
+	(void)Detail->SetStaticMesh(Mesh);
+	Detail->SetNumCustomDataFloats(DetailDataFloats);
+	Detail->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Detail->SetCanEverAffectNavigation(false);
+	Detail->SetCastShadow(false);
+	Detail->bAffectDistanceFieldLighting = false;
+	Detail->bReceivesDecals = false;
+	Detail->SetCullDistances(DetailFadeCm, DetailCullCm);
+	UMaterialInstanceDynamic* const Dynamic = UMaterialInstanceDynamic::Create(Material, this);
+	for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
 	{
-		UStaticMesh* const Mesh = FPurpleDeathMeshes::Find(Kind.Mesh);
-		if (Mesh == nullptr || Material == nullptr)
-		{
-			// Keeps its place in the list, so kinds and components stay in step.
-			M_Details.Add(nullptr);
-			continue;
-		}
-		UInstancedStaticMeshComponent* const Detail = NewObject<UInstancedStaticMeshComponent>(this);
-		Detail->SetupAttachment(GetRootComponent());
-		(void)Detail->SetStaticMesh(Mesh);
-		Detail->SetNumCustomDataFloats(DetailDataFloats);
-		Detail->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Detail->SetCanEverAffectNavigation(false);
-		Detail->SetCastShadow(false);
-		Detail->bAffectDistanceFieldLighting = false;
-		Detail->bReceivesDecals = false;
-		Detail->SetCullDistances(DetailFadeCm, DetailCullCm);
-		UMaterialInstanceDynamic* const Dynamic = UMaterialInstanceDynamic::Create(Material, this);
-		for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
-		{
-			Detail->SetMaterial(Slot, Dynamic);
-		}
-		Detail->RegisterComponent();
-		M_Materials.Add(Dynamic);
-		M_Details.Add(Detail);
+		Detail->SetMaterial(Slot, Dynamic);
 	}
+	Detail->RegisterComponent();
+	M_Materials.Add(Dynamic);
+	M_Details.Add(Detail);
 }
 
 void APurpleDeathGround::SetTimeOffset(const float Offset)
@@ -298,6 +415,10 @@ void APurpleDeathGround::SetTimeOffset(const float Offset)
 	for (UMaterialInstanceDynamic* const Material : M_Materials)
 	{
 		Material->SetScalarParameterValue(PurpleDeathGround::TimeOffsetName, Offset);
+	}
+	for (const TPair<FName, TObjectPtr<UMaterialInstanceDynamic>>& Shared : M_SharedMaterials)
+	{
+		Shared.Value->SetScalarParameterValue(PurpleDeathGround::TimeOffsetName, Offset);
 	}
 }
 
@@ -360,12 +481,17 @@ bool APurpleDeathGround::PaintTile(const FPurpleDeathField& Field, const int32 T
 			const int32 Index = Y * M_Size.X + X;
 			const FPurpleDeathTexel Pixel = PackCell(Field, Index);
 			FPurpleDeathTexel& Painted = M_Pixels[Index];
-			bHasGrowth |= Pixel.Arrival != NeverStep;
-			if (not (Painted == Pixel))
+			if (bM_IsWet && GetKeepsDryCoat(Painted, Pixel, M_Now))
+			{
+				const float End = Painted.Leave / TimeSteps + DryCoatSeconds;
+				M_CoatEnd = M_CoatEnd < MAX_flt ? FMath::Max(M_CoatEnd, End) : End;
+			}
+			else if (not (Painted == Pixel))
 			{
 				Painted = Pixel;
 				bChanged = true;
 			}
+			bHasGrowth |= Painted.Arrival != NeverStep;
 		}
 	}
 	if (bHasGrowth && not M_TileIsDrawn[Tile])
@@ -373,6 +499,14 @@ bool APurpleDeathGround::PaintTile(const FPurpleDeathField& Field, const int32 T
 		DrawTile(Field, Tile);
 	}
 	return bChanged;
+}
+
+bool APurpleDeathGround::GetKeepsDryCoat(const FPurpleDeathTexel& Painted, const FPurpleDeathTexel& Now, const float Time)
+{
+	using namespace PurpleDeathGround;
+	// Only cover of a dead nest is painted with both times, the leaving last: a hole loses its arrival when it is cut.
+	const bool bHasDried = Painted.Arrival != NeverStep && Painted.Leave != NeverStep && Painted.Arrival <= Painted.Leave;
+	return bHasDried && Now.Arrival == NeverStep && Time < Painted.Leave / TimeSteps + DryCoatSeconds;
 }
 
 void APurpleDeathGround::DrawTile(const FPurpleDeathField& Field, const int32 Tile)

@@ -11,7 +11,7 @@ class ACameraActor;
 /**
  * @brief Plays a text file of timed growth commands in a game run and measures and photographs the result. Started
  * with -PurpleDeathScript=<file>; Source/Tools/PurpleDeathGrowth/run_script.sh does that. One command per line, the
- * first word is its second: warn, nest, artery, heart, vulnerable, kill, hit, shell, unit, move, view, shot, hide, measure,
+ * first word is its second: warn, nest, artery, heart, vulnerable, kill, hit, shell, danger, spine, unit, hold, move, attack, cut, view, shot, hide, measure,
  * report, quit. Not in a shipping build.
  */
 UCLASS()
@@ -40,8 +40,30 @@ private:
 		TWeakObjectPtr<AActor> Actor;
 	};
 
+	/**
+	 * @brief A unit that shoots the nearest root spine, and the nest when no root stands. With a place to rest it
+	 * leaves the cover before it is swallowed and comes back, the way a player changes his tanks.
+	 */
+	struct FRootCutter
+	{
+		FString Tag;
+		FName Body;
+		FVector RestPlace = FVector::ZeroVector;
+		bool bRests = false;
+		float LeaveShare = 1.f;
+		float RestUntil = 0.f;
+		TWeakObjectPtr<AActor> Target;
+		bool bShootsRoot = false;
+	};
+
 	TArray<FCommand> M_Commands;
+	TArray<FRootCutter> M_Cutters;
 	TArray<FTrackedUnit> M_Units;
+	// Tags of units that must not shoot, * for all.
+	TSet<FString> M_Holding;
+	TSet<TWeakObjectPtr<AActor>> M_Silenced;
+	// Units and nests whose end was logged.
+	TSet<FString> M_Ended;
 	TWeakObjectPtr<ACameraActor> M_Camera;
 	FString M_OutputDirectory;
 	int32 M_NextCommand = 0;
@@ -61,6 +83,15 @@ private:
 	void RunToolCommand(const FCommand& Command);
 	void SpawnUnit(const FCommand& Command);
 	void SetView(const FCommand& Command);
+	void OrderAttack(const FString& Tag, FName Body) const;
+	void OrderAttackOn(const FString& Tag, AActor* Target) const;
+	void TickCutters();
+	/** @brief A squad gets its soldiers and their rifles later than itself, so this looks again every frame. */
+	void TickHolding();
+	/** @return Whether the unit is on its way out or rests, so it does not shoot now. */
+	bool TickRest(FRootCutter& Cutter, AActor& Unit) const;
+	void OrderMove(const FString& Tag, const FVector& Place) const;
+	void LogEnds();
 	void SelectUnit(const FString& Tag) const;
 	void SetCoverParameter(FName Parameter, float Value) const;
 	void ProbeGround(const FVector& From, const FVector& To) const;

@@ -1,0 +1,25 @@
+# Game thread at the largest area: three grown nests, 8 Panzer IV and 4 rifle squads at their edge. Danger on.
+1 start
+2 danger 1
+2 exec RTS.PurpleDevour.KeepVehicles
+3 nest Nest_Arc 16200 -2700 9000 150
+3 nest Nest_Tower -9000 -10300 9000 150
+3 nest Nest_Invalides -16200 1600 9000 150
+78 unit pz1 1 8344 -1840 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz2 1 13795 4854 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz3 1 -13839 9213 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz4 1 -12153 8496 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz5 1 -9557 -2404 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz6 1 -2785 -5292 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz7 1 -6801 -2684 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit pz8 1 -12130 -2964 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+78 unit sq1 1 8844 -1340 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+78 unit sq2 1 -13339 9713 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+78 unit sq3 1 -9057 -1904 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+78 unit sq4 1 -6301 -2184 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+80 report begin
+80.1 measure largest 900
+111 report end
+111.1 measure largest_b 900
+142 report end_b
+143 quit

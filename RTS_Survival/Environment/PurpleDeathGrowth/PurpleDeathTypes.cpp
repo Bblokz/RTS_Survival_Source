@@ -9,12 +9,27 @@
 
 namespace PurpleDeathTypes
 {
-	constexpr uint8 RowVersion = 1;
+	constexpr uint8 RowVersion = 3;
 	constexpr int32 MaxSpinePoints = 64;
 	constexpr int32 MaxCutsPerRow = 255;
+	constexpr uint16 MaxPayload = 1024;
 	// Holes travel in steps of 10 cm: a short for each coordinate reaches 3 km.
 	constexpr float CutStepCm = 10.f;
 	constexpr float HoldSteps = 10.f;
+
+	// Ten centimetres across and one up; a spine stands within three kilometres of the middle of the map.
+	void SerializePlace(FArchive& Ar, FVector& Location)
+	{
+		const auto ToShort = [](const double Value)
+		{
+			return int16(FMath::Clamp(FMath::RoundToInt(Value), MIN_int16, MAX_int16));
+		};
+		int16 X = ToShort(Location.X / CutStepCm);
+		int16 Y = ToShort(Location.Y / CutStepCm);
+		int16 Z = ToShort(Location.Z);
+		Ar << X << Y << Z;
+		Location = FVector(X * CutStepCm, Y * CutStepCm, Z);
+	}
 
 	void SerializeSpine(FArchive& Ar, TArray<FVector>& Spine)
 	{
@@ -68,13 +83,8 @@ bool FPurpleDeathOp::Decode(const TConstArrayView<uint8> Row, FPurpleDeathOp& Ou
 void FPurpleDeathOp::Serialize(FArchive& Ar)
 {
 	Ar << reinterpret_cast<uint8&>(Type) << Time;
-	if (Type == EPurpleDeathOp::Clock)
+	if (SerializeWithoutId(Ar))
 	{
-		return;
-	}
-	if (Type == EPurpleDeathOp::Cut)
-	{
-		SerializeCuts(Ar);
 		return;
 	}
 	FString IdText = Id.ToString();
@@ -102,6 +112,55 @@ void FPurpleDeathOp::Serialize(FArchive& Ar)
 	default:
 		break;
 	}
+}
+
+bool FPurpleDeathOp::SerializeWithoutId(FArchive& Ar)
+{
+	switch (Type)
+	{
+	case EPurpleDeathOp::Clock:
+		return true;
+	case EPurpleDeathOp::Cut:
+		SerializeCuts(Ar);
+		return true;
+	case EPurpleDeathOp::SpineGrow:
+		Thorn.SerializeGrow(Ar);
+		PurpleDeathTypes::SerializePlace(Ar, Location);
+		return true;
+	case EPurpleDeathOp::SpineAttack:
+		Thorn.SerializeAttack(Ar);
+		return true;
+	case EPurpleDeathOp::SpineDie:
+		Thorn.SerializeDie(Ar);
+		return true;
+	case EPurpleDeathOp::SpineHit:
+		Ar << Thorn.Id;
+		return true;
+	case EPurpleDeathOp::Danger:
+		Ar << bIsDangerous;
+		return true;
+	case EPurpleDeathOp::Reopen:
+		Ar << Location << ReachCm;
+		return true;
+	case EPurpleDeathOp::Devour:
+		SerializePayload(Ar);
+		return true;
+	default:
+		return false;
+	}
+}
+
+void FPurpleDeathOp::SerializePayload(FArchive& Ar)
+{
+	uint16 Num = uint16(FMath::Min<int32>(Payload.Num(), PurpleDeathTypes::MaxPayload));
+	Ar << Num;
+	if (Num > PurpleDeathTypes::MaxPayload)
+	{
+		Ar.SetError();
+		return;
+	}
+	Payload.SetNumZeroed(Num);
+	Ar.Serialize(Payload.GetData(), Num);
 }
 
 void FPurpleDeathOp::SerializeCuts(FArchive& Ar)

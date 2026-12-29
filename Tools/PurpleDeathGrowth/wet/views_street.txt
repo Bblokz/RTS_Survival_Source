@@ -1,0 +1,107 @@
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+2 view 11500 -1700 60 5800 -55 0 90
+4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/fog_off.py
+30.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py find
+31.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 0 -90 700
+31.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+31.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+33.00 shot s0_match_before
+33.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 0 90 700
+33.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+33.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+35.30 shot s0_sun_before
+35.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 1 -90 700
+35.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+35.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+37.60 shot s1_match_before
+37.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 1 90 700
+38.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+38.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+39.90 shot s1_sun_before
+40.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 2 -90 700
+40.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+40.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+42.20 shot s2_match_before
+42.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 2 90 700
+42.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+42.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+44.50 shot s2_sun_before
+44.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 3 -90 700
+45.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+45.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+46.80 shot s3_match_before
+47.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 3 90 700
+47.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+47.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+49.10 shot s3_sun_before
+49.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 4 -90 700
+49.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+49.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+51.40 shot s4_match_before
+51.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 4 90 700
+51.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+52.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+53.70 shot s4_sun_before
+54.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 0 90 700
+54.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 0 90
+54.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 0 -90
+54.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+58.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 0 -90 700
+58.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+58.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+60.00 shot s0_match_after
+60.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 0 90 700
+60.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+60.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+62.30 shot s0_sun_after
+62.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 1 90 700
+62.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 1 90
+63.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 1 -90
+63.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+66.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 1 -90 700
+66.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+66.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+68.60 shot s1_match_after
+68.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 1 90 700
+69.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+69.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+70.90 shot s1_sun_after
+71.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 2 90 700
+71.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 2 90
+71.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 2 -90
+72.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+75.20 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 2 -90 700
+75.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+75.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+77.20 shot s2_match_after
+77.50 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 2 90 700
+77.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+77.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+79.50 shot s2_sun_after
+79.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 3 90 700
+80.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 3 90
+80.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 3 -90
+80.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+83.80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 3 -90 700
+84.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+84.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+85.80 shot s3_match_after
+86.10 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 3 90 700
+86.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+86.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+88.10 shot s3_sun_after
+88.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 4 90 700
+88.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 4 90
+89.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py hit 4 -90
+89.30 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.40 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 4 -90 700
+92.60 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+94.40 shot s4_match_after
+94.70 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/street_hit.py view 4 90 700
+94.90 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+95.00 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.70 shot s4_sun_after
+97.00 quit

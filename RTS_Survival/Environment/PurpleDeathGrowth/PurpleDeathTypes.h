@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "PurpleDeathField.h"
+#include "PurpleDeathSpine.h"
 #include "PurpleDeathTypes.generated.h"
 
 class APurpleDeathOrganism;
@@ -24,7 +25,10 @@ enum class EPurpleDeathTargetKind : uint8
 	Nest,
 	ArteryWeakSpot,
 	Heart,
-	Boil
+	Boil,
+	Scythe,
+	Quill,
+	RootScythe
 };
 
 /** On the wire as one byte; never renumber. */
@@ -41,6 +45,17 @@ enum class EPurpleDeathOp : uint8
 	Surge = 8,
 	// Nothing happened; keeps the guest's growth clock with the host's.
 	Clock = 9,
+	SpineGrow = 10,
+	SpineAttack = 11,
+	SpineDie = 12,
+	// A short spine hurt something; only for the ears.
+	SpineHit = 13,
+	// Switches everything on that only Coop_Paris has.
+	Danger = 14,
+	// Forgets what stood here: a ruin fell and its ground is open now.
+	Reopen = 15,
+	// Bytes of FPurpleDeathDevour, passed on unread.
+	Devour = 16,
 	Count
 };
 
@@ -60,7 +75,10 @@ struct FPurpleDeathOp
 	float SurgeCapCm = 0.f;
 	float Seconds = 0.f;
 	bool bIsVulnerable = false;
+	bool bIsDangerous = false;
 	TArray<FVector> Spine;
+	FPurpleDeathSpineRow Thorn;
+	TArray<uint8> Payload;
 	TArray<FPurpleDeathCut> Cuts;
 
 	void Encode(TArray<uint8>& OutRow);
@@ -70,6 +88,9 @@ struct FPurpleDeathOp
 private:
 	void Serialize(FArchive& Ar);
 	void SerializeCuts(FArchive& Ar);
+	/** @return False for a kind that belongs to a body and carries its name. */
+	bool SerializeWithoutId(FArchive& Ar);
+	void SerializePayload(FArchive& Ar);
 };
 
 /** @brief A nest, an artery or the heart, from its warning until it is a husk. */
@@ -105,6 +126,9 @@ struct FPurpleDeathBody
 	float HealthShare = 1.f;
 	float NextBoilTime = 0.f;
 	bool bHasBeenHit = false;
+	// Host only: health without its root spines, and how many of them are tied to it now.
+	float OwnHealth = 0.f;
+	int32 NumRootsJoined = 0;
 
 	UPROPERTY()
 	TWeakObjectPtr<APurpleDeathTarget> Target;

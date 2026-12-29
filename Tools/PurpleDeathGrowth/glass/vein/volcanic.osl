@@ -1,0 +1,21 @@
+// The black glass of the Ram (../glass_shaders.py VOLCANIC) for Cycles, by day. Local in cm.
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+shader volcanic(point Where = P, float Shimmer = 0.44, float ShimmerScale = 130, float Chips = 0.55, float ChipSize = 34, output color Colour = 0, output normal Nor = N)
+{
+	vector n = normalize(N), Eye = normalize(-I); vector L = vector(Where) * 100;
+	vector Q = L / ChipSize, Bend = 0; float Sum = 0.0001; vector I0 = floor(Q - 0.5);
+	for (int i = 0; i < 8; i++)
+	{
+		vector C = I0 + vector(i % 2, (i / 2) % 2, i / 4); vector H = noise("hash", C); vector To = Q - C - 0.25 - 0.5 * H; float l = length(To), w = exp(-15 * l);
+		float Broke = ss(0.35, 0.60, H[0]) * (H[1] > 0.5 ? 1 : -0.7);
+		Bend += w * To * Broke * (1 + 0.30 * cos(l * 38 + 5 * H[2]) * ss(0.15, 0.40, l) * clamp(To[0] * (H[2] - 0.5) * 9 + To[1] * 2.5, 0, 1)); Sum += w;
+	}
+	Bend *= Chips / Sum; Nor = normalize(n + Bend - n * dot(Bend, n));
+	vector S = L / ShimmerScale; S += 0.9 * vector(sin(S[1] * 1.7 + 0.3), sin(S[2] * 1.7 + 1.9), sin(S[0] * 1.7 + 4.1));
+	float Thick = 0.5 + 0.5 * sin(S[0] * 2.1 + 1.3 * sin(S[1] * 1.6 + S[2])) * cos(S[2] * 1.3 - S[1] * 0.8), Turned = 1 - clamp(dot(Nor, Eye), 0, 1), Film = 0.46 * Thick + 0.85 * Turned;
+	color Violet = color(0.105, 0.050, 0.150), Teal = color(0.040, 0.130, 0.135), Gold = color(0.21, 0.155, 0.065);
+	color Oil = Teal * mix(0.22, 1.0, ss(0.12, 0.42, Film)); Oil = mix(Oil, Violet, ss(0.44, 0.60, Film)); Oil = mix(Oil, Gold, ss(0.68, 0.84, Film)); Oil = mix(Oil, Teal, ss(0.92, 1.12, Film));
+	float Streak = 0.5 + 0.5 * sin(S[1] * 2.9 + 1.6 * sin(S[0] * 1.3 + 2 * S[2]));
+	Oil *= clamp(0.10 + 0.95 * ss(0.52, 0.95, Streak) + 0.70 * ss(0.35, 0.80, Turned), 0, 1);
+	Colour = color(0.006, 0.004, 0.008) + Oil * Shimmer;
+}

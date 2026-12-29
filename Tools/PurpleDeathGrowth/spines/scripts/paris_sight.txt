@@ -1,0 +1,34 @@
+# Can quills see a parked tank in the streets of Paris? 8 Panzer IV in the cover, a quill 20 m from each, towards its nest. PD_SPINE attack against blocked.
+1 start
+1.5 exec Log LogPurpleDeathSpines Verbose
+2 danger 1
+2 exec RTS.PurpleDevour.KeepVehicles
+3 nest Nest_Arc 16200 -2700 9000 150
+3 nest Nest_Tower -9000 -10300 9000 150
+3 nest Nest_Invalides -16200 1600 9000 150
+78 unit pz1 1 8344 -1840 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 10332 -2057
+80 spine 3 9526 -227
+78 unit pz2 1 13795 4854 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 14401 2948
+80 spine 3 15748 4426
+78 unit pz3 1 -13839 9213 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 -14431 7302
+80 spine 3 -12480 7744
+78 unit pz4 1 -12153 8496 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 -13165 6771
+80 spine 3 -11165 6756
+78 unit pz5 1 -9557 -2404 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 -11269 -1371
+80 spine 3 -11307 -3371
+78 unit pz6 1 -2785 -5292 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 -4342 -6546
+80 spine 3 -2476 -7268
+78 unit pz7 1 -6801 -2684 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 -7355 -4605
+80 spine 3 -5414 -4125
+78 unit pz8 1 -12130 -2964 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+80 spine 3 -13461 -1471
+80 spine 3 -14088 -3370
+110 report end
+111 quit

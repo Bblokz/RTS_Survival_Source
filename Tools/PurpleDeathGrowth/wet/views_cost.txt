@@ -1,0 +1,237 @@
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/fog_off.py
+2 nest Nest_Arc 16200 -2700 9000 50
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Tower -9000 -10300 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+60 heart Heart -8300 -5000 11000 2000 15000 40
+90.0 view 11500 -1700 60 5800 -55 0 90
+91.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+91.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+92.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+92.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+93.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+93.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+94.7 shot worst_old
+95.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+95.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+96.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+96.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+97.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+97.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+97.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+98.8 shot worst_ground
+99.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+99.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 11500 -1700 14000
+100.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+100.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+101.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+101.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+101.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+101.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+102.9 shot worst_noskirt
+103.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+103.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 11500 -1700 14000
+104.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+104.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+104.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+104.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+104.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+104.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+104.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+105.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+105.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+105.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+105.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+105.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+107.0 shot worst_live
+107.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+107.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+111.4 measure worst_old1 200
+118.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+119.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 11500 -1700 14000
+122.9 measure worst_live1 200
+130.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+130.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 11500 -1700 14000
+134.4 measure worst_noskirt1 200
+141.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+142.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+145.9 measure worst_ground1 200
+153.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+153.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+157.4 measure worst_ground2 200
+164.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+165.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 11500 -1700 14000
+168.9 measure worst_noskirt2 200
+176.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+176.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 11500 -1700 14000
+180.4 measure worst_live2 200
+187.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+188.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+191.9 measure worst_old2 200
+199.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+199.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 11500 -1700 14000
+203.4 measure worst_live3 200
+210.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+211.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+214.9 measure worst_old3 200
+222.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+222.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+226.4 measure worst_ground3 200
+233.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+234.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 11500 -1700 14000
+237.9 measure worst_noskirt3 200
+245.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+245.9 view 14900 -3600 60 5200 -52 160 90
+246.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+247.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+247.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+248.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+249.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+250.6 shot normal_old
+251.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+251.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+252.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+252.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+253.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+253.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+254.7 shot normal_ground
+255.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+255.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 13900 -4760 6000 houses=15
+256.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+256.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+257.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+257.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+257.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+258.8 shot normal_noskirt
+259.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+259.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 13900 -4760 6000 houses=15
+260.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+260.9 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+261.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+261.1 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+261.2 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+261.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+262.9 shot normal_live
+263.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+263.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+267.3 measure normal_old1 200
+274.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+275.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 13900 -4760 6000 houses=15
+278.8 measure normal_live1 200
+286.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+286.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 13900 -4760 6000 houses=15
+290.3 measure normal_noskirt1 200
+297.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+298.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+301.8 measure normal_ground1 200
+309.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+309.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+313.3 measure normal_ground2 200
+320.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+321.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 13900 -4760 6000 houses=15
+324.8 measure normal_noskirt2 200
+332.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+332.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 13900 -4760 6000 houses=15
+336.3 measure normal_live2 200
+343.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+344.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+347.8 measure normal_old2 200
+355.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+355.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats on 13900 -4760 6000 houses=15
+359.3 measure normal_live3 200
+366.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py old
+367.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+370.8 measure normal_old3 200
+378.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+378.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 13900 -4760 6000 houses=15
+382.3 measure normal_ground3 200
+389.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/swap.py live
+390.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats noskirt 13900 -4760 6000 houses=15
+393.8 measure normal_noskirt3 200
+401.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/cost_look.py coats off 11500 -1700 14000
+401.8 view -9314 -6760 20 3000 -55 270 80
+402.8 spine 1 -9314 -6714
+415.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py make -9314 -6760 6
+416.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py plain
+417.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+417.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+417.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+417.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+417.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+417.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+419.4 shot cracks_plain
+419.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py light
+420.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+420.4 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+420.5 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+420.6 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+420.7 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+420.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/rest.py 2
+422.4 shot cracks_light
+422.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py plain
+425.8 measure cracks_plain1 200
+433.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py light
+436.3 measure cracks_light1 200
+443.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py light
+446.8 measure cracks_light2 200
+454.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py plain
+457.3 measure cracks_plain2 200
+464.8 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py plain
+467.8 measure cracks_plain3 200
+475.3 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/crack_cost.py light
+478.3 measure cracks_light3 200
+485.8 quit

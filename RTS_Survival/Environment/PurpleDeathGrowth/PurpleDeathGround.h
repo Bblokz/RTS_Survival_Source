@@ -10,6 +10,7 @@ struct FHitResult;
 class FPurpleDeathField;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UTexture2D;
 struct FPurpleDeathCell;
 
@@ -47,6 +48,29 @@ public:
 	// Paints this place in the next update, before its turn: a shell hole has to be there at once.
 	void PaintSoon(const FPurpleDeathField& Field, const FVector2D& Location, float RadiusCm);
 
+	/** @brief Makes one of the parts that are still missing, to spread the work. @return False when there was none. */
+	bool MakeNextPart();
+
+	/** @brief The wet cover of a dangerous growth; a look that does not exist yet leaves the plain one. */
+	void SetIsWet(bool bIsWet);
+
+	/**
+	 * @brief A material on something else that reads the same field as the cover, for instance rubble that lies in it.
+	 * @param Name Name of the material in the folder of the growth.
+	 * @return One shared instance for each name, kept up to date by this actor; null without a cover or without the material.
+	 */
+	UMaterialInstanceDynamic* GetFieldMaterial(const TCHAR* Name);
+
+	/**
+	 * @brief Dried cover thins out slowly in the picture, while its ground is free for a neighbour at once.
+	 * @param Painted What the picture shows in a cell.
+	 * @param Now What the growth says there.
+	 * @param Time Growth time.
+	 * @return Whether the picture keeps what it shows. A shell hole goes at once: it never dried.
+	 */
+	static bool GetKeepsDryCoat(const FPurpleDeathTexel& Painted, const FPurpleDeathTexel& Now, float Time);
+	FPurpleDeathTexel GetPainted(int32 Cell) const { return M_Pixels.IsValidIndex(Cell) ? M_Pixels[Cell] : FPurpleDeathTexel(); }
+
 	int32 GetNumTiles() const;
 	int32 GetNumDetails() const { return M_NumDetails; }
 	int32 GetNumWallDetails() const { return M_NumWallDetails; }
@@ -64,6 +88,10 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> M_Materials;
+
+	// Worn by things that are not part of the cover. A list of its own: the one above is made anew with the cover.
+	UPROPERTY()
+	TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> M_SharedMaterials;
 
 	// What the texture holds now, to leave tiles alone that did not change.
 	TArray<FPurpleDeathTexel> M_Pixels;
@@ -85,9 +113,17 @@ private:
 	int32 M_WallTracesLeft = 0;
 	int32 M_LastPaintedTiles = 0;
 	float M_TimeOffset = MAX_flt;
+	float M_Now = 0.f;
+	// When the last dry coat that is kept may go; far away without one.
+	float M_CoatEnd = MAX_flt;
+	bool bM_IsWet = false;
+	bool bM_HasTiles = false;
 
 	void SetupTiles();
-	void SetupDetails();
+	void AddDetailKind(int32 Kind);
+	UMaterialInterface* FindCoverMaterial(const TCHAR* Wet, const TCHAR* Plain) const;
+	void SetFieldParameters() const;
+	void SetFieldParametersOn(UMaterialInstanceDynamic& Material) const;
 	void Resize(const FPurpleDeathField& Field);
 	void SetTimeOffset(float Offset);
 	void Sweep(const FPurpleDeathField& Field, TArray<int32>& OutChanged);

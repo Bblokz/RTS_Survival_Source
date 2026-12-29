@@ -8,7 +8,8 @@
 
 namespace PurpleDeathGrowthState
 {
-	constexpr uint8 Version = 1;
+	constexpr uint8 Version = 3;
+	constexpr int32 MaxDevourBytes = 1024 * 1024;
 	constexpr int32 MaxBodies = 32;
 	// 512 x 512 cells at the most.
 	constexpr int32 MaxFieldBytes = 8 * 1024 * 1024;
@@ -48,6 +49,17 @@ void UPurpleDeathGrowthSubsystem::CaptureState(TArray<uint8>& Out) const
 		NumFieldBytes = 0;
 	}
 	Writer << NumFieldBytes << Packed;
+	bool bDangerous = bM_IsDangerous;
+	Writer << bDangerous;
+	if (not bDangerous)
+	{
+		return;
+	}
+	FPurpleDeathSpineSet Spines = M_Spines;
+	Spines.Serialize(Writer);
+	TArray<uint8> Devoured;
+	M_Devour.Capture(Devoured, M_Time);
+	Writer << Devoured;
 }
 
 bool UPurpleDeathGrowthSubsystem::ApplyState(const TConstArrayView<uint8> State)
@@ -91,6 +103,19 @@ bool UPurpleDeathGrowthSubsystem::ApplyState(const TConstArrayView<uint8> State)
 			return false;
 		}
 	}
+	bool bDangerous = false;
+	FPurpleDeathSpineSet Spines;
+	TArray<uint8> Devoured;
+	Reader << bDangerous;
+	if (bDangerous)
+	{
+		Spines.Serialize(Reader);
+		Reader << Devoured;
+	}
+	if (Reader.IsError() || Devoured.Num() > MaxDevourBytes)
+	{
+		return false;
+	}
 	// Only now is anything of the old picture thrown away.
 	for (const FPurpleDeathBody& Old : M_Bodies)
 	{
@@ -106,6 +131,15 @@ bool UPurpleDeathGrowthSubsystem::ApplyState(const TConstArrayView<uint8> State)
 	// What the state tells already happened.
 	M_PendingCues.Reset();
 	PrepareWorld();
+	if (bDangerous != bM_IsDangerous)
+	{
+		ApplyDanger(bDangerous);
+	}
+	if (bDangerous)
+	{
+		TakeSpines(MoveTemp(Spines));
+		M_Devour.Restore(*this, Devoured, M_Time);
+	}
 	for (FPurpleDeathBody& Body : M_Bodies)
 	{
 		SpawnOrganism(Body);

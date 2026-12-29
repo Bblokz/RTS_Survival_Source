@@ -1,0 +1,114 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+// ChassisAnimInstance.h uses timers without including them.
+#include "TimerManager.h"
+#include "RTS_Survival/Units/Tanks/ChassisAnimationBase/ChassisAnimInstance.h"
+#include "PDVehicleLegsAnimInstance.generated.h"
+
+struct FAnimInstanceProxy;
+
+/**
+ * @brief Set as the anim class of the chassis mesh of a vehicle that walks or rows (Quill Walker, Ram), without an
+ * Animation Blueprint. Hand it to InitTrackedTank like any chassis anim instance.
+ * It is no tracked instance on purpose: that one reports an error on every movement update without track materials.
+ */
+UCLASS(Blueprintable, BlueprintType)
+class RTS_SURVIVAL_API UPDVehicleLegsAnimInstance : public UChassisAnimInstance
+{
+	GENERATED_BODY()
+
+public:
+	/**
+	 * @brief Rears up and stabs or rams, so the hit can be timed to land with the body.
+	 * @param WorldTarget Where the claws and the body stab at.
+	 * @param Seconds Whole move; the stab lands at GetLungeHitFraction of it.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void PlayLunge(FVector WorldTarget, float Seconds);
+
+	/** Plants the claws wide and sinks for a shot; false stands up again. */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void SetBraced(bool bBraced);
+
+	/** @return True once the claws stand wide and the body has sunk. */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	bool GetIsBraceSettled() const;
+
+	/**
+	 * @brief Lets a shot go through the body into the legs.
+	 * @param Strength 1 is a normal shot of this creature.
+	 * @param WorldDirection Where the shot pushes the body; zero pushes it straight back.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void PlayRecoil(float Strength, FVector WorldDirection = FVector::ZeroVector);
+
+	/**
+	 * @brief The legs give way on one side, and the creature topples and curls up. Without legs it slams down on its belly.
+	 * @param WorldPush Where the last hit pushed it, so it falls that way. Zero lets it choose.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void StartDeath(FVector WorldPush = FVector::ZeroVector);
+
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	static float GetLungeHitFraction();
+
+	/**
+	 * @brief Jumps onto a vehicle, hooks its claws round the hull and works its sting into the roof until StopGrab.
+	 * The mesh does the jump by itself while the unit stands still. As soon as GetIsOnGrabTarget, put the unit at
+	 * GetGrabPlace and attach it to the vehicle, so that its shapes and its health bar ride along.
+	 * @param Target A vehicle with a hull that shells can hit, not much further away than the creature is long.
+	 * @return False when it finds no hold there, or is already busy.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	bool StartGrab(AActor* Target);
+
+	/**
+	 * @brief Lets go. Alive and GetIsOnGrabTarget: first detach the unit and put it on free ground beside the vehicle, the
+	 * creature then jumps to where the unit stands. Before that moment leave the unit where it is: it stays or jumps back.
+	 * Dead: detach the unit and leave it in its place, the creature falls off the vehicle.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void StopGrab(bool bDead);
+
+	/** @return 0 until the first claw holds, 1 once all have hooked in and the sting is through; 0 when it lets go. */
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	float GetGrabFraction() const;
+
+	/** @return How deep the sting is in the roof, from 0 to 1. It pumps slowly, so damage can follow it. */
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	float GetGrabStingDepth() const;
+
+	/** @return True from the landing on the vehicle until it jumps off or dies. */
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	bool GetIsOnGrabTarget() const;
+
+	/** @return True from the crouch before the jump until it stands on the ground again. */
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	bool GetIsGrabbing() const;
+
+	/** @return Where the mesh of the unit belongs while it sits on the vehicle. */
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	FTransform GetGrabPlace() const;
+
+	/** @param Weight Of what it carries high on its back, from 0 to 1: the walk gets slower and sways. */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void SetCarriedWeight(float Weight);
+
+	/**
+	 * @brief Presses its body down, pumps its sac and lobs a pod. Brace it first. Start the tube at the same moment.
+	 * @param WorldDirection Where the pod goes.
+	 * @param Seconds The whole throw; the pod leaves at GetThrowReleaseFraction of it.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void PlayThrow(FVector WorldDirection, float Seconds);
+
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Legs")
+	static float GetThrowReleaseFraction();
+
+protected:
+	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
+	virtual void NativeInitializeAnimation() override;
+};

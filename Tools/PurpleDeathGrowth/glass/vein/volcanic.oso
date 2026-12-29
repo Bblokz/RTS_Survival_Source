@@ -1,0 +1,612 @@
+OpenShadingLanguage 1.00
+# Compiled by oslc 1.13.0.1dev
+# options: -o C:\Users\basbl\AppData\Local\Temp\tmprjp77lxh.oso -ID:\Blender\BlenderSoftware\4.0\4.0\scripts\addons\cycles\shader
+shader volcanic
+param	point	Where	0 0 0		%read{5,5} %write{0,0} %initexpr
+param	float	Shimmer	0.439999998		%read{234,234} %write{2147483647,-1}
+param	float	ShimmerScale	130		%read{96,96} %write{2147483647,-1}
+param	float	Chips	0.550000012		%read{89,89} %write{2147483647,-1}
+param	float	ChipSize	34		%read{7,7} %write{2147483647,-1}
+oparam	color	Colour	0 0 0		%read{2147483647,-1} %write{235,235}
+oparam	normal	Nor	0 0 0		%read{131,131} %write{1,95} %initexpr
+global	point	P	%read{0,0} %write{2147483647,-1}
+global	vector	I	%read{3,3} %write{2147483647,-1}
+global	normal	N	%read{1,2} %write{2147483647,-1}
+local	float	___361_t	%read{14,225} %write{14,223}
+local	vector	n	%read{91,93} %write{2,2}
+local	vector	Eye	%read{131,131} %write{4,4}
+local	vector	L	%read{7,96} %write{6,6}
+local	vector	Q	%read{10,88} %write{7,7}
+local	vector	Bend	%read{14,92} %write{8,90}
+local	float	Sum	%read{14,89} %write{9,88}
+local	vector	I0	%read{14,88} %write{11,11}
+local	int	___362_i	%read{14,88} %write{13,88}
+local	vector	___363_C	%read{14,88} %write{14,88}
+local	vector	___363_H	%read{14,88} %write{14,88}
+local	vector	___363_To	%read{14,88} %write{14,88}
+local	float	___363_l	%read{14,88} %write{14,88}
+local	float	___363_w	%read{14,88} %write{14,88}
+local	float	___363_Broke	%read{14,88} %write{14,88}
+local	vector	S	%read{97,195} %write{96,111}
+local	float	Thick	%read{136,136} %write{130,130}
+local	float	Turned	%read{137,218} %write{135,135}
+local	float	Film	%read{143,180} %write{138,138}
+local	color	Violet	%read{166,166} %write{139,139}
+local	color	Teal	%read{154,190} %write{140,140}
+local	color	Gold	%read{178,178} %write{141,141}
+local	color	Oil	%read{166,234} %write{154,233}
+local	float	Streak	%read{205,205} %write{203,203}
+temp	vector	$tmp1	%read{4,4} %write{3,3}
+temp	vector	$tmp2	%read{6,6} %write{5,5}
+const	float	$const2	100		%read{6,6} %write{2147483647,-1}
+const	int	$const3	0		%read{8,193} %write{2147483647,-1}
+const	float	$const4	0.0001		%read{9,9} %write{2147483647,-1}
+const	float	$const5	0.5		%read{10,203} %write{2147483647,-1}
+temp	vector	$tmp3	%read{11,11} %write{10,10}
+const	int	$const6	8		%read{14,14} %write{2147483647,-1}
+temp	int	$tmp4	%read{14,88} %write{14,88}
+temp	int	$tmp5	%read{12,88} %write{13,88}
+temp	vector	$tmp6	%read{14,88} %write{14,88}
+const	int	$const7	2		%read{16,195} %write{2147483647,-1}
+temp	int	$tmp7	%read{14,88} %write{14,88}
+temp	float	$tmp8	%read{14,88} %write{14,88}
+temp	int	$tmp9	%read{14,88} %write{14,88}
+temp	int	$tmp10	%read{14,88} %write{14,88}
+temp	float	$tmp11	%read{14,88} %write{14,88}
+const	int	$const8	4		%read{21,21} %write{2147483647,-1}
+temp	int	$tmp12	%read{14,88} %write{14,88}
+temp	float	$tmp13	%read{14,88} %write{14,88}
+const	string	$const9	"hash"		%read{25,25} %write{2147483647,-1}
+temp	vector	$tmp14	%read{14,88} %write{14,88}
+const	float	$const10	0.25		%read{27,27} %write{2147483647,-1}
+temp	vector	$tmp15	%read{14,88} %write{14,88}
+temp	vector	$tmp16	%read{14,88} %write{14,88}
+temp	float	$tmp17	%read{14,88} %write{14,88}
+const	float	$const12	-15		%read{31,31} %write{2147483647,-1}
+temp	float	$tmp18	%read{14,88} %write{14,88}
+const	float	$const13	0.35		%read{35,219} %write{2147483647,-1}
+const	float	$const14	0.6		%read{36,157} %write{2147483647,-1}
+temp	float	$tmp19	%read{14,88} %write{14,88}
+const	string	$const15	"ss"		%read{34,217} %write{2147483647,-1}
+temp	float	$tmp20	%read{14,88} %write{14,88}
+temp	float	$tmp21	%read{14,88} %write{14,88}
+temp	float	$tmp22	%read{14,88} %write{14,88}
+const	float	$const16	0		%read{40,232} %write{2147483647,-1}
+const	int	$const17	1		%read{45,191} %write{2147483647,-1}
+const	float	$const18	1		%read{39,231} %write{2147483647,-1}
+const	string	$const19	"clamp"		%read{38,230} %write{2147483647,-1}
+temp	float	$tmp23	%read{14,88} %write{14,88}
+temp	float	$tmp24	%read{14,88} %write{14,88}
+temp	float	$tmp25	%read{14,88} %write{14,88}
+const	float	$const21	2		%read{42,225} %write{2147483647,-1}
+temp	float	$tmp26	%read{14,88} %write{14,88}
+const	float	$const22	3		%read{43,226} %write{2147483647,-1}
+temp	float	$tmp27	%read{14,88} %write{14,88}
+temp	float	$tmp28	%read{14,88} %write{14,88}
+temp	int	$tmp29	%read{14,88} %write{14,88}
+const	float	$const23	-0.7		%read{49,49} %write{2147483647,-1}
+temp	vector	$tmp30	%read{14,88} %write{14,88}
+temp	vector	$tmp31	%read{14,88} %write{14,88}
+const	float	$const24	0.3		%read{58,99} %write{2147483647,-1}
+temp	float	$tmp32	%read{14,88} %write{14,88}
+temp	float	$tmp33	%read{14,88} %write{14,88}
+const	float	$const26	38		%read{53,53} %write{2147483647,-1}
+temp	float	$tmp34	%read{14,88} %write{14,88}
+temp	float	$tmp35	%read{14,88} %write{14,88}
+const	float	$const28	5		%read{55,55} %write{2147483647,-1}
+temp	float	$tmp36	%read{14,88} %write{14,88}
+temp	float	$tmp37	%read{14,88} %write{14,88}
+temp	float	$tmp38	%read{14,88} %write{14,88}
+const	float	$const29	0.15		%read{60,61} %write{2147483647,-1}
+const	float	$const30	0.4		%read{61,61} %write{2147483647,-1}
+temp	float	$tmp39	%read{14,88} %write{14,88}
+temp	float	$tmp40	%read{14,88} %write{14,88}
+temp	float	$tmp41	%read{14,88} %write{14,88}
+temp	float	$tmp42	%read{14,88} %write{14,88}
+temp	float	$tmp43	%read{14,88} %write{14,88}
+temp	float	$tmp44	%read{14,88} %write{14,88}
+temp	float	$tmp45	%read{14,88} %write{14,88}
+temp	float	$tmp46	%read{14,88} %write{14,88}
+temp	float	$tmp47	%read{14,88} %write{14,88}
+temp	float	$tmp48	%read{14,88} %write{14,88}
+temp	float	$tmp49	%read{14,88} %write{14,88}
+temp	float	$tmp50	%read{14,88} %write{14,88}
+temp	float	$tmp51	%read{14,88} %write{14,88}
+temp	float	$tmp52	%read{14,88} %write{14,88}
+const	float	$const32	9		%read{75,75} %write{2147483647,-1}
+temp	float	$tmp53	%read{14,88} %write{14,88}
+const	float	$const33	2.5		%read{77,77} %write{2147483647,-1}
+temp	float	$tmp54	%read{14,88} %write{14,88}
+temp	float	$tmp55	%read{14,88} %write{14,88}
+temp	float	$tmp56	%read{14,88} %write{14,88}
+temp	float	$tmp57	%read{14,88} %write{14,88}
+temp	float	$tmp58	%read{14,88} %write{14,88}
+temp	vector	$tmp59	%read{14,88} %write{14,88}
+temp	int	$tmp60	%read{2147483647,-1} %write{14,88}
+temp	float	$tmp61	%read{90,90} %write{89,89}
+temp	vector	$tmp62	%read{94,94} %write{91,91}
+temp	float	$tmp63	%read{93,93} %write{92,92}
+temp	vector	$tmp64	%read{94,94} %write{93,93}
+temp	vector	$tmp65	%read{95,95} %write{94,94}
+const	float	$const34	0.9		%read{110,110} %write{2147483647,-1}
+temp	vector	$tmp66	%read{110,110} %write{109,109}
+temp	float	$tmp67	%read{109,109} %write{100,100}
+temp	float	$tmp68	%read{98,98} %write{97,97}
+const	float	$const35	1.7		%read{98,106} %write{2147483647,-1}
+temp	float	$tmp69	%read{99,99} %write{98,98}
+temp	float	$tmp70	%read{100,100} %write{99,99}
+temp	float	$tmp71	%read{109,109} %write{104,104}
+temp	float	$tmp72	%read{102,102} %write{101,101}
+temp	float	$tmp73	%read{103,103} %write{102,102}
+const	float	$const36	1.9		%read{103,103} %write{2147483647,-1}
+temp	float	$tmp74	%read{104,104} %write{103,103}
+temp	float	$tmp75	%read{109,109} %write{108,108}
+temp	float	$tmp76	%read{106,106} %write{105,105}
+temp	float	$tmp77	%read{107,107} %write{106,106}
+const	float	$const37	4.1		%read{107,107} %write{2147483647,-1}
+temp	float	$tmp78	%read{108,108} %write{107,107}
+temp	vector	$tmp79	%read{111,111} %write{110,110}
+temp	float	$tmp80	%read{122,122} %write{121,121}
+temp	float	$tmp81	%read{113,113} %write{112,112}
+const	float	$const38	2.1		%read{113,113} %write{2147483647,-1}
+temp	float	$tmp82	%read{120,120} %write{113,113}
+const	float	$const39	1.3		%read{119,194} %write{2147483647,-1}
+temp	float	$tmp83	%read{119,119} %write{118,118}
+temp	float	$tmp84	%read{115,115} %write{114,114}
+const	float	$const40	1.6		%read{115,199} %write{2147483647,-1}
+temp	float	$tmp85	%read{117,117} %write{115,115}
+temp	float	$tmp86	%read{117,117} %write{116,116}
+temp	float	$tmp87	%read{118,118} %write{117,117}
+temp	float	$tmp88	%read{120,120} %write{119,119}
+temp	float	$tmp89	%read{121,121} %write{120,120}
+temp	float	$tmp90	%read{129,129} %write{122,122}
+temp	float	$tmp91	%read{129,129} %write{128,128}
+temp	float	$tmp92	%read{124,124} %write{123,123}
+temp	float	$tmp93	%read{127,127} %write{124,124}
+temp	float	$tmp94	%read{126,126} %write{125,125}
+const	float	$const41	0.8		%read{126,219} %write{2147483647,-1}
+temp	float	$tmp95	%read{127,127} %write{126,126}
+temp	float	$tmp96	%read{128,128} %write{127,127}
+temp	float	$tmp97	%read{130,130} %write{129,129}
+temp	float	$tmp98	%read{135,135} %write{134,134}
+temp	float	$tmp99	%read{133,133} %write{131,131}
+temp	float	$tmp100	%read{134,134} %write{133,133}
+const	float	$const42	0.46		%read{136,136} %write{2147483647,-1}
+temp	float	$tmp101	%read{138,138} %write{136,136}
+const	float	$const43	0.85		%read{137,137} %write{2147483647,-1}
+temp	float	$tmp102	%read{138,138} %write{137,137}
+const	color	$const44	0.105 0.05 0.15		%read{139,139} %write{2147483647,-1}
+const	color	$const45	0.04 0.13 0.135		%read{140,140} %write{2147483647,-1}
+const	color	$const46	0.21 0.155 0.065		%read{141,141} %write{2147483647,-1}
+temp	float	$tmp103	%read{154,154} %write{153,153}
+const	float	$const47	0.22		%read{153,153} %write{2147483647,-1}
+temp	float	$tmp104	%read{153,153} %write{152,152}
+const	float	$const48	0.12		%read{143,144} %write{2147483647,-1}
+const	float	$const49	0.42		%read{144,144} %write{2147483647,-1}
+temp	float	$tmp105	%read{145,145} %write{143,143}
+temp	float	$tmp106	%read{145,145} %write{144,144}
+temp	float	$tmp107	%read{147,147} %write{145,145}
+temp	float	$tmp108	%read{148,148} %write{147,147}
+temp	float	$tmp109	%read{152,152} %write{149,149}
+temp	float	$tmp110	%read{151,151} %write{150,150}
+temp	float	$tmp111	%read{152,152} %write{151,151}
+temp	float	$tmp112	%read{166,166} %write{165,165}
+const	float	$const50	0.44		%read{156,157} %write{2147483647,-1}
+temp	float	$tmp113	%read{158,158} %write{156,156}
+temp	float	$tmp114	%read{158,158} %write{157,157}
+temp	float	$tmp115	%read{160,160} %write{158,158}
+temp	float	$tmp116	%read{161,161} %write{160,160}
+temp	float	$tmp117	%read{165,165} %write{162,162}
+temp	float	$tmp118	%read{164,164} %write{163,163}
+temp	float	$tmp119	%read{165,165} %write{164,164}
+temp	float	$tmp120	%read{178,178} %write{177,177}
+const	float	$const51	0.68		%read{168,169} %write{2147483647,-1}
+const	float	$const52	0.84		%read{169,169} %write{2147483647,-1}
+temp	float	$tmp121	%read{170,170} %write{168,168}
+temp	float	$tmp122	%read{170,170} %write{169,169}
+temp	float	$tmp123	%read{172,172} %write{170,170}
+temp	float	$tmp124	%read{173,173} %write{172,172}
+temp	float	$tmp125	%read{177,177} %write{174,174}
+temp	float	$tmp126	%read{176,176} %write{175,175}
+temp	float	$tmp127	%read{177,177} %write{176,176}
+temp	float	$tmp128	%read{190,190} %write{189,189}
+const	float	$const53	0.92		%read{180,181} %write{2147483647,-1}
+const	float	$const54	1.12		%read{181,181} %write{2147483647,-1}
+temp	float	$tmp129	%read{182,182} %write{180,180}
+temp	float	$tmp130	%read{182,182} %write{181,181}
+temp	float	$tmp131	%read{184,184} %write{182,182}
+temp	float	$tmp132	%read{185,185} %write{184,184}
+temp	float	$tmp133	%read{189,189} %write{186,186}
+temp	float	$tmp134	%read{188,188} %write{187,187}
+temp	float	$tmp135	%read{189,189} %write{188,188}
+temp	float	$tmp136	%read{202,202} %write{201,201}
+temp	float	$tmp137	%read{192,192} %write{191,191}
+const	float	$const55	2.9		%read{192,192} %write{2147483647,-1}
+temp	float	$tmp138	%read{200,200} %write{192,192}
+temp	float	$tmp139	%read{199,199} %write{198,198}
+temp	float	$tmp140	%read{194,194} %write{193,193}
+temp	float	$tmp141	%read{197,197} %write{194,194}
+temp	float	$tmp142	%read{196,196} %write{195,195}
+temp	float	$tmp143	%read{197,197} %write{196,196}
+temp	float	$tmp144	%read{198,198} %write{197,197}
+temp	float	$tmp145	%read{200,200} %write{199,199}
+temp	float	$tmp146	%read{201,201} %write{200,200}
+temp	float	$tmp147	%read{203,203} %write{202,202}
+temp	float	$tmp148	%read{233,233} %write{232,232}
+const	float	$const56	0.1		%read{216,216} %write{2147483647,-1}
+const	float	$const57	0.95		%read{206,215} %write{2147483647,-1}
+temp	float	$tmp149	%read{215,215} %write{214,214}
+const	float	$const58	0.52		%read{205,206} %write{2147483647,-1}
+temp	float	$tmp150	%read{207,207} %write{205,205}
+temp	float	$tmp151	%read{207,207} %write{206,206}
+temp	float	$tmp152	%read{209,209} %write{207,207}
+temp	float	$tmp153	%read{210,210} %write{209,209}
+temp	float	$tmp154	%read{214,214} %write{211,211}
+temp	float	$tmp155	%read{213,213} %write{212,212}
+temp	float	$tmp156	%read{214,214} %write{213,213}
+temp	float	$tmp157	%read{216,216} %write{215,215}
+temp	float	$tmp158	%read{229,229} %write{216,216}
+const	float	$const59	0.7		%read{228,228} %write{2147483647,-1}
+temp	float	$tmp159	%read{228,228} %write{227,227}
+temp	float	$tmp160	%read{220,220} %write{218,218}
+temp	float	$tmp161	%read{220,220} %write{219,219}
+temp	float	$tmp162	%read{222,222} %write{220,220}
+temp	float	$tmp163	%read{223,223} %write{222,222}
+temp	float	$tmp164	%read{227,227} %write{224,224}
+temp	float	$tmp165	%read{226,226} %write{225,225}
+temp	float	$tmp166	%read{227,227} %write{226,226}
+temp	float	$tmp167	%read{229,229} %write{228,228}
+temp	float	$tmp168	%read{231,231} %write{229,229}
+temp	float	$tmp169	%read{232,232} %write{231,231}
+const	color	$const60	0.006 0.004 0.008		%read{235,235} %write{2147483647,-1}
+temp	color	$tmp171	%read{235,235} %write{234,234}
+code Where
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:3
+# shader volcanic(point Where = P, float Shimmer = 0.44, float ShimmerScale = 130, float Chips = 0.55, float ChipSize = 34, output color Colour = 0, output normal Nor = N)
+	assign		Where P 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{3} %argrw{"wr"}
+code Nor
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:3
+# shader volcanic(point Where = P, float Shimmer = 0.44, float ShimmerScale = 130, float Chips = 0.55, float ChipSize = 34, output color Colour = 0, output normal Nor = N)
+	assign		Nor N 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{3} %argrw{"wr"}
+code ___main___
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:5
+# 	vector n = normalize(N), Eye = normalize(-I); vector L = vector(Where) * 100;
+	normalize	n N 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{5} %argrw{"wr"}
+	neg		$tmp1 I 	%argrw{"wr"}
+	normalize	Eye $tmp1 	%argrw{"wr"}
+	assign		$tmp2 Where 	%argrw{"wr"}
+	mul		L $tmp2 $const2 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:6
+# 	vector Q = L / ChipSize, Bend = 0; float Sum = 0.0001; vector I0 = floor(Q - 0.5);
+	div		Q L ChipSize 	%line{6} %argrw{"wrr"}
+	assign		Bend $const3 	%argrw{"wr"}
+	assign		Sum $const4 	%argrw{"wr"}
+	sub		$tmp3 Q $const5 	%argrw{"wrr"}
+	floor		I0 $tmp3 	%argrw{"wr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:7
+# 	for (int i = 0; i < 8; i++)
+	for		$tmp5 14 16 87 89 	%line{7} %argrw{"r"}
+	assign		___362_i $const3 	%argrw{"wr"}
+	lt		$tmp4 ___362_i $const6 	%argrw{"wrr"}
+	neq		$tmp5 $tmp4 $const3 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:9
+# 		vector C = I0 + vector(i % 2, (i / 2) % 2, i / 4); vector H = noise("hash", C); vector To = Q - C - 0.25 - 0.5 * H; float l = length(To), w = exp(-15 * l);
+	mod		$tmp7 ___362_i $const7 	%line{9} %argrw{"wrr"}
+	assign		$tmp8 $tmp7 	%argrw{"wr"}
+	div		$tmp9 ___362_i $const7 	%argrw{"wrr"}
+	mod		$tmp10 $tmp9 $const7 	%argrw{"wrr"}
+	assign		$tmp11 $tmp10 	%argrw{"wr"}
+	div		$tmp12 ___362_i $const8 	%argrw{"wrr"}
+	assign		$tmp13 $tmp12 	%argrw{"wr"}
+	vector		$tmp6 $tmp8 $tmp11 $tmp13 	%argrw{"wrrr"}
+	add		___363_C I0 $tmp6 	%argrw{"wrr"}
+	noise		___363_H $const9 ___363_C 	%argrw{"wrr"}
+	sub		$tmp14 Q ___363_C 	%argrw{"wrr"}
+	sub		$tmp15 $tmp14 $const10 	%argrw{"wrr"}
+	mul		$tmp16 $const5 ___363_H 	%argrw{"wrr"}
+	sub		___363_To $tmp15 $tmp16 	%argrw{"wrr"}
+	length		___363_l ___363_To 	%argrw{"wr"}
+	mul		$tmp17 $const12 ___363_l 	%argrw{"wrr"}
+	exp		___363_w $tmp17 	%argrw{"wr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:10
+# 		float Broke = ss(0.35, 0.60, H[0]) * (H[1] > 0.5 ? 1 : -0.7);
+	compref		$tmp19 ___363_H $const3 	%line{10} %argrw{"wrr"}
+	functioncall	$const15 45 	%argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp20 $tmp19 $const13 	%line{2} %argrw{"wrr"}
+	sub		$tmp21 $const14 $const13 	%argrw{"wrr"}
+	div		$tmp22 $tmp20 $tmp21 	%argrw{"wrr"}
+	functioncall	$const19 41 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp23 $tmp22 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp23 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp24 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp25 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp26 $const22 $tmp25 	%argrw{"wrr"}
+	mul		$tmp18 $tmp24 $tmp26 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:10
+# 		float Broke = ss(0.35, 0.60, H[0]) * (H[1] > 0.5 ? 1 : -0.7);
+	compref		$tmp28 ___363_H $const17 	%line{10} %argrw{"wrr"}
+	gt		$tmp29 $tmp28 $const5 	%argrw{"wrr"}
+	if		$tmp29 49 50 	%argrw{"r"}
+	assign		$tmp27 $const17 	%argrw{"wr"}
+	assign		$tmp27 $const23 	%argrw{"wr"}
+	mul		___363_Broke $tmp18 $tmp27 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:11
+# 		Bend += w * To * Broke * (1 + 0.30 * cos(l * 38 + 5 * H[2]) * ss(0.15, 0.40, l) * clamp(To[0] * (H[2] - 0.5) * 9 + To[1] * 2.5, 0, 1)); Sum += w;
+	mul		$tmp30 ___363_w ___363_To 	%line{11} %argrw{"wrr"}
+	mul		$tmp31 $tmp30 ___363_Broke 	%argrw{"wrr"}
+	mul		$tmp33 ___363_l $const26 	%argrw{"wrr"}
+	compref		$tmp34 ___363_H $const7 	%argrw{"wrr"}
+	mul		$tmp35 $const28 $tmp34 	%argrw{"wrr"}
+	add		$tmp36 $tmp33 $tmp35 	%argrw{"wrr"}
+	cos		$tmp32 $tmp36 	%argrw{"wr"}
+	mul		$tmp37 $const24 $tmp32 	%argrw{"wrr"}
+	functioncall	$const15 70 	%argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp39 ___363_l $const29 	%line{2} %argrw{"wrr"}
+	sub		$tmp40 $const30 $const29 	%argrw{"wrr"}
+	div		$tmp41 $tmp39 $tmp40 	%argrw{"wrr"}
+	functioncall	$const19 66 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp42 $tmp41 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp42 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp43 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp44 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp45 $const22 $tmp44 	%argrw{"wrr"}
+	mul		$tmp38 $tmp43 $tmp45 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:11
+# 		Bend += w * To * Broke * (1 + 0.30 * cos(l * 38 + 5 * H[2]) * ss(0.15, 0.40, l) * clamp(To[0] * (H[2] - 0.5) * 9 + To[1] * 2.5, 0, 1)); Sum += w;
+	mul		$tmp46 $tmp37 $tmp38 	%line{11} %argrw{"wrr"}
+	compref		$tmp48 ___363_To $const3 	%argrw{"wrr"}
+	compref		$tmp49 ___363_H $const7 	%argrw{"wrr"}
+	sub		$tmp50 $tmp49 $const5 	%argrw{"wrr"}
+	mul		$tmp51 $tmp48 $tmp50 	%argrw{"wrr"}
+	mul		$tmp52 $tmp51 $const32 	%argrw{"wrr"}
+	compref		$tmp53 ___363_To $const17 	%argrw{"wrr"}
+	mul		$tmp54 $tmp53 $const33 	%argrw{"wrr"}
+	add		$tmp55 $tmp52 $tmp54 	%argrw{"wrr"}
+	functioncall	$const19 82 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp56 $tmp55 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp47 $tmp56 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:11
+# 		Bend += w * To * Broke * (1 + 0.30 * cos(l * 38 + 5 * H[2]) * ss(0.15, 0.40, l) * clamp(To[0] * (H[2] - 0.5) * 9 + To[1] * 2.5, 0, 1)); Sum += w;
+	mul		$tmp57 $tmp46 $tmp47 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{11} %argrw{"wrr"}
+	add		$tmp58 $const18 $tmp57 	%argrw{"wrr"}
+	mul		$tmp59 $tmp31 $tmp58 	%argrw{"wrr"}
+	add		Bend Bend $tmp59 	%argrw{"wrr"}
+	add		Sum Sum ___363_w 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:7
+# 	for (int i = 0; i < 8; i++)
+	assign		$tmp60 ___362_i 	%line{7} %argrw{"wr"}
+	add		___362_i ___362_i $const17 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:13
+# 	Bend *= Chips / Sum; Nor = normalize(n + Bend - n * dot(Bend, n));
+	div		$tmp61 Chips Sum 	%line{13} %argrw{"wrr"}
+	mul		Bend Bend $tmp61 	%argrw{"wrr"}
+	add		$tmp62 n Bend 	%argrw{"wrr"}
+	dot		$tmp63 Bend n 	%argrw{"wrr"}
+	mul		$tmp64 n $tmp63 	%argrw{"wrr"}
+	sub		$tmp65 $tmp62 $tmp64 	%argrw{"wrr"}
+	normalize	Nor $tmp65 	%argrw{"wr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:14
+# 	vector S = L / ShimmerScale; S += 0.9 * vector(sin(S[1] * 1.7 + 0.3), sin(S[2] * 1.7 + 1.9), sin(S[0] * 1.7 + 4.1));
+	div		S L ShimmerScale 	%line{14} %argrw{"wrr"}
+	compref		$tmp68 S $const17 	%argrw{"wrr"}
+	mul		$tmp69 $tmp68 $const35 	%argrw{"wrr"}
+	add		$tmp70 $tmp69 $const24 	%argrw{"wrr"}
+	sin		$tmp67 $tmp70 	%argrw{"wr"}
+	compref		$tmp72 S $const7 	%argrw{"wrr"}
+	mul		$tmp73 $tmp72 $const35 	%argrw{"wrr"}
+	add		$tmp74 $tmp73 $const36 	%argrw{"wrr"}
+	sin		$tmp71 $tmp74 	%argrw{"wr"}
+	compref		$tmp76 S $const3 	%argrw{"wrr"}
+	mul		$tmp77 $tmp76 $const35 	%argrw{"wrr"}
+	add		$tmp78 $tmp77 $const37 	%argrw{"wrr"}
+	sin		$tmp75 $tmp78 	%argrw{"wr"}
+	vector		$tmp66 $tmp67 $tmp71 $tmp75 	%argrw{"wrrr"}
+	mul		$tmp79 $const34 $tmp66 	%argrw{"wrr"}
+	add		S S $tmp79 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:15
+# 	float Thick = 0.5 + 0.5 * sin(S[0] * 2.1 + 1.3 * sin(S[1] * 1.6 + S[2])) * cos(S[2] * 1.3 - S[1] * 0.8), Turned = 1 - clamp(dot(Nor, Eye), 0, 1), Film = 0.46 * Thick + 0.85 * Turned;
+	compref		$tmp81 S $const3 	%line{15} %argrw{"wrr"}
+	mul		$tmp82 $tmp81 $const38 	%argrw{"wrr"}
+	compref		$tmp84 S $const17 	%argrw{"wrr"}
+	mul		$tmp85 $tmp84 $const40 	%argrw{"wrr"}
+	compref		$tmp86 S $const7 	%argrw{"wrr"}
+	add		$tmp87 $tmp85 $tmp86 	%argrw{"wrr"}
+	sin		$tmp83 $tmp87 	%argrw{"wr"}
+	mul		$tmp88 $const39 $tmp83 	%argrw{"wrr"}
+	add		$tmp89 $tmp82 $tmp88 	%argrw{"wrr"}
+	sin		$tmp80 $tmp89 	%argrw{"wr"}
+	mul		$tmp90 $const5 $tmp80 	%argrw{"wrr"}
+	compref		$tmp92 S $const7 	%argrw{"wrr"}
+	mul		$tmp93 $tmp92 $const39 	%argrw{"wrr"}
+	compref		$tmp94 S $const17 	%argrw{"wrr"}
+	mul		$tmp95 $tmp94 $const41 	%argrw{"wrr"}
+	sub		$tmp96 $tmp93 $tmp95 	%argrw{"wrr"}
+	cos		$tmp91 $tmp96 	%argrw{"wr"}
+	mul		$tmp97 $tmp90 $tmp91 	%argrw{"wrr"}
+	add		Thick $const5 $tmp97 	%argrw{"wrr"}
+	dot		$tmp99 Nor Eye 	%argrw{"wrr"}
+	functioncall	$const19 135 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp100 $tmp99 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp98 $tmp100 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:15
+# 	float Thick = 0.5 + 0.5 * sin(S[0] * 2.1 + 1.3 * sin(S[1] * 1.6 + S[2])) * cos(S[2] * 1.3 - S[1] * 0.8), Turned = 1 - clamp(dot(Nor, Eye), 0, 1), Film = 0.46 * Thick + 0.85 * Turned;
+	sub		Turned $const18 $tmp98 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{15} %argrw{"wrr"}
+	mul		$tmp101 $const42 Thick 	%argrw{"wrr"}
+	mul		$tmp102 $const43 Turned 	%argrw{"wrr"}
+	add		Film $tmp101 $tmp102 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:16
+# 	color Violet = color(0.105, 0.050, 0.150), Teal = color(0.040, 0.130, 0.135), Gold = color(0.21, 0.155, 0.065);
+	assign		Violet $const44 	%line{16} %argrw{"wr"}
+	assign		Teal $const45 	%argrw{"wr"}
+	assign		Gold $const46 	%argrw{"wr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:17
+# 	color Oil = Teal * mix(0.22, 1.0, ss(0.12, 0.42, Film)); Oil = mix(Oil, Violet, ss(0.44, 0.60, Film)); Oil = mix(Oil, Gold, ss(0.68, 0.84, Film)); Oil = mix(Oil, Teal, ss(0.92, 1.12, Film));
+	functioncall	$const15 153 	%line{17} %argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp105 Film $const48 	%line{2} %argrw{"wrr"}
+	sub		$tmp106 $const49 $const48 	%argrw{"wrr"}
+	div		$tmp107 $tmp105 $tmp106 	%argrw{"wrr"}
+	functioncall	$const19 149 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp108 $tmp107 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp108 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp109 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp110 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp111 $const22 $tmp110 	%argrw{"wrr"}
+	mul		$tmp104 $tmp109 $tmp111 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:17
+# 	color Oil = Teal * mix(0.22, 1.0, ss(0.12, 0.42, Film)); Oil = mix(Oil, Violet, ss(0.44, 0.60, Film)); Oil = mix(Oil, Gold, ss(0.68, 0.84, Film)); Oil = mix(Oil, Teal, ss(0.92, 1.12, Film));
+	mix		$tmp103 $const47 $const18 $tmp104 	%line{17} %argrw{"wrrr"}
+	mul		Oil Teal $tmp103 	%argrw{"wrr"}
+	functioncall	$const15 166 	%argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp113 Film $const50 	%line{2} %argrw{"wrr"}
+	sub		$tmp114 $const14 $const50 	%argrw{"wrr"}
+	div		$tmp115 $tmp113 $tmp114 	%argrw{"wrr"}
+	functioncall	$const19 162 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp116 $tmp115 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp116 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp117 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp118 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp119 $const22 $tmp118 	%argrw{"wrr"}
+	mul		$tmp112 $tmp117 $tmp119 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:17
+# 	color Oil = Teal * mix(0.22, 1.0, ss(0.12, 0.42, Film)); Oil = mix(Oil, Violet, ss(0.44, 0.60, Film)); Oil = mix(Oil, Gold, ss(0.68, 0.84, Film)); Oil = mix(Oil, Teal, ss(0.92, 1.12, Film));
+	mix		Oil Oil Violet $tmp112 	%line{17} %argrw{"wrrr"}
+	functioncall	$const15 178 	%argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp121 Film $const51 	%line{2} %argrw{"wrr"}
+	sub		$tmp122 $const52 $const51 	%argrw{"wrr"}
+	div		$tmp123 $tmp121 $tmp122 	%argrw{"wrr"}
+	functioncall	$const19 174 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp124 $tmp123 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp124 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp125 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp126 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp127 $const22 $tmp126 	%argrw{"wrr"}
+	mul		$tmp120 $tmp125 $tmp127 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:17
+# 	color Oil = Teal * mix(0.22, 1.0, ss(0.12, 0.42, Film)); Oil = mix(Oil, Violet, ss(0.44, 0.60, Film)); Oil = mix(Oil, Gold, ss(0.68, 0.84, Film)); Oil = mix(Oil, Teal, ss(0.92, 1.12, Film));
+	mix		Oil Oil Gold $tmp120 	%line{17} %argrw{"wrrr"}
+	functioncall	$const15 190 	%argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp129 Film $const53 	%line{2} %argrw{"wrr"}
+	sub		$tmp130 $const54 $const53 	%argrw{"wrr"}
+	div		$tmp131 $tmp129 $tmp130 	%argrw{"wrr"}
+	functioncall	$const19 186 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp132 $tmp131 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp132 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp133 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp134 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp135 $const22 $tmp134 	%argrw{"wrr"}
+	mul		$tmp128 $tmp133 $tmp135 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:17
+# 	color Oil = Teal * mix(0.22, 1.0, ss(0.12, 0.42, Film)); Oil = mix(Oil, Violet, ss(0.44, 0.60, Film)); Oil = mix(Oil, Gold, ss(0.68, 0.84, Film)); Oil = mix(Oil, Teal, ss(0.92, 1.12, Film));
+	mix		Oil Oil Teal $tmp128 	%line{17} %argrw{"wrrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:18
+# 	float Streak = 0.5 + 0.5 * sin(S[1] * 2.9 + 1.6 * sin(S[0] * 1.3 + 2 * S[2]));
+	compref		$tmp137 S $const17 	%line{18} %argrw{"wrr"}
+	mul		$tmp138 $tmp137 $const55 	%argrw{"wrr"}
+	compref		$tmp140 S $const3 	%argrw{"wrr"}
+	mul		$tmp141 $tmp140 $const39 	%argrw{"wrr"}
+	compref		$tmp142 S $const7 	%argrw{"wrr"}
+	mul		$tmp143 $const21 $tmp142 	%argrw{"wrr"}
+	add		$tmp144 $tmp141 $tmp143 	%argrw{"wrr"}
+	sin		$tmp139 $tmp144 	%argrw{"wr"}
+	mul		$tmp145 $const40 $tmp139 	%argrw{"wrr"}
+	add		$tmp146 $tmp138 $tmp145 	%argrw{"wrr"}
+	sin		$tmp136 $tmp146 	%argrw{"wr"}
+	mul		$tmp147 $const5 $tmp136 	%argrw{"wrr"}
+	add		Streak $const5 $tmp147 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:19
+# 	Oil *= clamp(0.10 + 0.95 * ss(0.52, 0.95, Streak) + 0.70 * ss(0.35, 0.80, Turned), 0, 1);
+	functioncall	$const15 215 	%line{19} %argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp150 Streak $const58 	%line{2} %argrw{"wrr"}
+	sub		$tmp151 $const57 $const58 	%argrw{"wrr"}
+	div		$tmp152 $tmp150 $tmp151 	%argrw{"wrr"}
+	functioncall	$const19 211 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp153 $tmp152 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp153 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp154 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp155 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp156 $const22 $tmp155 	%argrw{"wrr"}
+	mul		$tmp149 $tmp154 $tmp156 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:19
+# 	Oil *= clamp(0.10 + 0.95 * ss(0.52, 0.95, Streak) + 0.70 * ss(0.35, 0.80, Turned), 0, 1);
+	mul		$tmp157 $const57 $tmp149 	%line{19} %argrw{"wrr"}
+	add		$tmp158 $const56 $tmp157 	%argrw{"wrr"}
+	functioncall	$const15 228 	%argrw{"r"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	sub		$tmp160 Turned $const13 	%line{2} %argrw{"wrr"}
+	sub		$tmp161 $const41 $const13 	%argrw{"wrr"}
+	div		$tmp162 $tmp160 $tmp161 	%argrw{"wrr"}
+	functioncall	$const19 224 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp163 $tmp162 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___361_t $tmp163 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:2
+# float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+	mul		$tmp164 ___361_t ___361_t 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{2} %argrw{"wrr"}
+	mul		$tmp165 $const21 ___361_t 	%argrw{"wrr"}
+	sub		$tmp166 $const22 $tmp165 	%argrw{"wrr"}
+	mul		$tmp159 $tmp164 $tmp166 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:19
+# 	Oil *= clamp(0.10 + 0.95 * ss(0.52, 0.95, Streak) + 0.70 * ss(0.35, 0.80, Turned), 0, 1);
+	mul		$tmp167 $const59 $tmp159 	%line{19} %argrw{"wrr"}
+	add		$tmp168 $tmp158 $tmp167 	%argrw{"wrr"}
+	functioncall	$const19 233 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp169 $tmp168 $const18 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp148 $tmp169 $const16 	%argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:19
+# 	Oil *= clamp(0.10 + 0.95 * ss(0.52, 0.95, Streak) + 0.70 * ss(0.35, 0.80, Turned), 0, 1);
+	mul		Oil Oil $tmp148 	%filename{"D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl"} %line{19} %argrw{"wrr"}
+# D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/glass/vein/volcanic.osl:20
+# 	Colour = color(0.006, 0.004, 0.008) + Oil * Shimmer;
+	mul		$tmp171 Oil Shimmer 	%line{20} %argrw{"wrr"}
+	add		Colour $const60 $tmp171 	%argrw{"wrr"}
+	end

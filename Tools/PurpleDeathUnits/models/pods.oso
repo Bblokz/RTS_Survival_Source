@@ -1,0 +1,601 @@
+OpenShadingLanguage 1.00
+# Compiled by oslc 1.13.0.1dev
+# options: -o C:\Users\basbl\AppData\Local\Temp\tmpwlqect6u.oso -ID:\Blender\BlenderSoftware\4.0\4.0\scripts\addons\cycles\shader
+shader pods
+param	point	Rest	0 0 0		%read{23,23} %write{0,0} %initexpr
+param	float	PixelSize	0.00200000009		%read{59,59} %write{2147483647,-1}
+oparam	color	Colour	0 0 0		%read{2147483647,-1} %write{234,234}
+oparam	color	Glow	0 0 0		%read{2147483647,-1} %write{240,240}
+global	point	P	%read{0,0} %write{2147483647,-1}
+global	vector	I	%read{5,5} %write{2147483647,-1}
+global	normal	N	%read{4,4} %write{2147483647,-1}
+local	color	PodColor	%read{221,221} %write{1,1}
+local	color	SmokeColor	%read{217,235} %write{2,2}
+local	color	Tint	%read{233,233} %write{3,3}
+local	vector	n	%read{6,20} %write{4,4}
+local	vector	Eye	%read{6,150} %write{5,5}
+local	float	c	%read{10,227} %write{7,7}
+local	float	e	%read{9,16} %write{8,8}
+local	float	q	%read{17,17} %write{13,13}
+local	vector	D	%read{24,206} %write{22,22}
+local	vector	p	%read{24,209} %write{23,23}
+local	float	Way	%read{27,27} %write{26,26}
+local	float	T	%read{37,200} %write{27,79}
+local	float	Hit	%read{224,238} %write{28,79}
+local	float	Which	%read{81,81} %write{29,79}
+local	vector	Out	%read{80,131} %write{30,79}
+local	vector[3]	C	%read{37,79} %write{31,33}
+local	float[3]	R	%read{37,79} %write{34,34}
+local	int	___361_i	%read{37,79} %write{36,79}
+local	vector	___362_O	%read{37,79} %write{37,79}
+local	float	___362_B	%read{37,79} %write{37,79}
+local	float	___362_Near	%read{37,79} %write{37,79}
+local	float	___362_At	%read{37,79} %write{37,79}
+local	float	___362_Cover	%read{37,79} %write{37,79}
+local	vector	W	%read{84,122} %write{83,83}
+local	float	Bud	%read{147,147} %write{101,101}
+local	vector	S	%read{127,129} %write{126,126}
+local	vector	Bent	%read{133,152} %write{132,132}
+local	float	Lit	%read{221,221} %write{149,149}
+local	float	Wet	%read{222,222} %write{157,157}
+local	float	Dense	%read{161,236} %write{158,199}
+local	int	___364_j	%read{161,199} %write{160,199}
+local	vector	___365_Q	%read{161,199} %write{161,199}
+local	float	Veil	%read{225,225} %write{205,205}
+local	float	Above	%read{218,218} %write{214,214}
+local	color	Fog	%read{225,225} %write{219,219}
+const	color	$const1	0.125 0.026 0.044		%read{1,1} %write{2147483647,-1}
+const	color	$const2	0.08 0.003 0.0066		%read{2,2} %write{2147483647,-1}
+const	color	$const3	0.42 0.36 0.5		%read{3,3} %write{2147483647,-1}
+temp	float	$tmp1	%read{7,7} %write{6,6}
+const	int	$const4	1		%read{32,199} %write{2147483647,-1}
+const	float	$const5	1.3		%read{8,179} %write{2147483647,-1}
+const	float	$const6	1		%read{8,239} %write{2147483647,-1}
+temp	float	$tmp2	%read{12,12} %write{9,9}
+temp	float	$tmp3	%read{11,11} %write{10,10}
+temp	float	$tmp4	%read{12,12} %write{11,11}
+temp	float	$tmp5	%read{13,13} %write{12,12}
+temp	vector	$tmp6	%read{15,15} %write{14,14}
+temp	vector	$tmp7	%read{21,21} %write{15,15}
+temp	float	$tmp8	%read{19,19} %write{16,16}
+temp	float	$tmp9	%read{19,19} %write{18,18}
+temp	float	$tmp10	%read{18,18} %write{17,17}
+const	int	$const7	0		%read{28,185} %write{2147483647,-1}
+const	float	$const8	0		%read{17,228} %write{2147483647,-1}
+temp	float	$tmp11	%read{20,20} %write{19,19}
+temp	vector	$tmp12	%read{21,21} %write{20,20}
+temp	vector	$tmp13	%read{22,22} %write{21,21}
+temp	float	$tmp14	%read{25,25} %write{24,24}
+temp	float	$tmp15	%read{26,26} %write{25,25}
+const	float	$const10	-2		%read{25,25} %write{2147483647,-1}
+const	float	$const11	0.2		%read{26,220} %write{2147483647,-1}
+const	vector	$const12	0 0 1		%read{30,30} %write{2147483647,-1}
+const	vector	$const13	-0.36 -0.3 0.2		%read{31,31} %write{2147483647,-1}
+const	vector	$const14	0.34 -0.12 0.26		%read{32,32} %write{2147483647,-1}
+const	vector	$const15	-0.1 0.42 0.16		%read{33,33} %write{2147483647,-1}
+const	int	$const16	2		%read{33,209} %write{2147483647,-1}
+const	float[3]	$const17	0.42 0.36 0.38 		%read{34,34} %write{2147483647,-1}
+const	int	$const18	3		%read{37,37} %write{2147483647,-1}
+temp	int	$tmp19	%read{37,79} %write{37,79}
+temp	int	$tmp20	%read{35,79} %write{36,79}
+temp	vector	$tmp21	%read{37,79} %write{37,79}
+temp	float	$tmp22	%read{37,79} %write{37,79}
+temp	float	$tmp23	%read{37,79} %write{37,79}
+temp	float	$tmp24	%read{37,79} %write{37,79}
+temp	float	$tmp25	%read{37,79} %write{37,79}
+temp	float	$tmp26	%read{37,79} %write{37,79}
+temp	float	$tmp27	%read{37,79} %write{37,79}
+temp	float	$tmp28	%read{37,79} %write{37,79}
+temp	float	$tmp29	%read{37,79} %write{37,79}
+temp	float	$tmp30	%read{37,79} %write{37,79}
+temp	float	$tmp31	%read{37,79} %write{37,79}
+temp	float	$tmp32	%read{37,79} %write{37,79}
+temp	float	$tmp33	%read{37,79} %write{37,79}
+temp	float	$tmp34	%read{37,79} %write{37,79}
+temp	float	$tmp35	%read{37,79} %write{37,79}
+temp	float	$tmp36	%read{37,79} %write{37,79}
+const	float	$const19	0.012		%read{59,59} %write{2147483647,-1}
+temp	float	$tmp37	%read{37,79} %write{37,79}
+temp	float	$tmp38	%read{37,79} %write{37,79}
+const	float	$const20	0.5		%read{61,208} %write{2147483647,-1}
+temp	float	$tmp39	%read{37,79} %write{37,79}
+const	string	$const21	"clamp"		%read{62,226} %write{2147483647,-1}
+temp	float	$tmp40	%read{37,79} %write{37,79}
+temp	int	$tmp41	%read{37,79} %write{37,79}
+temp	int	$tmp42	%read{37,79} %write{37,79}
+temp	int	$tmp43	%read{37,79} %write{37,79}
+temp	int	$tmp44	%read{37,79} %write{37,79}
+temp	vector	$tmp45	%read{37,79} %write{37,79}
+temp	vector	$tmp46	%read{37,79} %write{37,79}
+temp	int	$tmp47	%read{2147483647,-1} %write{37,79}
+temp	vector	$tmp48	%read{83,83} %write{80,80}
+const	float	$const23	12		%read{80,80} %write{2147483647,-1}
+temp	vector	$tmp49	%read{83,83} %write{82,82}
+const	float	$const24	1.7		%read{81,191} %write{2147483647,-1}
+temp	float	$tmp50	%read{82,82} %write{81,81}
+temp	float	$tmp51	%read{88,88} %write{85,85}
+temp	float	$tmp52	%read{85,85} %write{84,84}
+temp	float	$tmp53	%read{88,88} %write{87,87}
+temp	float	$tmp54	%read{87,87} %write{86,86}
+temp	float	$tmp55	%read{94,94} %write{88,88}
+temp	float	$tmp56	%read{93,93} %write{90,90}
+temp	float	$tmp57	%read{90,90} %write{89,89}
+temp	float	$tmp58	%read{93,93} %write{92,92}
+temp	float	$tmp59	%read{92,92} %write{91,91}
+temp	float	$tmp60	%read{94,94} %write{93,93}
+temp	float	$tmp61	%read{100,100} %write{94,94}
+temp	float	$tmp62	%read{99,99} %write{96,96}
+temp	float	$tmp63	%read{96,96} %write{95,95}
+temp	float	$tmp64	%read{99,99} %write{98,98}
+temp	float	$tmp65	%read{98,98} %write{97,97}
+temp	float	$tmp66	%read{100,100} %write{99,99}
+temp	float	$tmp67	%read{101,101} %write{100,100}
+const	float	$const25	1.8		%read{101,101} %write{2147483647,-1}
+temp	float	$tmp68	%read{109,109} %write{103,103}
+temp	float	$tmp69	%read{103,103} %write{102,102}
+temp	float	$tmp70	%read{108,108} %write{105,105}
+temp	float	$tmp71	%read{105,105} %write{104,104}
+temp	float	$tmp72	%read{108,108} %write{107,107}
+temp	float	$tmp73	%read{107,107} %write{106,106}
+temp	float	$tmp74	%read{109,109} %write{108,108}
+temp	float	$tmp75	%read{126,126} %write{109,109}
+temp	float	$tmp76	%read{117,117} %write{111,111}
+temp	float	$tmp77	%read{111,111} %write{110,110}
+temp	float	$tmp78	%read{116,116} %write{113,113}
+temp	float	$tmp79	%read{113,113} %write{112,112}
+temp	float	$tmp80	%read{116,116} %write{115,115}
+temp	float	$tmp81	%read{115,115} %write{114,114}
+temp	float	$tmp82	%read{117,117} %write{116,116}
+temp	float	$tmp83	%read{126,126} %write{117,117}
+temp	float	$tmp84	%read{125,125} %write{119,119}
+temp	float	$tmp85	%read{119,119} %write{118,118}
+temp	float	$tmp86	%read{124,124} %write{121,121}
+temp	float	$tmp87	%read{121,121} %write{120,120}
+temp	float	$tmp88	%read{124,124} %write{123,123}
+temp	float	$tmp89	%read{123,123} %write{122,122}
+temp	float	$tmp90	%read{125,125} %write{124,124}
+temp	float	$tmp91	%read{126,126} %write{125,125}
+const	float	$const26	0.55		%read{130,218} %write{2147483647,-1}
+temp	float	$tmp92	%read{128,128} %write{127,127}
+temp	vector	$tmp93	%read{129,129} %write{128,128}
+temp	vector	$tmp94	%read{130,130} %write{129,129}
+temp	vector	$tmp95	%read{131,131} %write{130,130}
+temp	vector	$tmp96	%read{132,132} %write{131,131}
+const	float	$const27	0.12		%read{140,148} %write{2147483647,-1}
+const	float	$const28	0.95		%read{139,139} %write{2147483647,-1}
+temp	float	$tmp97	%read{139,139} %write{138,138}
+temp	float	$tmp98	%read{134,134} %write{133,133}
+const	float	$const29	0.6		%read{134,238} %write{2147483647,-1}
+temp	float	$tmp99	%read{135,135} %write{134,134}
+const	float	$const30	0.4		%read{135,236} %write{2147483647,-1}
+temp	float	$tmp100	%read{137,137} %write{135,135}
+temp	float	$tmp101	%read{138,138} %write{137,137}
+temp	float	$tmp102	%read{140,140} %write{139,139}
+temp	float	$tmp103	%read{146,146} %write{140,140}
+const	float	$const31	0.3		%read{145,216} %write{2147483647,-1}
+temp	float	$tmp104	%read{145,145} %write{144,144}
+temp	float	$tmp105	%read{143,143} %write{141,141}
+temp	float	$tmp106	%read{144,144} %write{143,143}
+temp	float	$tmp107	%read{146,146} %write{145,145}
+temp	float	$tmp108	%read{149,149} %write{146,146}
+temp	float	$tmp109	%read{149,149} %write{148,148}
+const	float	$const32	1.5		%read{148,148} %write{2147483647,-1}
+temp	float	$tmp110	%read{148,148} %write{147,147}
+const	float	$const33	-0.75		%read{147,147} %write{2147483647,-1}
+const	float	$const34	0.75		%read{147,147} %write{2147483647,-1}
+temp	float	$tmp111	%read{157,157} %write{156,156}
+temp	float	$tmp112	%read{156,156} %write{155,155}
+temp	float	$tmp113	%read{154,154} %write{152,152}
+temp	vector	$tmp114	%read{152,152} %write{151,151}
+const	vector	$const35	0 0 1.2		%read{150,150} %write{2147483647,-1}
+temp	vector	$tmp116	%read{151,151} %write{150,150}
+temp	float	$tmp117	%read{155,155} %write{154,154}
+const	float	$const37	20		%read{156,156} %write{2147483647,-1}
+const	float	$const38	0.1		%read{157,202} %write{2147483647,-1}
+const	int	$const39	4		%read{161,161} %write{2147483647,-1}
+temp	int	$tmp118	%read{161,199} %write{161,199}
+temp	int	$tmp119	%read{159,199} %write{160,199}
+temp	vector	$tmp120	%read{161,199} %write{161,199}
+temp	float	$tmp121	%read{161,199} %write{161,199}
+temp	float	$tmp122	%read{161,199} %write{161,199}
+temp	vector	$tmp123	%read{161,199} %write{161,199}
+temp	vector	$tmp124	%read{161,199} %write{161,199}
+const	float	$const40	4		%read{167,167} %write{2147483647,-1}
+temp	vector	$tmp125	%read{161,199} %write{161,199}
+const	float	$const41	3.1		%read{169,169} %write{2147483647,-1}
+const	float	$const42	0.9		%read{183,195} %write{2147483647,-1}
+temp	vector	$tmp126	%read{161,199} %write{161,199}
+temp	float	$tmp127	%read{161,199} %write{161,199}
+temp	float	$tmp128	%read{161,199} %write{161,199}
+temp	float	$tmp129	%read{161,199} %write{161,199}
+temp	float	$tmp130	%read{161,199} %write{161,199}
+temp	float	$tmp131	%read{161,199} %write{161,199}
+temp	float	$tmp132	%read{161,199} %write{161,199}
+temp	float	$tmp133	%read{161,199} %write{161,199}
+const	float	$const43	2.1		%read{176,176} %write{2147483647,-1}
+temp	float	$tmp134	%read{161,199} %write{161,199}
+temp	float	$tmp135	%read{161,199} %write{161,199}
+temp	float	$tmp136	%read{161,199} %write{161,199}
+temp	float	$tmp137	%read{161,199} %write{161,199}
+const	float	$const44	4.4		%read{180,180} %write{2147483647,-1}
+temp	float	$tmp138	%read{161,199} %write{161,199}
+temp	vector	$tmp139	%read{161,199} %write{161,199}
+const	float	$const45	0.25		%read{196,196} %write{2147483647,-1}
+temp	float	$tmp140	%read{161,199} %write{161,199}
+const	float	$const46	-0.5		%read{195,195} %write{2147483647,-1}
+temp	float	$tmp141	%read{161,199} %write{161,199}
+temp	float	$tmp142	%read{161,199} %write{161,199}
+temp	float	$tmp143	%read{161,199} %write{161,199}
+temp	float	$tmp144	%read{161,199} %write{161,199}
+temp	float	$tmp145	%read{161,199} %write{161,199}
+temp	float	$tmp146	%read{161,199} %write{161,199}
+temp	float	$tmp147	%read{161,199} %write{161,199}
+temp	float	$tmp148	%read{161,199} %write{161,199}
+temp	float	$tmp149	%read{161,199} %write{161,199}
+temp	float	$tmp150	%read{161,199} %write{161,199}
+temp	float	$tmp151	%read{161,199} %write{161,199}
+temp	int	$tmp152	%read{2147483647,-1} %write{161,199}
+temp	float	$tmp153	%read{205,205} %write{204,204}
+const	float	$const47	-0.62		%read{200,200} %write{2147483647,-1}
+temp	float	$tmp154	%read{203,203} %write{200,200}
+const	float	$const48	1.9		%read{201,201} %write{2147483647,-1}
+temp	float	$tmp155	%read{202,202} %write{201,201}
+temp	float	$tmp156	%read{203,203} %write{202,202}
+temp	float	$tmp157	%read{204,204} %write{203,203}
+temp	float	$tmp158	%read{207,207} %write{206,206}
+temp	float	$tmp159	%read{208,208} %write{207,207}
+temp	float	$tmp160	%read{211,211} %write{208,208}
+const	float	$const49	0.35		%read{210,210} %write{2147483647,-1}
+temp	float	$tmp161	%read{210,210} %write{209,209}
+temp	float	$tmp162	%read{211,211} %write{210,210}
+temp	float	$tmp163	%read{213,213} %write{211,211}
+temp	float	$tmp164	%read{214,214} %write{213,213}
+const	float	$const50	1.1		%read{215,215} %write{2147483647,-1}
+temp	float	$tmp165	%read{216,216} %write{215,215}
+temp	float	$tmp166	%read{217,217} %write{216,216}
+temp	color	$tmp167	%read{219,219} %write{217,217}
+temp	float	$tmp168	%read{219,219} %write{218,218}
+const	float	$const51	1.25		%read{218,218} %write{2147483647,-1}
+temp	color	$tmp169	%read{234,234} %write{225,225}
+temp	color	$tmp170	%read{225,225} %write{224,224}
+temp	color	$tmp171	%read{224,224} %write{220,220}
+temp	color	$tmp172	%read{223,223} %write{221,221}
+const	color	$const52	1 0.55 0.6		%read{222,222} %write{2147483647,-1}
+temp	color	$tmp174	%read{223,223} %write{222,222}
+temp	color	$tmp175	%read{224,224} %write{223,223}
+const	float	$const53	0.008		%read{232,232} %write{2147483647,-1}
+const	float	$const54	0.08		%read{231,231} %write{2147483647,-1}
+temp	float	$tmp176	%read{231,231} %write{230,230}
+temp	float	$tmp177	%read{229,229} %write{228,228}
+temp	float	$tmp178	%read{228,228} %write{227,227}
+temp	float	$tmp179	%read{230,230} %write{229,229}
+const	float	$const55	3		%read{230,230} %write{2147483647,-1}
+temp	float	$tmp180	%read{232,232} %write{231,231}
+temp	float	$tmp181	%read{233,233} %write{232,232}
+temp	color	$tmp182	%read{234,234} %write{233,233}
+const	float	$const56	0.03		%read{235,235} %write{2147483647,-1}
+temp	color	$tmp183	%read{237,237} %write{235,235}
+temp	float	$tmp184	%read{237,237} %write{236,236}
+temp	color	$tmp185	%read{240,240} %write{237,237}
+temp	float	$tmp186	%read{239,239} %write{238,238}
+temp	float	$tmp187	%read{240,240} %write{239,239}
+code Rest
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:3
+# {
+	assign		Rest P 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{3} %argrw{"wr"}
+code ___main___
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:5
+# 	vector n = normalize(N), Eye = -I;
+	assign		PodColor $const1 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{5} %argrw{"wr"}
+	assign		SmokeColor $const2 	%argrw{"wr"}
+	assign		Tint $const3 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:6
+# 	float c = fabs(dot(n, Eye)), e = 1 / 1.30, q = 1 - e * e * (1 - c * c);
+	normalize	n N 	%line{6} %argrw{"wr"}
+	neg		Eye I 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:7
+# 	vector D = normalize(-Eye * e + n * (e * c - sqrt(max(q, 0))));
+	dot		$tmp1 n Eye 	%line{7} %argrw{"wrr"}
+	fabs		c $tmp1 	%argrw{"wr"}
+	div		e $const6 $const5 	%argrw{"wrr"}
+	mul		$tmp2 e e 	%argrw{"wrr"}
+	mul		$tmp3 c c 	%argrw{"wrr"}
+	sub		$tmp4 $const6 $tmp3 	%argrw{"wrr"}
+	mul		$tmp5 $tmp2 $tmp4 	%argrw{"wrr"}
+	sub		q $const6 $tmp5 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:8
+# 	vector p = vector(Rest);
+	neg		$tmp6 Eye 	%line{8} %argrw{"wr"}
+	mul		$tmp7 $tmp6 e 	%argrw{"wrr"}
+	mul		$tmp8 e c 	%argrw{"wrr"}
+	max		$tmp10 q $const8 	%argrw{"wrr"}
+	sqrt		$tmp9 $tmp10 	%argrw{"wr"}
+	sub		$tmp11 $tmp8 $tmp9 	%argrw{"wrr"}
+	mul		$tmp12 n $tmp11 	%argrw{"wrr"}
+	add		$tmp13 $tmp7 $tmp12 	%argrw{"wrr"}
+	normalize	D $tmp13 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:9
+# 	float Way = max(-2 * dot(p, D), 0.2), T = Way, Hit = 0, Which = 0; vector Out = vector(0, 0, 1);
+	assign		p Rest 	%line{9} %argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:10
+# 	// Unreal's Y is mirrored
+	dot		$tmp14 p D 	%line{10} %argrw{"wrr"}
+	mul		$tmp15 $const10 $tmp14 	%argrw{"wrr"}
+	max		Way $tmp15 $const11 	%argrw{"wrr"}
+	assign		T Way 	%argrw{"wr"}
+	assign		Hit $const7 	%argrw{"wr"}
+	assign		Which $const7 	%argrw{"wr"}
+	assign		Out $const12 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:12
+# 	for (int i = 0; i < 3; i++) {
+	aassign		C $const7 $const13 	%line{12} %argrw{"wrr"}
+	aassign		C $const4 $const14 	%argrw{"wrr"}
+	aassign		C $const16 $const15 	%argrw{"wrr"}
+	assign		R $const17 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:13
+# 		vector O = p - C[i]; float B = dot(O, D), Near = sqrt(max(dot(O, O) - B * B, 0)), At = max(-B - sqrt(max(R[i] * R[i] - Near * Near, 0)), 0);
+	for		$tmp20 37 39 78 80 	%line{13} %argrw{"r"}
+	assign		___361_i $const7 	%argrw{"wr"}
+	lt		$tmp19 ___361_i $const18 	%argrw{"wrr"}
+	neq		$tmp20 $tmp19 $const7 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:14
+# 		float Cover = clamp((R[i] - Near) / (PixelSize + 0.012) + 0.5, 0, 1);
+	aref		$tmp21 C ___361_i 	%line{14} %argrw{"wrr"}
+	sub		___362_O p $tmp21 	%argrw{"wrr"}
+	dot		___362_B ___362_O D 	%argrw{"wrr"}
+	dot		$tmp23 ___362_O ___362_O 	%argrw{"wrr"}
+	mul		$tmp24 ___362_B ___362_B 	%argrw{"wrr"}
+	sub		$tmp25 $tmp23 $tmp24 	%argrw{"wrr"}
+	max		$tmp22 $tmp25 $const8 	%argrw{"wrr"}
+	sqrt		___362_Near $tmp22 	%argrw{"wr"}
+	neg		$tmp26 ___362_B 	%argrw{"wr"}
+	aref		$tmp29 R ___361_i 	%argrw{"wrr"}
+	aref		$tmp30 R ___361_i 	%argrw{"wrr"}
+	mul		$tmp31 $tmp29 $tmp30 	%argrw{"wrr"}
+	mul		$tmp32 ___362_Near ___362_Near 	%argrw{"wrr"}
+	sub		$tmp33 $tmp31 $tmp32 	%argrw{"wrr"}
+	max		$tmp28 $tmp33 $const8 	%argrw{"wrr"}
+	sqrt		$tmp27 $tmp28 	%argrw{"wr"}
+	sub		$tmp34 $tmp26 $tmp27 	%argrw{"wrr"}
+	max		___362_At $tmp34 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:15
+# 		if (Cover > 0 && At < T) { T = At; Hit = Cover; Out = normalize(O + D * At); Which = i; }
+	aref		$tmp35 R ___361_i 	%line{15} %argrw{"wrr"}
+	sub		$tmp36 $tmp35 ___362_Near 	%argrw{"wrr"}
+	add		$tmp37 PixelSize $const19 	%argrw{"wrr"}
+	div		$tmp38 $tmp36 $tmp37 	%argrw{"wrr"}
+	add		$tmp39 $tmp38 $const20 	%argrw{"wrr"}
+	functioncall	$const21 65 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp40 $tmp39 $const6 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		___362_Cover $tmp40 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:16
+# 	}
+	gt		$tmp41 ___362_Cover $const7 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{16} %argrw{"wrr"}
+	neq		$tmp42 $tmp41 $const7 	%argrw{"wrr"}
+	if		$tmp42 71 71 	%argrw{"r"}
+	lt		$tmp43 ___362_At T 	%argrw{"wrr"}
+	neq		$tmp44 $tmp43 $const7 	%argrw{"wrr"}
+	assign		$tmp42 $tmp44 	%argrw{"wr"}
+	if		$tmp42 78 78 	%argrw{"r"}
+	assign		T ___362_At 	%argrw{"wr"}
+	assign		Hit ___362_Cover 	%argrw{"wr"}
+	mul		$tmp45 D ___362_At 	%argrw{"wrr"}
+	add		$tmp46 ___362_O $tmp45 	%argrw{"wrr"}
+	normalize	Out $tmp46 	%argrw{"wr"}
+	assign		Which ___361_i 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:13
+# 		vector O = p - C[i]; float B = dot(O, D), Near = sqrt(max(dot(O, O) - B * B, 0)), At = max(-B - sqrt(max(R[i] * R[i] - Near * Near, 0)), 0);
+	assign		$tmp47 ___361_i 	%line{13} %argrw{"wr"}
+	add		___361_i ___361_i $const4 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:18
+# 	float Bud = (sin(W[0]) * sin(W[1]) + sin(W[1]) * sin(W[2]) + sin(W[2]) * sin(W[0])) / 1.8;
+	mul		$tmp48 Out $const23 	%line{18} %argrw{"wrr"}
+	mul		$tmp50 Which $const24 	%argrw{"wrr"}
+	assign		$tmp49 $tmp50 	%argrw{"wr"}
+	add		W $tmp48 $tmp49 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:19
+# 	vector S = vector(cos(W[0]) * (sin(W[1]) + sin(W[2])), cos(W[1]) * (sin(W[2]) + sin(W[0])), cos(W[2]) * (sin(W[0]) + sin(W[1])));
+	compref		$tmp52 W $const7 	%line{19} %argrw{"wrr"}
+	sin		$tmp51 $tmp52 	%argrw{"wr"}
+	compref		$tmp54 W $const4 	%argrw{"wrr"}
+	sin		$tmp53 $tmp54 	%argrw{"wr"}
+	mul		$tmp55 $tmp51 $tmp53 	%argrw{"wrr"}
+	compref		$tmp57 W $const4 	%argrw{"wrr"}
+	sin		$tmp56 $tmp57 	%argrw{"wr"}
+	compref		$tmp59 W $const16 	%argrw{"wrr"}
+	sin		$tmp58 $tmp59 	%argrw{"wr"}
+	mul		$tmp60 $tmp56 $tmp58 	%argrw{"wrr"}
+	add		$tmp61 $tmp55 $tmp60 	%argrw{"wrr"}
+	compref		$tmp63 W $const16 	%argrw{"wrr"}
+	sin		$tmp62 $tmp63 	%argrw{"wr"}
+	compref		$tmp65 W $const7 	%argrw{"wrr"}
+	sin		$tmp64 $tmp65 	%argrw{"wr"}
+	mul		$tmp66 $tmp62 $tmp64 	%argrw{"wrr"}
+	add		$tmp67 $tmp61 $tmp66 	%argrw{"wrr"}
+	div		Bud $tmp67 $const25 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:20
+# 	vector Bent = normalize(Out + 0.55 * (S - Out * dot(S, Out)));
+	compref		$tmp69 W $const7 	%line{20} %argrw{"wrr"}
+	cos		$tmp68 $tmp69 	%argrw{"wr"}
+	compref		$tmp71 W $const4 	%argrw{"wrr"}
+	sin		$tmp70 $tmp71 	%argrw{"wr"}
+	compref		$tmp73 W $const16 	%argrw{"wrr"}
+	sin		$tmp72 $tmp73 	%argrw{"wr"}
+	add		$tmp74 $tmp70 $tmp72 	%argrw{"wrr"}
+	mul		$tmp75 $tmp68 $tmp74 	%argrw{"wrr"}
+	compref		$tmp77 W $const4 	%argrw{"wrr"}
+	cos		$tmp76 $tmp77 	%argrw{"wr"}
+	compref		$tmp79 W $const16 	%argrw{"wrr"}
+	sin		$tmp78 $tmp79 	%argrw{"wr"}
+	compref		$tmp81 W $const7 	%argrw{"wrr"}
+	sin		$tmp80 $tmp81 	%argrw{"wr"}
+	add		$tmp82 $tmp78 $tmp80 	%argrw{"wrr"}
+	mul		$tmp83 $tmp76 $tmp82 	%argrw{"wrr"}
+	compref		$tmp85 W $const16 	%argrw{"wrr"}
+	cos		$tmp84 $tmp85 	%argrw{"wr"}
+	compref		$tmp87 W $const7 	%argrw{"wrr"}
+	sin		$tmp86 $tmp87 	%argrw{"wr"}
+	compref		$tmp89 W $const4 	%argrw{"wrr"}
+	sin		$tmp88 $tmp89 	%argrw{"wr"}
+	add		$tmp90 $tmp86 $tmp88 	%argrw{"wrr"}
+	mul		$tmp91 $tmp84 $tmp90 	%argrw{"wrr"}
+	vector		S $tmp75 $tmp83 $tmp91 	%argrw{"wrrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:21
+# 	float Lit = (0.12 + 0.95 * clamp(Bent[2] * 0.6 + 0.4, 0, 1) + 0.30 * clamp(dot(Bent, Eye), 0, 1)) * mix(0.12, 1.5, smoothstep(-0.75, 0.75, Bud));
+	dot		$tmp92 S Out 	%line{21} %argrw{"wrr"}
+	mul		$tmp93 Out $tmp92 	%argrw{"wrr"}
+	sub		$tmp94 S $tmp93 	%argrw{"wrr"}
+	mul		$tmp95 $const26 $tmp94 	%argrw{"wrr"}
+	add		$tmp96 Out $tmp95 	%argrw{"wrr"}
+	normalize	Bent $tmp96 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:22
+# 	float Wet = pow(clamp(dot(Bent, normalize(Eye + vector(0, 0, 1.2))), 0, 1), 20) * 0.10, Dense = 0;
+	compref		$tmp98 Bent $const16 	%line{22} %argrw{"wrr"}
+	mul		$tmp99 $tmp98 $const29 	%argrw{"wrr"}
+	add		$tmp100 $tmp99 $const30 	%argrw{"wrr"}
+	functioncall	$const21 139 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp101 $tmp100 $const6 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp97 $tmp101 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:22
+# 	float Wet = pow(clamp(dot(Bent, normalize(Eye + vector(0, 0, 1.2))), 0, 1), 20) * 0.10, Dense = 0;
+	mul		$tmp102 $const28 $tmp97 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{22} %argrw{"wrr"}
+	add		$tmp103 $const27 $tmp102 	%argrw{"wrr"}
+	dot		$tmp105 Bent Eye 	%argrw{"wrr"}
+	functioncall	$const21 145 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp106 $tmp105 $const6 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp104 $tmp106 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:22
+# 	float Wet = pow(clamp(dot(Bent, normalize(Eye + vector(0, 0, 1.2))), 0, 1), 20) * 0.10, Dense = 0;
+	mul		$tmp107 $const31 $tmp104 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{22} %argrw{"wrr"}
+	add		$tmp108 $tmp103 $tmp107 	%argrw{"wrr"}
+	smoothstep	$tmp110 $const33 $const34 Bud 	%argrw{"wrrr"}
+	mix		$tmp109 $const27 $const32 $tmp110 	%argrw{"wrrr"}
+	mul		Lit $tmp108 $tmp109 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:23
+# 	for (int j = 0; j < 4; j++) {
+	add		$tmp116 Eye $const35 	%line{23} %argrw{"wrr"}
+	normalize	$tmp114 $tmp116 	%argrw{"wr"}
+	dot		$tmp113 Bent $tmp114 	%argrw{"wrr"}
+	functioncall	$const21 156 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp117 $tmp113 $const6 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp112 $tmp117 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:23
+# 	for (int j = 0; j < 4; j++) {
+	pow		$tmp111 $tmp112 $const37 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{23} %argrw{"wrr"}
+	mul		Wet $tmp111 $const38 	%argrw{"wrr"}
+	assign		Dense $const7 	%argrw{"wr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:24
+# 		vector Q = (p + D * T * (j + 0.5) / 4) * 3.1;
+	for		$tmp119 161 163 198 200 	%line{24} %argrw{"r"}
+	assign		___364_j $const7 	%argrw{"wr"}
+	lt		$tmp118 ___364_j $const39 	%argrw{"wrr"}
+	neq		$tmp119 $tmp118 $const7 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:25
+# 		Q += 0.9 * vector(sin(Q[1] * 1.3 + 0.4), sin(Q[2] * 1.3 + 2.1), sin(Q[0] * 1.3 + 4.4));
+	mul		$tmp120 D T 	%line{25} %argrw{"wrr"}
+	assign		$tmp122 ___364_j 	%argrw{"wr"}
+	add		$tmp121 $tmp122 $const20 	%argrw{"wrr"}
+	mul		$tmp123 $tmp120 $tmp121 	%argrw{"wrr"}
+	div		$tmp124 $tmp123 $const40 	%argrw{"wrr"}
+	add		$tmp125 p $tmp124 	%argrw{"wrr"}
+	mul		___365_Q $tmp125 $const41 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:26
+# 		Dense += 0.25 * smoothstep(-0.5, 0.9, sin(Q[0]) * cos(Q[1]) + 0.6 * sin(Q[2] * 1.7));
+	compref		$tmp128 ___365_Q $const4 	%line{26} %argrw{"wrr"}
+	mul		$tmp129 $tmp128 $const5 	%argrw{"wrr"}
+	add		$tmp130 $tmp129 $const30 	%argrw{"wrr"}
+	sin		$tmp127 $tmp130 	%argrw{"wr"}
+	compref		$tmp132 ___365_Q $const16 	%argrw{"wrr"}
+	mul		$tmp133 $tmp132 $const5 	%argrw{"wrr"}
+	add		$tmp134 $tmp133 $const43 	%argrw{"wrr"}
+	sin		$tmp131 $tmp134 	%argrw{"wr"}
+	compref		$tmp136 ___365_Q $const7 	%argrw{"wrr"}
+	mul		$tmp137 $tmp136 $const5 	%argrw{"wrr"}
+	add		$tmp138 $tmp137 $const44 	%argrw{"wrr"}
+	sin		$tmp135 $tmp138 	%argrw{"wr"}
+	vector		$tmp126 $tmp127 $tmp131 $tmp135 	%argrw{"wrrr"}
+	mul		$tmp139 $const42 $tmp126 	%argrw{"wrr"}
+	add		___365_Q ___365_Q $tmp139 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:27
+# 	}
+	compref		$tmp142 ___365_Q $const7 	%line{27} %argrw{"wrr"}
+	sin		$tmp141 $tmp142 	%argrw{"wr"}
+	compref		$tmp144 ___365_Q $const4 	%argrw{"wrr"}
+	cos		$tmp143 $tmp144 	%argrw{"wr"}
+	mul		$tmp145 $tmp141 $tmp143 	%argrw{"wrr"}
+	compref		$tmp147 ___365_Q $const16 	%argrw{"wrr"}
+	mul		$tmp148 $tmp147 $const24 	%argrw{"wrr"}
+	sin		$tmp146 $tmp148 	%argrw{"wr"}
+	mul		$tmp149 $const29 $tmp146 	%argrw{"wrr"}
+	add		$tmp150 $tmp145 $tmp149 	%argrw{"wrr"}
+	smoothstep	$tmp140 $const46 $const42 $tmp150 	%argrw{"wrrr"}
+	mul		$tmp151 $const45 $tmp140 	%argrw{"wrr"}
+	add		Dense Dense $tmp151 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:24
+# 		vector Q = (p + D * T * (j + 0.5) / 4) * 3.1;
+	assign		$tmp152 ___364_j 	%line{24} %argrw{"wr"}
+	add		___364_j ___364_j $const4 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:29
+# 	color Fog = SmokeColor * (0.30 + 1.1 * Dense) * mix(0.55, 1.25, Above);
+	mul		$tmp154 $const47 T 	%line{29} %argrw{"wrr"}
+	mul		$tmp155 $const48 Dense 	%argrw{"wrr"}
+	add		$tmp156 $const38 $tmp155 	%argrw{"wrr"}
+	mul		$tmp157 $tmp154 $tmp156 	%argrw{"wrr"}
+	exp		$tmp153 $tmp157 	%argrw{"wr"}
+	sub		Veil $const6 $tmp153 	%argrw{"wrr"}
+	compref		$tmp158 D $const16 	%argrw{"wrr"}
+	mul		$tmp159 $const29 $tmp158 	%argrw{"wrr"}
+	add		$tmp160 $const20 $tmp159 	%argrw{"wrr"}
+	compref		$tmp161 p $const16 	%argrw{"wrr"}
+	mul		$tmp162 $const49 $tmp161 	%argrw{"wrr"}
+	add		$tmp163 $tmp160 $tmp162 	%argrw{"wrr"}
+	functioncall	$const21 215 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp164 $tmp163 $const6 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		Above $tmp164 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:30
+# 	Colour = mix(mix(SmokeColor * 0.20, PodColor * Lit + Wet * color(1.0, 0.55, 0.60), Hit), Fog, Veil) + Tint * (0.008 + 0.08 * pow(1 - clamp(c, 0, 1), 3));
+	mul		$tmp165 $const50 Dense 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{30} %argrw{"wrr"}
+	add		$tmp166 $const31 $tmp165 	%argrw{"wrr"}
+	mul		$tmp167 SmokeColor $tmp166 	%argrw{"wrr"}
+	mix		$tmp168 $const26 $const51 Above 	%argrw{"wrrr"}
+	mul		Fog $tmp167 $tmp168 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:31
+# 	Glow = SmokeColor * 0.03 * (0.4 + Dense) * (1 - 0.6 * Hit);
+	mul		$tmp171 SmokeColor $const11 	%line{31} %argrw{"wrr"}
+	mul		$tmp172 PodColor Lit 	%argrw{"wrr"}
+	mul		$tmp174 Wet $const52 	%argrw{"wrr"}
+	add		$tmp175 $tmp172 $tmp174 	%argrw{"wrr"}
+	mix		$tmp170 $tmp171 $tmp175 Hit 	%argrw{"wrrr"}
+	mix		$tmp169 $tmp170 Fog Veil 	%argrw{"wrrr"}
+	functioncall	$const21 229 	%argrw{"r"}
+# D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h:141
+# float  clamp (float x, float minval, float maxval) { return max(min(x,maxval),minval); }
+	min		$tmp178 c $const6 	%filename{"D:\\Blender\\BlenderSoftware\\4.0\\4.0\\scripts\\addons\\cycles\\shader/stdosl.h"} %line{141} %argrw{"wrr"}
+	max		$tmp177 $tmp178 $const8 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:31
+# 	Glow = SmokeColor * 0.03 * (0.4 + Dense) * (1 - 0.6 * Hit);
+	sub		$tmp179 $const6 $tmp177 	%filename{"D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl"} %line{31} %argrw{"wrr"}
+	pow		$tmp176 $tmp179 $const55 	%argrw{"wrr"}
+	mul		$tmp180 $const54 $tmp176 	%argrw{"wrr"}
+	add		$tmp181 $const53 $tmp180 	%argrw{"wrr"}
+	mul		$tmp182 Tint $tmp181 	%argrw{"wrr"}
+	add		Colour $tmp169 $tmp182 	%argrw{"wrr"}
+# D:\\UE5Projects\\RTS_Survival\\Source\\Tools\\PurpleDeathUnits\\models\\pods.osl:32
+# }
+	mul		$tmp183 SmokeColor $const56 	%line{32} %argrw{"wrr"}
+	add		$tmp184 $const30 Dense 	%argrw{"wrr"}
+	mul		$tmp185 $tmp183 $tmp184 	%argrw{"wrr"}
+	mul		$tmp186 $const29 Hit 	%argrw{"wrr"}
+	sub		$tmp187 $const6 $tmp186 	%argrw{"wrr"}
+	mul		Glow $tmp185 $tmp187 	%argrw{"wrr"}
+	end

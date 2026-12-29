@@ -1,0 +1,32 @@
+// pod_shader.py for the Blender pictures. Rest = place in the mesh before bending, in head radii from the middle; the bones hardly turn, so the way of the eye is taken as it is.
+shader pods(point Rest = P, float PixelSize = 0.002, output color Colour = 0, output color Glow = 0)
+{
+	color PodColor = color(0.125, 0.026, 0.044), SmokeColor = color(0.080, 0.0030, 0.0066), Tint = color(0.42, 0.36, 0.50);
+	vector n = normalize(N), Eye = -I;
+	float c = fabs(dot(n, Eye)), e = 1 / 1.30, q = 1 - e * e * (1 - c * c);
+	vector D = normalize(-Eye * e + n * (e * c - sqrt(max(q, 0))));
+	vector p = vector(Rest);
+	float Way = max(-2 * dot(p, D), 0.2), T = Way, Hit = 0, Which = 0; vector Out = vector(0, 0, 1);
+	// Unreal's Y is mirrored
+	vector C[3] = { vector(-0.36, -0.30, 0.20), vector(0.34, -0.12, 0.26), vector(-0.10, 0.42, 0.16) }; float R[3] = { 0.42, 0.36, 0.38 };
+	for (int i = 0; i < 3; i++) {
+		vector O = p - C[i]; float B = dot(O, D), Near = sqrt(max(dot(O, O) - B * B, 0)), At = max(-B - sqrt(max(R[i] * R[i] - Near * Near, 0)), 0);
+		float Cover = clamp((R[i] - Near) / (PixelSize + 0.012) + 0.5, 0, 1);
+		if (Cover > 0 && At < T) { T = At; Hit = Cover; Out = normalize(O + D * At); Which = i; }
+	}
+	vector W = Out * 12 + vector(Which * 1.7);
+	float Bud = (sin(W[0]) * sin(W[1]) + sin(W[1]) * sin(W[2]) + sin(W[2]) * sin(W[0])) / 1.8;
+	vector S = vector(cos(W[0]) * (sin(W[1]) + sin(W[2])), cos(W[1]) * (sin(W[2]) + sin(W[0])), cos(W[2]) * (sin(W[0]) + sin(W[1])));
+	vector Bent = normalize(Out + 0.55 * (S - Out * dot(S, Out)));
+	float Lit = (0.12 + 0.95 * clamp(Bent[2] * 0.6 + 0.4, 0, 1) + 0.30 * clamp(dot(Bent, Eye), 0, 1)) * mix(0.12, 1.5, smoothstep(-0.75, 0.75, Bud));
+	float Wet = pow(clamp(dot(Bent, normalize(Eye + vector(0, 0, 1.2))), 0, 1), 20) * 0.10, Dense = 0;
+	for (int j = 0; j < 4; j++) {
+		vector Q = (p + D * T * (j + 0.5) / 4) * 3.1;
+		Q += 0.9 * vector(sin(Q[1] * 1.3 + 0.4), sin(Q[2] * 1.3 + 2.1), sin(Q[0] * 1.3 + 4.4));
+		Dense += 0.25 * smoothstep(-0.5, 0.9, sin(Q[0]) * cos(Q[1]) + 0.6 * sin(Q[2] * 1.7));
+	}
+	float Veil = 1 - exp(-0.62 * T * (0.10 + 1.9 * Dense)), Above = clamp(0.5 + 0.6 * D[2] + 0.35 * p[2], 0, 1);
+	color Fog = SmokeColor * (0.30 + 1.1 * Dense) * mix(0.55, 1.25, Above);
+	Colour = mix(mix(SmokeColor * 0.20, PodColor * Lit + Wet * color(1.0, 0.55, 0.60), Hit), Fog, Veil) + Tint * (0.008 + 0.08 * pow(1 - clamp(c, 0, 1), 3));
+	Glow = SmokeColor * 0.03 * (0.4 + Dense) * (1 - 0.6 * Hit);
+}

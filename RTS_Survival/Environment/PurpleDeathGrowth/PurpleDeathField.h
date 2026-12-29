@@ -103,6 +103,10 @@ public:
 	// Cells another living source reaches change owner, the others wither outward from the dead source.
 	void KillSource(float Time, int32 Source, const FPurpleDeathWither& Wither);
 	void Cut(float Time, TConstArrayView<FPurpleDeathCut> Cuts);
+	// Feet of standing spines: no hole takes the ground from under them. Not in the saved state; it follows from the spines.
+	void SetAnchors(TArray<FVector2D>&& Anchors) { M_Anchors = MoveTemp(Anchors); }
+	/** @brief Looks at the ground here again: what stood on it is gone, so the wave can go on through it. */
+	void Reopen(float Time, const FVector2D& Location, float RadiusCm);
 
 	/**
 	 * @brief Brings the wave to Time plus the lookahead.
@@ -175,6 +179,7 @@ private:
 	int32 FindOtherSource(int32 Index, int32 Excluded) const;
 	bool GetIsInReach(const FPurpleDeathSource& Source, int32 Index) const;
 	bool GetIsInAnyCollar(int32 Index) const;
+	bool GetIsAnchored(int32 Index) const;
 	bool GetHasOpenNeighbour(int32 Index, float Time) const;
 	bool GetIsCornerShut(int32 FromCell, const FIntPoint& Step) const;
 	bool SerializeHeader(FArchive& Ar);
@@ -189,6 +194,7 @@ private:
 	IPurpleDeathTerrain* M_Terrain = nullptr;
 	TArray<FPurpleDeathCell> M_Cells;
 	TArray<FPurpleDeathSource> M_Sources;
+	TArray<FVector2D> M_Anchors;
 	TArray<FWaveNode> M_Wave;
 	// Every cell that gets covered later than now is in here; reached ones are dropped now and then.
 	TArray<int32> M_Planned;

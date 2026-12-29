@@ -1,0 +1,170 @@
+80 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/fog_off.py
+90.0 view 16200 -2700 60 3000 -52 160
+92.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/090_nest30.png
+93.0 view 12600 -2600 40 2000 -45 20
+95.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/090_front20.png
+96.0 view 12600 -2600 40 3500 -50 20
+98.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/090_front35.png
+99.0 view 600 -4400 60 2500 -52 60
+101.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/090_artery25.png
+102.0 view -8300 -5000 60 3500 -65 0
+104.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/090_heart35.png
+105.0 view 11500 -1700 60 5800 -55 0
+107.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/090_wide60.png
+108.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+108.0 view 16200 -2700 60 3000 -52 160
+110.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/108_nest30.png
+111.0 view 12600 -2600 40 2000 -45 20
+113.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/108_front20.png
+114.0 view 12600 -2600 40 3500 -50 20
+116.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/108_front35.png
+117.0 view 600 -4400 60 2500 -52 60
+119.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/108_artery25.png
+120.0 view -8300 -5000 60 3500 -65 0
+122.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/108_heart35.png
+123.0 view 11500 -1700 60 5800 -55 0
+125.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/108_wide60.png
+126.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+126.0 view 16200 -2700 60 3000 -52 160
+128.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/126_nest30.png
+129.0 view 12600 -2600 40 2000 -45 20
+131.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/126_front20.png
+132.0 view 12600 -2600 40 3500 -50 20
+134.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/126_front35.png
+135.0 view 600 -4400 60 2500 -52 60
+137.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/126_artery25.png
+138.0 view -8300 -5000 60 3500 -65 0
+140.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/126_heart35.png
+141.0 view 11500 -1700 60 5800 -55 0
+143.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/126_wide60.png
+144.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+144.0 view 16200 -2700 60 3000 -52 160
+146.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/144_nest30.png
+147.0 view 12600 -2600 40 2000 -45 20
+149.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/144_front20.png
+150.0 view 12600 -2600 40 3500 -50 20
+152.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/144_front35.png
+153.0 view 600 -4400 60 2500 -52 60
+155.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/144_artery25.png
+156.0 view -8300 -5000 60 3500 -65 0
+158.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/144_heart35.png
+159.0 view 11500 -1700 60 5800 -55 0
+161.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/144_wide60.png
+162.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+162.0 view 16200 -2700 60 3000 -52 160
+164.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/162_nest30.png
+165.0 view 12600 -2600 40 2000 -45 20
+167.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/162_front20.png
+168.0 view 12600 -2600 40 3500 -50 20
+170.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/162_front35.png
+171.0 view 600 -4400 60 2500 -52 60
+173.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/162_artery25.png
+174.0 view -8300 -5000 60 3500 -65 0
+176.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/162_heart35.png
+177.0 view 11500 -1700 60 5800 -55 0
+179.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/162_wide60.png
+180.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+180.0 view 16200 -2700 60 3000 -52 160
+182.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/180_nest30.png
+183.0 view 12600 -2600 40 2000 -45 20
+185.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/180_front20.png
+186.0 view 12600 -2600 40 3500 -50 20
+188.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/180_front35.png
+189.0 view 600 -4400 60 2500 -52 60
+191.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/180_artery25.png
+192.0 view -8300 -5000 60 3500 -65 0
+194.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/180_heart35.png
+195.0 view 11500 -1700 60 5800 -55 0
+197.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/180_wide60.png
+198.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+198.0 view 16200 -2700 60 3000 -52 160
+200.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/198_nest30.png
+201.0 view 12600 -2600 40 2000 -45 20
+203.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/198_front20.png
+204.0 view 12600 -2600 40 3500 -50 20
+206.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/198_front35.png
+207.0 view 600 -4400 60 2500 -52 60
+209.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/198_artery25.png
+210.0 view -8300 -5000 60 3500 -65 0
+212.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/198_heart35.png
+213.0 view 11500 -1700 60 5800 -55 0
+215.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/198_wide60.png
+216.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+216.0 view 16200 -2700 60 3000 -52 160
+218.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/216_nest30.png
+219.0 view 12600 -2600 40 2000 -45 20
+221.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/216_front20.png
+222.0 view 12600 -2600 40 3500 -50 20
+224.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/216_front35.png
+225.0 view 600 -4400 60 2500 -52 60
+227.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/216_artery25.png
+228.0 view -8300 -5000 60 3500 -65 0
+230.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/216_heart35.png
+231.0 view 11500 -1700 60 5800 -55 0
+233.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/216_wide60.png
+234.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+234.0 view 16200 -2700 60 3000 -52 160
+236.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/234_nest30.png
+237.0 view 12600 -2600 40 2000 -45 20
+239.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/234_front20.png
+240.0 view 12600 -2600 40 3500 -50 20
+242.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/234_front35.png
+243.0 view 600 -4400 60 2500 -52 60
+245.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/234_artery25.png
+246.0 view -8300 -5000 60 3500 -65 0
+248.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/234_heart35.png
+249.0 view 11500 -1700 60 5800 -55 0
+251.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/234_wide60.png
+252.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+252.0 view 16200 -2700 60 3000 -52 160
+254.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/252_nest30.png
+255.0 view 12600 -2600 40 2000 -45 20
+257.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/252_front20.png
+258.0 view 12600 -2600 40 3500 -50 20
+260.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/252_front35.png
+261.0 view 600 -4400 60 2500 -52 60
+263.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/252_artery25.png
+264.0 view -8300 -5000 60 3500 -65 0
+266.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/252_heart35.png
+267.0 view 11500 -1700 60 5800 -55 0
+269.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/252_wide60.png
+270.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+270.0 view 16200 -2700 60 3000 -52 160
+272.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/270_nest30.png
+273.0 view 12600 -2600 40 2000 -45 20
+275.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/270_front20.png
+276.0 view 12600 -2600 40 3500 -50 20
+278.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/270_front35.png
+279.0 view 600 -4400 60 2500 -52 60
+281.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/270_artery25.png
+282.0 view -8300 -5000 60 3500 -65 0
+284.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/270_heart35.png
+285.0 view 11500 -1700 60 5800 -55 0
+287.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/270_wide60.png
+288.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+288.0 view 16200 -2700 60 3000 -52 160
+290.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/288_nest30.png
+291.0 view 12600 -2600 40 2000 -45 20
+293.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/288_front20.png
+294.0 view 12600 -2600 40 3500 -50 20
+296.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/288_front35.png
+297.0 view 600 -4400 60 2500 -52 60
+299.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/288_artery25.png
+300.0 view -8300 -5000 60 3500 -65 0
+302.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/288_heart35.png
+303.0 view 11500 -1700 60 5800 -55 0
+305.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/288_wide60.png
+306.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
+306.0 view 16200 -2700 60 3000 -52 160
+308.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/306_nest30.png
+309.0 view 12600 -2600 40 2000 -45 20
+311.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/306_front20.png
+312.0 view 12600 -2600 40 3500 -50 20
+314.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/306_front35.png
+315.0 view 600 -4400 60 2500 -52 60
+317.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/306_artery25.png
+318.0 view -8300 -5000 60 3500 -65 0
+320.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/306_heart35.png
+321.0 view 11500 -1700 60 5800 -55 0
+323.4 shot D:/UE5Projects/RTS_Survival/Saved/Paris/death2/look/runs/mission3/306_wide60.png
+324.0 exec py D:/UE5Projects/RTS_Survival/Source/Tools/PurpleDeathGrowth/wet/wears.py
