@@ -24,6 +24,10 @@ struct FShieldRailPlacementInfo
 	bool bIsIsland = false;
 	// Track that is not joined to the base at either end; it is not for sale.
 	bool bIsLoose = false;
+	// The ground where a bucket wheel cart can dig is marked.
+	bool bShowsWheelReach = false;
+	// The new track is allowed, but too short for a bucket wheel cart to stop on.
+	bool bHasNoWheelStop = false;
 	bool bCanPay = true;
 	TMap<ERTSResourceType, int32> ItemCosts;
 	// Empty when it is free.
@@ -42,6 +46,9 @@ namespace ShieldRailPlacementTexts
 	FText GetNoRoomForCarText(int32 CarCount, int32 CarLimit);
 	FText GetNoMoreCartsText(int32 CartLimit);
 	FText GetNoMoreShellCartsText(int32 CartLimit);
+	FText GetNoMoreWheelCartsText(int32 CartLimit);
+	/** @return Why a bucket wheel cart would have nothing to do. */
+	FText GetNoOreText();
 	FText GetHallTakenText();
 	FText GetBayRefusalText(EShieldRailBayRefusal Refusal);
 	FText GetLooseTrackText();

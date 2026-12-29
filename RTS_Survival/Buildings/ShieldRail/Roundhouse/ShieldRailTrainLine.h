@@ -19,6 +19,8 @@ struct FShieldRailTrainLine
 	FVector2D GetDirection(double Distance) const;
 	/** @return The distance itself, or the end of the junction bend it lies in. */
 	double GetPlanStart(double Distance) const;
+	/** @return The distance itself, or the start of the junction bend it lies in. */
+	double GetBendStart(double Distance) const;
 	/** @return Whether the line comes this near to a point between two distances. */
 	bool GetPassesNear(const FVector2D& Point, double Reach, double From, double To) const;
 

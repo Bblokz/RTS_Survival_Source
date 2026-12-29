@@ -170,7 +170,9 @@ void UShieldRailShellCartComponent::Think()
 	{
 		const FVector Here = Cart.Car->GetActorLocation();
 		const bool bHasMoved = FVector::Dist2D(Here, Cart.LastLocation) > 5.0;
-		Cart.StandingSeconds = bHasMoved ? 0.0 : Cart.StandingSeconds + ShieldRailShellCartPrivate::ThinkSeconds;
+		// One that made way is not stuck: otherwise it would give up as soon as the track is free for it.
+		const bool bIsFine = bHasMoved || GetTraffic()->GetIsMakingWay(*Cart.Car);
+		Cart.StandingSeconds = bIsFine ? 0.0 : Cart.StandingSeconds + ShieldRailShellCartPrivate::ThinkSeconds;
 		Cart.StepSeconds += ShieldRailShellCartPrivate::ThinkSeconds;
 		Cart.WaitedSeconds += ShieldRailShellCartPrivate::ThinkSeconds;
 		Cart.LostGunSeconds = FMath::Max(0.0, Cart.LostGunSeconds - ShieldRailShellCartPrivate::ThinkSeconds);
@@ -209,6 +211,8 @@ void UShieldRailShellCartComponent::SetStep(FShieldRailShellCart& Cart, const ES
 	Cart.StepSeconds = 0.0;
 	Cart.WaitedSeconds = 0.0;
 	Cart.StandingSeconds = 0.0;
+	// Sent away while it unloads, it would have to begin again.
+	GetTraffic()->SetIsBusy(*Cart.Car, Step == EShieldRailShellCartStep::Unloading);
 	UE_LOG(LogShieldRailShellCarts, Log, TEXT("SHIELD_RAIL_SHELL_CART player=%d cart=%s step=%s trays=%d kind=%d gun=%s at=%s"),
 	       GetBase()->GetOwningPlayer(), *Cart.Car->GetName(),
 	       *StaticEnum<EShieldRailShellCartStep>()->GetNameStringByValue(static_cast<int64>(Step)), Cart.Trays,
@@ -376,6 +380,8 @@ void UShieldRailShellCartComponent::StartToHeavyGun(FShieldRailShellCart& Cart)
 		return;
 	}
 	LeaveMagazine(Cart);
+	// The time for its trip counts from now, not from when the car of the gun had to leave.
+	Cart.Gun->SetIsCartComing(true);
 	GetTraffic()->OrderCar(*Cart.Car, Place.GetValue());
 	Cart.bIsInGunEnd = true;
 	SetStep(Cart, EShieldRailShellCartStep::ToGun);

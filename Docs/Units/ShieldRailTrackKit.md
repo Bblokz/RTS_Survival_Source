@@ -36,7 +36,7 @@ needs new bogies. The cargo train is only a source for the car-following code.
 **Platforms** are made to size in code, because a region can have any size (`ShieldRailPlateMesh`, shown by
 `AShieldRailPlateActor`). They match the plates under the Soviet barracks and war factory:
 
-- Material: instances of the same `M_RusFootprint`, with seamless textures: concrete in 3 m fields and a worn yellow and
+- Material: `MI_ShieldRail_PlateTop` and `_PlateKerb` (since 2026-12-29 on `M_ShieldRail_Trim`, see Look), seamless: concrete in 3 m fields and a worn yellow and
   black kerb (50 cm stripes, 30 wide, 10 high). The stripes also run down the outside. The sides below reuse `MI_RusFootprint_Side`.
 - No kerb where track comes in (660 wide, it ends in the blocks of `PlatformEntry`), nor where two plates touch.
 - Sources: `_AssetSource/ShieldRail/paint_plates.py`, then `ue_make_plates.py`. Sizes in the painter and in
@@ -91,6 +91,36 @@ cut or refused). It must work on spline meshes and on instances.
 
 Budget per piece: spline pieces under 600 triangles, sleepers under 60, details under 1500. LODs or Nanite as the
 neighbouring Soviet base meshes do it; spline meshes need normal LODs.
+
+## Look (2026-12-29)
+
+The rail materials got new masters with real metal, varied roughness and corrected normal maps. The old masters
+(`M_ShieldRail_Steel`, `_Concrete`, `_Gravel`, `_Wood`, `_Team`) are unchanged and no longer used by the instances below.
+
+| New master | Instances (`MI_ShieldRail_`) | Textures (`T_ShieldRail_`) |
+|---|---|---|
+| `M_ShieldRail_Metal` | `Steel`, `Rail`, `DropYellow`, `DerrickYellow`, `Team` | `Steel`, `Rail` or `Paint`: `_BC`, `_N`, `_ORM` |
+| `M_ShieldRail_Trim` | `Plates`, `Wall`, `PlateTop`, `PlateKerb` | `Trim`, `Wall`, `PlateTopWorn`, `PlateKerbWorn`: `_BC`, `_N`, `_ORM` |
+| `M_ShieldRail_Ballast` | `Gravel` | `Ballast_BC`, `_N` |
+| `M_ShieldRail_Timber` | `Wood` | `Timber_BC`, `_N` |
+
+- `MI_ShieldRail_Plates` is a **concrete** trim sheet with painted steel bands, not steel plate. Its bands are those of `kit_spec.py`.
+- `MI_ShieldRail_Rail` is new and sits on `RailPair_400` and `RailSingle_400`. Its picture is made for the 73 cm round the
+  rail profile (`TilingV` 5.48), so only the running surface is bright. Other profiles must use `MI_ShieldRail_Steel`.
+- Base colour alpha of `Steel`, `Paint` and `Rail` tells where `Tint` works, so chips and rust keep their own colour.
+  Old `Tint` values give about the old colour. In `Ballast` and `Timber` that alpha is the roughness.
+- Vertex colour R = rubbed by wheels, G = dirt. On timber, G below 1 means tar: darker and glossier.
+- `WorldVariation` on the metal master varies tone over the map. Only for things that never move: on a car it would swim.
+- Ballast stays world aligned, so junctions show no seam. Rust beside the rails and oil in the middle come from the UV of the beds.
+- Every sleeper takes its own stretch of plank and tone from `PerInstanceRandom`.
+
+**Build again** (sources in `_AssetSource/ShieldRail/Look/track/`): `python metal.py`, `stone.py`, `wood.py` paint the textures;
+`check_maps.py` prints the normal-map numbers; `ue_run.sh ue_look.py <steps>` (through `run_locked.py`) imports and builds.
+Steps: `textures`, `masters`, `switch`, `check`. A second argument `1` makes the four new masters again.
+
+**Traps:** `ue_make_plates.py` sets `PlateTop` and `PlateKerb` back to `M_RusFootprint` with the old textures, whose normal maps
+were upside down (`paint_plates.py` wrote green for OpenGL). After it, run `ue_look.py` with `switch`. The same goes for
+`ue_import_kit.py` when it makes the rail meshes or materials again.
 
 ## Fitting rules found while building
 

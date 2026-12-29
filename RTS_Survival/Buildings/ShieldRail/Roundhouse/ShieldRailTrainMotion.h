@@ -59,12 +59,14 @@ public:
 	double GetPlanStart() const { return M_Line.GetPlanStart(M_Front); }
 	/** Drives on along a new line from GetPlanStart; an empty one stops the train there. */
 	void GoOnAlong(const FShieldRailTrainLine& Next);
-	/** The line ends as near as the train can stop. */
+	/** The line ends as near as the train can stop, but behind the bend of a junction. */
 	void StopHere();
 	/** The leading wagon stays behind on the turntable, or a new one is there; the others do not move. */
 	void DropLeadingWagon();
 	/** Changes the leading end. Only while it stands. */
 	void Reverse();
+	/** @return The train as it is after it drove on to a place on its line and changed its leading end there. */
+	FShieldRailTrainMotion GetTurnedAt(double Front) const;
 
 	/**
 	 * @brief Drives on.

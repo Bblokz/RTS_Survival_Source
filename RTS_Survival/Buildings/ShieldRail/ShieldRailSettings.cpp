@@ -3,8 +3,11 @@
 #include "ShieldRailSettings.h"
 
 #include "Magazine/ShieldRailMagazineSettings.h"
+#include "MedBay/ShieldRailMedBaySettings.h"
+#include "RepairBay/ShieldRailRepairSettings.h"
 
 #include "DropOff/ShieldRailDropOffSettings.h"
+#include "HarvestCart/ShieldRailHarvestCartSettings.h"
 #include "Roundhouse/ShieldRailTrainSettings.h"
 
 #include "Engine/DataTable.h"
@@ -45,12 +48,20 @@ UShieldRailSettings::UShieldRailSettings()
 		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/DA_ShieldRailPieceSet.DA_ShieldRailPieceSet")))
 {
 	using namespace ShieldRailSettingsPrivate;
-	ShedBuilding = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedHQ")));
+	ShedBuilding = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_RotundaHQ")));
 	ShedDoorLeft = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedDoorLeft")));
 	ShedDoorRight = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedDoorRight")));
 	ShedLamps = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedLamps")));
 	ShedLampOpen = TSoftObjectPtr<UMaterialInterface>(GetAssetPath(TEXT("Materials/MI_ShieldRail_Lamp_Green")));
 	ShedLampClosed = TSoftObjectPtr<UMaterialInterface>(GetAssetPath(TEXT("Materials/MI_ShieldRail_Lamp_Red")));
+	HQDerrickBoom = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_RotundaBoom")));
+	HQDerrickRope = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_RotundaRope")));
+	HQDerrickLoad = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_RotundaLoad")));
+	const FString Soldiers = TEXT("/Game/RTS_Survival/Blueprints/Turrets/EmbInfantryTurrets/RusBasic/");
+	const TSoftClassPtr<ACPPTurretsMaster> Rifle(FSoftObjectPath(Soldiers + TEXT("Rus_EIT_Hazmat_SVT.Rus_EIT_Hazmat_SVT_C")));
+	const TSoftClassPtr<ACPPTurretsMaster> Bazooka(
+		FSoftObjectPath(Soldiers + TEXT("Rus_EIT_Hazmat_Bazooka.Rus_EIT_Hazmat_Bazooka_C")));
+	HQHatchSoldiers = {Rifle, Bazooka, Rifle, Rifle};
 	MarkerSign = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_MarkerSign")));
 	MenuTexts = TSoftObjectPtr<UDataTable>(GetAssetPath(TEXT("UI/DT_ShieldRailTrainingOptions")));
 	const TCHAR* AutoCannon = TEXT("RusAutoTurret/BP_StandaloneTurret_RusAuto.BP_StandaloneTurret_RusAuto_C");
@@ -114,11 +125,19 @@ TArray<FSoftObjectPath> UShieldRailSettings::GetAssets() const
 	TArray<FSoftObjectPath> Paths = {
 		PieceSet.ToSoftObjectPath(), ShedBuilding.ToSoftObjectPath(), ShedDoorLeft.ToSoftObjectPath(),
 		ShedDoorRight.ToSoftObjectPath(), ShedLamps.ToSoftObjectPath(), ShedLampOpen.ToSoftObjectPath(),
-		ShedLampClosed.ToSoftObjectPath(), MarkerSign.ToSoftObjectPath()
+		ShedLampClosed.ToSoftObjectPath(), HQDerrickBoom.ToSoftObjectPath(), HQDerrickRope.ToSoftObjectPath(),
+		HQDerrickLoad.ToSoftObjectPath(), MarkerSign.ToSoftObjectPath()
 	};
+	for (const TSoftClassPtr<ACPPTurretsMaster>& Soldier : HQHatchSoldiers)
+	{
+		Paths.AddUnique(Soldier.ToSoftObjectPath());
+	}
 	Paths.Append(GetDefault<UShieldRailStorageSettings>()->GetAssets());
 	Paths.Append(GetDefault<UShieldRailDropOffSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailHarvestCartSettings>()->GetAssets());
 	Paths.Append(GetDefault<UShieldRailMagazineSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailMedBaySettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailRepairSettings>()->GetAssets());
 	Paths.Append(GetDefault<UShieldRailTrainSettings>()->GetAssets());
 	TArray<FShieldRailCarDesign> Cars = GunCars;
 	Cars.Add(CraneCar);

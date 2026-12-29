@@ -136,6 +136,9 @@ private:
 	void Think();
 	/** Buys gun cars one at a time, with points that nothing else waits for. */
 	void ThinkGunCars(UEnemyStrategicAIComponent& Economy);
+	/** Buys the bays on the plate of the HQ, one at a time after barracks and factory, with points that nothing else waits for. */
+	void ThinkBays(UEnemyStrategicAIComponent& Economy);
+	bool GetHasBarracksAndFactory() const;
 	/** Lays a passing track where cars met without one, beside the links to islands. */
 	void ThinkPassing(UEnemyStrategicAIComponent& Economy);
 	void ThinkRepairs(UEnemyStrategicAIComponent& Economy);

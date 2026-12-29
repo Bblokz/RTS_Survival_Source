@@ -291,9 +291,9 @@ FShieldRailPurchase FShieldRailBaseState::PlanRegion(
 	{
 		return Region.GetIsForTrain() && GetIsOutOfReach(Region, Purchase.Network) && not GetIsOutOfReach(Region, M_Network);
 	});
-	Purchase.Refusal = Purchase.GetIsAllowed() && bIsTrainShutIn ? EShieldRailRefusal::NoRoute : Purchase.Refusal;
+	Purchase.Refusal = Purchase.GetIsAllowed() && bIsTrainShutIn ? EShieldRailRefusal::NoWayOutForTrain : Purchase.Refusal;
 	Purchase.Refusal = Purchase.GetIsAllowed() && GetIsOutOfReach(Platform.Region, Purchase.Network)
-		                   ? EShieldRailRefusal::NoRoute
+		                   ? (Platform.Region.GetIsForTrain() ? EShieldRailRefusal::NoWayOutForTrain : EShieldRailRefusal::NoRoute)
 		                   : Purchase.Refusal;
 	const bool bIsTooFar = Options.LargestNewTrackLength > 0.0 && Purchase.RouteCount > 0 &&
 		Purchase.NewTrackLength > Options.LargestNewTrackLength;

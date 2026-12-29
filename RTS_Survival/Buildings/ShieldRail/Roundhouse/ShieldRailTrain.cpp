@@ -572,8 +572,9 @@ void AShieldRailTrain::CheckIsHeld(const double Seconds)
 		return;
 	}
 	M_HeldSeconds = 0.0;
-	UE_LOG(LogShieldRailTrain, Log, TEXT("SHIELD_TRAIN_TURNS_BACK player=%d order=%d"), GetPlayer(),
-	       static_cast<int32>(M_Pilot.GetOrder()));
+	UE_LOG(LogShieldRailTrain, Log, TEXT("SHIELD_TRAIN_TURNS_BACK player=%d order=%d front=%s room=%.0f"), GetPlayer(),
+	       static_cast<int32>(M_Pilot.GetOrder()),
+	       *M_Motion.GetLine().GetLocation(M_Motion.GetFront()).ToCompactString(), M_RoomAhead);
 	if (M_Pilot.GetOrder() == EShieldRailTrainOrder::GoTo)
 	{
 		M_Pilot.Order(EShieldRailTrainOrder::Stand);

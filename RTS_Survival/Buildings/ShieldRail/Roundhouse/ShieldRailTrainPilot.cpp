@@ -21,6 +21,10 @@ namespace ShieldRailTrainPilotPrivate
 	constexpr double SecondsAtEnd = 3.0;
 	constexpr double SearchStep = 600.0;
 	constexpr double LongestSearch = 60000.0;
+	// A train that changes its leading end more often than this on its way home does not find one.
+	constexpr int32 MostTurnsHome = 4;
+	// Two places to turn that are nearer than this are the same.
+	constexpr double PlaceSize = 300.0;
 	// The train may cover this part of the loop.
 	constexpr double LoopShare = 0.25;
 
@@ -77,6 +81,159 @@ namespace ShieldRailTrainPilotPrivate
 		}
 		return Best;
 	}
+
+	bool GetIsPassable(const FShieldRailNetwork& Network, const FShieldRailStretch& Stretch)
+	{
+		const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
+		return Track != nullptr && Track->bIsBuilt && Network.GetCutsOnStretch(Stretch).IsEmpty();
+	}
+
+	/** Quick, and does not look at the bends: where whole track does not even connect two places there is no need to search. */
+	bool GetAreConnected(const FShieldRailNetwork& Network, const int32 FromStretchId, const TArray<FShieldRailTrainHome>& Homes)
+	{
+		const FShieldRailStretch* Start = Network.FindStretch(FromStretchId);
+		if (Start == nullptr)
+		{
+			return true;
+		}
+		TSet<int32> Nodes = {Start->StartNodeId, Start->EndNodeId};
+		for (int32 CountBefore = 0; CountBefore != Nodes.Num();)
+		{
+			CountBefore = Nodes.Num();
+			for (const FShieldRailStretch& Stretch : Network.GetStretches())
+			{
+				const bool bIsReached = Nodes.Contains(Stretch.StartNodeId) || Nodes.Contains(Stretch.EndNodeId);
+				if (bIsReached && GetIsPassable(Network, Stretch))
+				{
+					Nodes.Append({Stretch.StartNodeId, Stretch.EndNodeId});
+				}
+			}
+		}
+		return Homes.ContainsByPredicate([&](const FShieldRailTrainHome& Home)
+		{
+			const FShieldRailStretch* Last = Network.FindStretch(Home.InnerEnd.StretchId);
+			return Last != nullptr && (Last == Start || (GetIsPassable(Network, *Last) &&
+				(Nodes.Contains(Last->StartNodeId) || Nodes.Contains(Last->EndNodeId))));
+		});
+	}
+
+	/** @brief Looks for the places where a train has to change its leading end to come home; the fewest changes win. */
+	class FHomeSearch
+	{
+	public:
+		FHomeSearch(const FShieldRailNetwork& InNetwork, const TArray<FShieldRailTrainHome>& InHomes)
+			: Network(InNetwork), Homes(InHomes), Access(MakeAccess(InHomes))
+		{
+		}
+
+		/** @return The way to the first change, from where a new way of the train starts; empty when it cannot come home. */
+		FShieldRailTrainLine Run(const FShieldRailTrainMotion& Train)
+		{
+			const FShieldRailHeading Start = FindHeadingOnLine(Network, Train.GetLine(), Train.GetPlanStart(), Access);
+			if (Start.GetIsValid() && not GetAreConnected(Network, Start.Spot.StretchId, Homes))
+			{
+				return FShieldRailTrainLine();
+			}
+			States.Add({Train});
+			for (int32 Index = 0; Index < States.Num(); ++Index)
+			{
+				// A copy: the array grows.
+				FState State = States[Index];
+				GoOnAsFarAsPossible(State.Train);
+				if (TryAllPlaces(State))
+				{
+					return FirstWay;
+				}
+			}
+			return FShieldRailTrainLine();
+		}
+
+	private:
+		struct FState
+		{
+			FShieldRailTrainMotion Train;
+			int32 TurnCount = 0;
+			// For the way there from the start.
+			FShieldRailTrainLine FirstWay;
+		};
+
+		const FShieldRailNetwork& Network;
+		const TArray<FShieldRailTrainHome>& Homes;
+		const FShieldRailTrainAccess Access;
+		TArray<FState> States;
+		TSet<FIntVector4> PlacesSeen;
+		FShieldRailTrainLine FirstWay;
+
+		void GoOnAsFarAsPossible(FShieldRailTrainMotion& Train) const
+		{
+			const FShieldRailHeading From = FindHeadingOnLine(Network, Train.GetLine(), Train.GetPlanStart(), Access);
+			if (From.GetIsValid())
+			{
+				Train.GoOnAlong(ShieldRailTrainRoutes::FindLap(
+					Network, From, GetIsOwnTrack(Network, From, Access) ? Access : FShieldRailTrainAccess(), StopBeforeCut).Line);
+			}
+		}
+
+		/** @return Whether one of the places on the line is the last change before the way in. */
+		bool TryAllPlaces(const FState& State)
+		{
+			const FShieldRailTrainMotion& Train = State.Train;
+			const double Nearest = Train.GetLine().GetPlanStart(Train.GetFront() + Train.GetBrakingLength());
+			const double Farthest = FMath::Min(Train.GetLine().GetLength(), Train.GetFront() + LongestSearch);
+			for (double Front = Nearest; Front < Farthest; Front += SearchStep)
+			{
+				// Not in a bend: the line of the train ends there, and half a bend leads nowhere.
+				if (TryPlace(State, FMath::Min(Train.GetLine().GetPlanStart(Front), Farthest)))
+				{
+					return true;
+				}
+			}
+			return TryPlace(State, Farthest);
+		}
+
+		bool TryPlace(const FState& State, const double Front)
+		{
+			FState Next{State.Train.GetTurnedAt(Front), State.TurnCount + 1, State.FirstWay};
+			if (not GetIsNewPlace(Next.Train))
+			{
+				return false;
+			}
+			if (State.TurnCount == 0)
+			{
+				Next.FirstWay = State.Train.GetLine();
+				Next.FirstWay.CutAfter(Front);
+				Next.FirstWay.CutBefore(State.Train.GetPlanStart());
+			}
+			if (not Next.Train.GetIsMotorLeading() && GetLeadsIn(Next.Train))
+			{
+				FirstWay = Next.FirstWay;
+				return true;
+			}
+			if (Next.TurnCount < MostTurnsHome)
+			{
+				States.Add(MoveTemp(Next));
+			}
+			return false;
+		}
+
+		bool GetLeadsIn(const FShieldRailTrainMotion& Train) const
+		{
+			int32 Exit = INDEX_NONE;
+			const FShieldRailHeading From = FindHeadingOnLine(Network, Train.GetLine(), Train.GetPlanStart(), Access);
+			return From.GetIsValid() && not FindWayIn(Network, From, Homes, Exit).Points.IsEmpty();
+		}
+
+		bool GetIsNewPlace(const FShieldRailTrainMotion& Train)
+		{
+			const FVector Place = Train.GetLine().GetLocation(Train.GetPlanStart()) / PlaceSize;
+			const FVector2D Direction = Train.GetLine().GetDirection(Train.GetPlanStart());
+			const int32 Octant = FMath::RoundToInt32(FMath::Atan2(Direction.Y, Direction.X) / UE_DOUBLE_HALF_PI * 2.0);
+			bool bIsSeen = false;
+			PlacesSeen.Add(FIntVector4(FMath::RoundToInt32(Place.X), FMath::RoundToInt32(Place.Y), Octant,
+			                           Train.GetIsMotorLeading() ? 1 : 0), &bIsSeen);
+			return not bIsSeen;
+		}
+	};
 
 	bool GetStandsOnCut(const FShieldRailNetwork& Network, const FShieldRailTrainMotion& Motion)
 	{
@@ -280,6 +437,7 @@ void FShieldRailTrainPilot::PlanHome(
 		PlanHomePastSwitch(Network, Homes, Motion);
 		return;
 	}
+	UE_LOG(LogShieldRailTrainPilot, Log, TEXT("SHIELD_TRAIN_HOME way in over exit %d, %.0f long"), M_HomeExit, Way.GetLength());
 	Motion.GoOnAlong(Way);
 	bM_IsLastRun = true;
 }
@@ -288,40 +446,18 @@ void FShieldRailTrainPilot::PlanHomePastSwitch(
 	const FShieldRailNetwork& Network, const TArray<FShieldRailTrainHome>& Homes, FShieldRailTrainMotion& Motion)
 {
 	using namespace ShieldRailTrainPilotPrivate;
-	const FShieldRailTrainAccess Access = MakeAccess(Homes);
-	FShieldRailTrainMotion Tried = Motion;
-	const FShieldRailHeading From = FindHeadingOnLine(Network, Tried.GetLine(), Tried.GetPlanStart(), Access);
-	const bool bMotorLeads = Motion.GetIsMotorLeading();
-	if (From.GetIsValid())
+	const FShieldRailTrainLine Way = FHomeSearch(Network, Homes).Run(Motion);
+	if (Way.Points.IsEmpty())
 	{
-		Tried.GoOnAlong(ShieldRailTrainRoutes::FindLap(
-			Network, From, GetIsOwnTrack(Network, From, Access) ? Access : FShieldRailTrainAccess(), StopBeforeCut).Line);
-	}
-	const FShieldRailTrainLine& Line = Tried.GetLine();
-	const FShieldRailTrainLine Reversed = Line.GetReversed();
-	const double Farthest = FMath::Min(Line.GetLength(), Tried.GetFront() + LongestSearch);
-	for (double Front = Tried.GetFront() + Tried.GetBrakingLength(); bMotorLeads && Front <= Farthest; Front += SearchStep)
-	{
-		const double Tail = Reversed.GetLength() - (Front - Tried.GetLength());
-		int32 Exit = INDEX_NONE;
-		const FShieldRailHeading Back = FindHeadingOnLine(Network, Reversed, Reversed.GetPlanStart(Tail), Access);
-		if (Back.GetIsValid() && not FindWayIn(Network, Back, Homes, Exit).Points.IsEmpty())
-		{
-			FShieldRailTrainLine Way = Line;
-			Way.CutAfter(Front);
-			Way.CutBefore(Tried.GetPlanStart());
-			Motion.GoOnAlong(Way);
-			// Turns round at the end of that line, see OnLineEnds.
-			return;
-		}
-	}
-	if (not bMotorLeads && From.GetIsValid())
-	{
-		// With the last wagon in front there is no way in: the motor wagon has to lead for a while.
-		bM_HasToReverse = true;
+		UE_LOG(LogShieldRailTrainPilot, Log, TEXT("SHIELD_TRAIN_HOME no way from %s, motor_leads=%d"),
+		       *Motion.GetSeat(0).Body.GetLocation().ToCompactString(), Motion.GetIsMotorLeading() ? 1 : 0);
+		Refuse(EShieldRailTrainFault::NoWay, Motion);
 		return;
 	}
-	Refuse(EShieldRailTrainFault::NoWay, Motion);
+	UE_LOG(LogShieldRailTrainPilot, Log, TEXT("SHIELD_TRAIN_HOME turns after %.0f, motor_leads=%d"), Way.GetLength(),
+	       Motion.GetIsMotorLeading() ? 1 : 0);
+	// Changes its leading end where that line ends, see OnLineEnds.
+	Motion.GoOnAlong(Way);
 }
 
 EShieldRailTrainFault FShieldRailTrainPilot::CheckLoop(
@@ -385,7 +521,7 @@ double FShieldRailTrainPilot::GetRoomOutside(const FShieldRailNetwork& Network, 
 		const FShieldRailLap Lap = ShieldRailTrainRoutes::FindLap(
 			Network, {{First->Id, 0.0}, true}, ShieldRailTrainPilotPrivate::MakeAccess({{Track->Id}}),
 			ShieldRailTrainPilotPrivate::StopBeforeCut);
-		UE_LOG(LogShieldRailTrainPilot, Log, TEXT("SHIELD_TRAIN_ROOM plate=%s yaw=%.0f track=%d closed=%d outside=%.0f ends=%s"),
+		UE_LOG(LogShieldRailTrainPilot, Verbose, TEXT("SHIELD_TRAIN_ROOM plate=%s yaw=%.0f track=%d closed=%d outside=%.0f ends=%s"),
 		       *Region.Centre.ToString(), Region.YawDegrees, Track->Id, Lap.GetIsClosed() ? 1 : 0,
 		       Lap.Line.GetLength() - Track->Length,
 		       Lap.Line.Points.IsEmpty() ? TEXT("-") : *Lap.Line.Points.Last().ToCompactString());

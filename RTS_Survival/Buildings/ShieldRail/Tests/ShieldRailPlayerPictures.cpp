@@ -59,7 +59,12 @@ const TArray<UShieldRailPlayerTestSubsystem::FPicture>& UShieldRailPlayerTestSub
 		{EStep::PassCars, TEXT("5_waiting")},
 		{EStep::RepairTrack, TEXT("6_cut")},
 		{EStep::SellPlate, TEXT("7_base")},
-		{EStep::CheckLostHQ, TEXT("8_lost_hq")}
+		{EStep::BuyBays, TEXT("7_bay_menu")},
+		{EStep::CheckHatch, TEXT("8_hatch")},
+		{EStep::ServeUnits, TEXT("8_bays")},
+		{EStep::ServeUnits, TEXT("8_repair_bay")},
+		{EStep::ServeUnits, TEXT("8_med_bay")},
+		{EStep::CheckLostHQ, TEXT("9_lost_hq")}
 	};
 	return Pictures;
 }
@@ -70,7 +75,9 @@ bool UShieldRailPlayerTestSubsystem::TryHoldForPicture()
 	static const FString Folder = GetFolder();
 	const TArray<FPicture>& Pictures = GetPictures();
 	// Of something that did not happen.
-	while (Pictures.IsValidIndex(M_Picture) && Pictures[M_Picture].Step < M_Step)
+	const bool bAreBaysOver = M_Step == EStep::LoseHQ || M_Step == EStep::CheckLostHQ;
+	while (Pictures.IsValidIndex(M_Picture) && (Pictures[M_Picture].Step < M_Step ||
+		(bAreBaysOver && Pictures[M_Picture].Step >= EStep::BuyBays)))
 	{
 		++M_Picture;
 	}
@@ -86,6 +93,10 @@ bool UShieldRailPlayerTestSubsystem::TryHoldForPicture()
 			return false;
 		}
 		if (FString(Pictures[M_Picture].Name) == TEXT("5_waiting") && FindWaitingCar() == nullptr)
+		{
+			return false;
+		}
+		if (M_Step == EStep::ServeUnits && not GetIsBaySceneReady(Pictures[M_Picture].Name))
 		{
 			return false;
 		}
@@ -122,7 +133,7 @@ void UShieldRailPlayerTestSubsystem::EndPicture()
 void UShieldRailPlayerTestSubsystem::StagePicture(const FString& Name)
 {
 	using namespace ShieldRailPlayerPictures;
-	if (Name == TEXT("8_lost_hq"))
+	if (Name == TEXT("9_lost_hq"))
 	{
 		const FShieldRailPlatform* Lost = FindBase()->GetState().FindHQ();
 		LookAt(FVector(Lost->Region.Centre, Lost->TopHeight), PlaceZoom);
@@ -133,6 +144,11 @@ void UShieldRailPlayerTestSubsystem::StagePicture(const FString& Name)
 	AActor* Barracks = Tenants.IsEmpty() ? nullptr : Tenants[0].Building.Get();
 	const FVector Site = IsValid(Barracks) ? Barracks->GetActorLocation() : HQ;
 	FillStorage();
+	if (Name.StartsWith(TEXT("8_")))
+	{
+		StageBayPicture(Name);
+		return;
+	}
 	if (Name == TEXT("2_barracks") && IsValid(Barracks))
 	{
 		GetPlayer()->SelectSingleUnitFromUI(Barracks);

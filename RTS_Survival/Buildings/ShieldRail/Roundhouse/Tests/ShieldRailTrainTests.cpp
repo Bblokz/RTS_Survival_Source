@@ -297,6 +297,20 @@ namespace ShieldRailTrainTests
 		double LargestStep = 0.0;
 		double LargestGap = 0.0;
 		int32 TurnCount = 0;
+		double LongestPlanSeconds = 0.0;
+		int32 HalfBendCount = 0;
+		FString HalfBendInfo;
+
+		/** @return Whether the line of the train starts or ends within a bend, where no new way can start. */
+		bool GetHasHalfBend() const
+		{
+			constexpr double Tolerance = 2.0;
+			const FShieldRailTrainLine& Line = Train.GetLine();
+			return Line.Bends.ContainsByPredicate([&Line](const FVector2D& Bend)
+			{
+				return Bend.X < -Tolerance || Bend.Y > Line.GetLength() + Tolerance;
+			});
+		}
 
 		/** @param bNeedsTwoExits Looks for a place where the loop runs along both exits. */
 		explicit FHomeBase(const bool bNeedsTwoExits = false)
@@ -318,8 +332,15 @@ namespace ShieldRailTrainTests
 				}
 			}
 			State.Advance(LongTime, *NewObject<UShieldRailSettings>());
+			TakeOver(State, Query.RegionId);
+		}
+
+		FHomeBase(const FShieldRailBaseState& State, const int32 RoundhouseId) { TakeOver(State, RoundhouseId); }
+
+		void TakeOver(const FShieldRailBaseState& State, const int32 RoundhouseId)
+		{
 			Network = State.GetNetwork();
-			const FShieldRailPlatform* Plate = State.FindPlatform(Query.RegionId);
+			const FShieldRailPlatform* Plate = State.FindPlatform(RoundhouseId);
 			if (Plate != nullptr)
 			{
 				AddHome(ShieldRailSpur::Find(Network, Plate->Region), 0);
@@ -347,6 +368,43 @@ namespace ShieldRailTrainTests
 			const FShieldRailLap Lap = ShieldRailTrainRoutes::FindLap(
 				Network, GetHeadingAt(Network, WestOfHQ, bForward), {}, StopBeforeCut);
 			Train.PutOn(Lap.Line, ShieldRailTrainKit::GetTrainLength(4), 4);
+		}
+
+		/** The train as it stands when it has just left the roundhouse. */
+		void PutTrainOutside(const FShieldRailTrainHome& Home)
+		{
+			FShieldRailTrainAccess Access;
+			Access.OwnTrackIds.Add(Home.TrackId);
+			const FShieldRailLap Lap = ShieldRailTrainRoutes::FindLap(Network, {Home.InnerEnd, true}, Access, StopBeforeCut);
+			Train = FShieldRailTrainMotion();
+			Pilot = FShieldRailTrainPilot();
+			Train.PutOn(Lap.Line, ShieldRailTrainKit::GetTrainLength(4), 4);
+		}
+
+		/** @return Whether the train did its order, without looking at the rails on the way. */
+		bool Obey(const EShieldRailTrainOrder Order, const FVector2D& Goal, const double Seconds)
+		{
+			constexpr double Step = 0.25;
+			Pilot.Order(Order, Goal);
+			for (double Time = 0.0; Time < Seconds && not Pilot.GetIsDone(); Time += Step)
+			{
+				const double Start = FPlatformTime::Seconds();
+				Pilot.Drive(Network, Revision, Homes, Step, NoLimit, Train);
+				LongestPlanSeconds = FMath::Max(LongestPlanSeconds, FPlatformTime::Seconds() - Start);
+				if (GetHasHalfBend())
+				{
+					++HalfBendCount;
+					HalfBendInfo = FString::Printf(TEXT("order %d after %.2f s, goal %s, line %.0f, back %.0f, first bend %s, last bend %s"),
+					                               static_cast<int32>(Order), Time, *Goal.ToString(), Train.GetLine().GetLength(),
+					                               Train.GetBack(), *Train.GetLine().Bends[0].ToString(),
+					                               *Train.GetLine().Bends.Last().ToString());
+				}
+				if (Pilot.GetFault() != EShieldRailTrainFault::None)
+				{
+					return false;
+				}
+			}
+			return Pilot.GetIsDone();
 		}
 
 		void SetCutAt(const FVector2D& Point)
@@ -590,9 +648,13 @@ namespace ShieldRailTrainTests
 			FShieldRailBaseState State = Base;
 			FShieldRailRegion WithoutRule = Site.Region;
 			WithoutRule.SecondSpur.bIsForTrain = false;
-			if (not State.Commit(State.PlanRegion({Site.Region, TopHeight}, Terrain)))
+			const FShieldRailPurchase Purchase = State.PlanRegion({Site.Region, TopHeight}, Terrain);
+			if (not State.Commit(Purchase))
 			{
-				InOutCounts.Refused += State.PlanRegion({WithoutRule, TopHeight}, Terrain).GetIsAllowed() ? 1 : 0;
+				const bool bIsForTrain = State.PlanRegion({WithoutRule, TopHeight}, Terrain).GetIsAllowed();
+				InOutCounts.Refused += bIsForTrain ? 1 : 0;
+				Test.TestTrue(TEXT("The player reads that the train cannot leave"),
+				              not bIsForTrain || Purchase.Refusal == EShieldRailRefusal::NoWayOutForTrain);
 				continue;
 			}
 			State.Advance(LongTime, *NewObject<UShieldRailSettings>());
@@ -637,6 +699,197 @@ bool FShieldRailTrainEveryPlaceTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("Beside rocks: %d places, %d refused for the train"), PlaceCount, BesideRocks.Refused));
 	TestEqual(TEXT("Every place beside rocks lets a train of four out"), BesideRocks.ShutIn, 0);
 	TestTrue(TEXT("The rocks shut some places in, and those are refused"), BesideRocks.Refused > 0);
+	return true;
+}
+
+namespace ShieldRailTrainTests
+{
+	struct FReturnCounts
+	{
+		int32 Plates = 0;
+		int32 Goals = 0;
+		int32 Reached = 0;
+		int32 Lost = 0;
+		double LongestPlanSeconds = 0.0;
+		double LongestRefusalSeconds = 0.0;
+	};
+
+	/** With all of its exits cut there is no way in, which takes the longest to find out. */
+	void CheckRefusal(FAutomationTestBase& Test, FHomeBase& Base, FReturnCounts& InOutCounts)
+	{
+		constexpr double Moment = 1.0;
+		Base.PutTrainOnLoop(true);
+		for (const FShieldRailTrainHome& Home : Base.Homes)
+		{
+			Base.Network.SetSectionCut(Home.TrackId, 0, true);
+		}
+		++Base.Revision;
+		Base.LongestPlanSeconds = 0.0;
+		Test.TestFalse(TEXT("There is no way in over cut track"),
+		               Base.Obey(EShieldRailTrainOrder::Home, FVector2D::ZeroVector, Moment));
+		Test.TestTrue(TEXT("The player hears that there is no way"), Base.Pilot.GetFault() == EShieldRailTrainFault::NoWay);
+		InOutCounts.LongestRefusalSeconds = FMath::Max(InOutCounts.LongestRefusalSeconds, Base.LongestPlanSeconds);
+	}
+
+	/** Sends a train from one roundhouse to every place of its base and home again. */
+	void CheckReturns(FAutomationTestBase& Test, FHomeBase& Base, const FString& What, FReturnCounts& InOutCounts)
+	{
+		constexpr double Spacing = 1500.0;
+		constexpr double LongestDrive = 500.0;
+		constexpr int32 MostErrors = 25;
+		for (const FShieldRailSpot& Spot : ShieldRailTravel::GetParkingSpots(Base.Network, Spacing))
+		{
+			const FVector2D Goal(ShieldRailTravel::GetLocation(Base.Network, Spot));
+			Base.PutTrainOutside(Base.Homes[0]);
+			if (InOutCounts.Goals % 2 == 1)
+			{
+				// Every other time the last wagon leads out.
+				Base.Train = Base.Train.GetTurnedAt(Base.Train.GetFront());
+			}
+			++InOutCounts.Goals;
+			if (not Base.Obey(EShieldRailTrainOrder::GoTo, Goal, LongestDrive))
+			{
+				continue;
+			}
+			++InOutCounts.Reached;
+			const bool bMotorLeads = Base.Train.GetIsMotorLeading();
+			if (Base.Obey(EShieldRailTrainOrder::Home, Goal, LongestDrive))
+			{
+				continue;
+			}
+			++InOutCounts.Lost;
+			if (InOutCounts.Lost <= MostErrors)
+			{
+				Test.AddError(FString::Printf(
+					TEXT("%s: no way home from %s, motor %s, fault %d"), *What, *Goal.ToString(),
+					bMotorLeads ? TEXT("first") : TEXT("last"), static_cast<int32>(Base.Pilot.GetFault())));
+			}
+		}
+	}
+
+	/** A car that works at the roundhouse stands on the loop, not on the track that only the train uses. */
+	void CheckNoGoalOnExits(FAutomationTestBase& Test, const FShieldRailBaseState& State)
+	{
+		TArray<FShieldRailObstacle> Spurs;
+		for (const FShieldRailPlatform& Platform : State.GetPlatforms())
+		{
+			Spurs.Append(ShieldRailSpur::GetAllKeptFree(Platform.Region));
+			Spurs.Append(ShieldRailTrainRightOfWay::GetExitsKeptFree(State.GetNetwork(), Platform.Region));
+		}
+		for (const FShieldRailPlatform& Platform : State.GetPlatforms())
+		{
+			const FShieldRailSpot Spot =
+				ShieldRailTravel::FindNearestSpot(State.GetNetwork(), Platform.Region.Centre, false, Spurs);
+			const FShieldRailStretch* Stretch = State.GetNetwork().FindStretch(Spot.StretchId);
+			const FShieldRailTrack* Exit = ShieldRailSpur::Find(State.GetNetwork(), Platform.Region);
+			constexpr double AtJunction = 400.0;
+			const bool bIsOnExit = Exit != nullptr && Stretch != nullptr && Stretch->TrackId == Exit->Id &&
+				Stretch->Curve.GetLength() - Spot.Distance > AtJunction;
+			Test.TestTrue(TEXT("A car finds a place that is not on an exit of the train"), Stretch != nullptr && not bIsOnExit);
+		}
+	}
+
+	/** @param Factory Where the factory stands: as seen from the HQ, like the barracks. */
+	void CheckReturnsOnTerrain(
+		FAutomationTestBase& Test, const FVector2D& Factory, const FShieldRailTerrain& Terrain, FReturnCounts& InOutCounts)
+	{
+		// Every one of the hundreds of places would take too long.
+		constexpr int32 PlaceStep = 40;
+		FShieldRailBaseState Built;
+		Built.SetHeadquarters({ShieldRailBuildings::MakeHQRegion(1, FVector2D::ZeroVector, 0.0), TopHeight});
+		AddBuilding(Built, EBuildingExpansionType::BTX_RusBarracks, FVector2D(1100.0, 3700.0));
+		AddBuilding(Built, EBuildingExpansionType::BTX_RusFactory, Factory);
+		FShieldRailSiteQuery Query;
+		Query.RegionId = Built.GetNextRegionId();
+		const TArray<FShieldRailSite> Sites = ShieldRailSites::GetSites(
+			*ShieldRailBuildings::Find(EBuildingExpansionType::BTX_RusRailRoundhouse), Built.GetRegions(), Query);
+		for (int32 Index = 0; Index < Sites.Num(); Index += PlaceStep)
+		{
+			const FShieldRailRegion& Region = Sites[Index].Region;
+			FShieldRailBaseState State = Built;
+			if (not State.Commit(State.PlanRegion({Region, TopHeight}, Terrain)))
+			{
+				continue;
+			}
+			State.Advance(LongTime, *NewObject<UShieldRailSettings>());
+			FHomeBase Base(State, Region.Id);
+			if (Base.Homes.IsEmpty())
+			{
+				continue;
+			}
+			++InOutCounts.Plates;
+			CheckNoGoalOnExits(Test, State);
+			CheckReturns(Test, Base, FString::Printf(TEXT("Plate %s yaw %.0f"), *Region.Centre.ToString(), Region.YawDegrees),
+			             InOutCounts);
+			InOutCounts.LongestPlanSeconds = FMath::Max(InOutCounts.LongestPlanSeconds, Base.LongestPlanSeconds);
+			Test.TestEqual(*(TEXT("The line of the train never ends in a bend: ") + Base.HalfBendInfo), Base.HalfBendCount, 0);
+			CheckRefusal(Test, Base, InOutCounts);
+		}
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailTrainShortPieceTest, "RTS.ShieldRail.Train.DrivesOverAShortPieceBehindABend",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailTrainShortPieceTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailTrainTests;
+	// Shorter than the 1200 that the bend takes of the track behind the junction.
+	constexpr double ShortEnd = 1187.0;
+	constexpr double FarEnd = 6000.0;
+	FShieldRailNetwork Network;
+	const int32 Main = ShieldRailTestHelpers::AddStraight(Network, FVector2D(0.0, -FarEnd), FVector2D(0.0, FarEnd));
+	FShieldRailNewTrack Piece = ShieldRailTestHelpers::MakeNewTrack(FShieldRailJoin::MakeTrack(Main, FarEnd));
+	Piece.bAllowsTightBends = true;
+	int32 PieceId = INDEX_NONE;
+	Network.AddTrack(FShieldRailCurve::MakeStraight(FVector2D::ZeroVector, FVector2D(ShortEnd, 0.0)), Piece, PieceId);
+	const FShieldRailStretch* PieceStretch = Network.FindStretchOnTrack(PieceId, 0.0);
+	if (not TestNotNull(TEXT("The short piece is laid"), PieceStretch))
+	{
+		return false;
+	}
+	const int32 Rest = ShieldRailTestHelpers::AddStraight(
+		Network, FVector2D(ShortEnd, 0.0), FVector2D(FarEnd, 0.0), FShieldRailJoin::MakeNode(PieceStretch->EndNodeId));
+	TestTrue(TEXT("The rest is laid"), Rest != INDEX_NONE);
+	const FVector2D OnMain(0.0, -4000.0);
+	const FVector2D OnRest(5000.0, 0.0);
+	for (const bool bOutward : {true, false})
+	{
+		const FShieldRailHeading From = GetHeadingAt(Network, bOutward ? OnMain : OnRest, bOutward);
+		FShieldRailTrainLine Way;
+		const FShieldRailSpot Goal = ShieldRailTravel::FindNearestSpot(Network, bOutward ? OnRest : OnMain, false);
+		TestTrue(FString::Printf(TEXT("There is a way, outward %d"), bOutward ? 1 : 0),
+		         ShieldRailTrainRoutes::FindWay(Network, From, Goal, {}, Way));
+		const FLineCheck Check(Network, Way);
+		TestTrue(FString::Printf(TEXT("It keeps to the rails, %.1f"), Check.LargestGap), Check.LargestGap < 5.0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailTrainReturnTest, "RTS.ShieldRail.Train.ComesHomeFromEveryPlace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailTrainReturnTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailTrainTests;
+	FReturnCounts Counts;
+	const FVector2D WestOfHeadquarters(-4700.0, 350.0);
+	CheckReturnsOnTerrain(*this, WestOfHeadquarters, FShieldRailTerrain(), Counts);
+	// As on SK_Greenhouse, where the train did not come home from behind the factory.
+	CheckReturnsOnTerrain(*this, FVector2D(-4217.85, 1941.34), FShieldRailTerrain(), Counts);
+	for (const double Side : {-1.0, 1.0})
+	{
+		FShieldRailTerrain Rocks;
+		Rocks.BlockedAreas.Add(FShieldRailObstacle::MakeBox(FVector2D(Side * 2450.0, -4000.0), 0.0, FVector2D(150.0, 700.0)));
+		CheckReturnsOnTerrain(*this, WestOfHeadquarters, Rocks, Counts);
+	}
+	AddInfo(FString::Printf(TEXT("%d plates, %d goals, %d reached, %d without a way home, longest plan %.1f ms, longest refusal %.1f ms"),
+	                        Counts.Plates, Counts.Goals, Counts.Reached, Counts.Lost, Counts.LongestPlanSeconds * 1000.0,
+	                        Counts.LongestRefusalSeconds * 1000.0));
+	TestTrue(TEXT("The train reaches places"), Counts.Reached > 0);
+	TestEqual(TEXT("It comes home from every place that it reaches"), Counts.Lost, 0);
 	return true;
 }
 
@@ -861,6 +1114,7 @@ namespace ShieldRailTrainTests
 		bool bMakesWay = false;
 		bool bIsHeld = false;
 		bool bHasWay = true;
+		bool bIsBriefAtGoal = false;
 		int32 ArrivalCount = 0;
 		double SecondsWithoutGoal = 0.0;
 		double LongestWait = 0.0;
@@ -921,6 +1175,7 @@ namespace ShieldRailTrainTests
 				Query.Car = Car.Car;
 				Query.Onward = MakeOnward(Closed, Car);
 				Query.bIsMakingWay = Car.bMakesWay;
+				Query.bIsBriefAtGoal = Car.bIsBriefAtGoal;
 				Query.bIsAtGoal = FVector2D::Distance(FVector2D(Car.Car.Mover.Location), Car.Goal) < AtGoal;
 				if (not Car.bMakesWay && not Car.Car.Mover.bIsDriving && Query.Onward.bIsDriving)
 				{
@@ -1094,6 +1349,40 @@ bool FShieldRailTrainRightOfWayTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailTrainSmallLoopTest, "RTS.ShieldRail.Train.AmmoCarOnSmallLoop",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailTrainSmallLoopTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailTrainTests;
+	// The shells are beside the loop round the HQ, where the train comes by all the time; the cannon is on the island.
+	const FShieldRailNetwork Network = MakeBuiltBase(ShieldRailTestHelpers::MakeRegionsWithIsland());
+	const FVector2D AtShells(0.0, 3000.0);
+	const FVector2D AtCannon(9500.0, 2500.0);
+	constexpr double Seconds = 900.0;
+	constexpr double LongestWait = 120.0;
+	FTrafficDrive Drive(Network);
+	PutOnPatrol(Drive, WestOfHQ, 4);
+	for (const FVector2D& Place : {AtShells, AtCannon})
+	{
+		const FShieldRailSpot Spot = ShieldRailTravel::FindNearestSpot(Network, Place, false);
+		Drive.Places.Add(FVector2D(ShieldRailTravel::GetLocation(Network, Spot)));
+	}
+	Drive.AddCar(Drive.Places[1], Drive.Places[0]);
+	Drive.Cars[0].bIsBriefAtGoal = true;
+	Drive.Run(Seconds);
+	const FTestCar& Car = Drive.Cars[0];
+	AddInfo(FString::Printf(TEXT("lap %.0f, %d arrivals, longest way %.0f s, train %.0f m"),
+	                        Drive.Train.GetLine().GetLength(), Car.ArrivalCount, Car.LongestWait, Drive.Driven / 100.0));
+	TestEqual(*FString::Printf(TEXT("The train drives through nobody (%s)"), *Drive.FirstOverlap), Drive.OverlapCount, 0);
+	TestTrue(*FString::Printf(TEXT("The ammunition car gets its shells: %d ways, the longest %.0f s"), Car.ArrivalCount,
+	                          Car.LongestWait), Car.ArrivalCount > 12 && Car.LongestWait < LongestWait);
+	TestTrue(*FString::Printf(TEXT("The train gets on: %.0f m"), Drive.Driven / 100.0),
+	         Drive.Driven > Seconds * PatrolSpeed * 0.6);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FShieldRailTrainNoRoomTest, "RTS.ShieldRail.Train.NoRoomToPass",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -1111,6 +1400,21 @@ bool FShieldRailTrainNoRoomTest::RunTest(const FString& Parameters)
 	TestEqual(*FString::Printf(TEXT("The train drives through nobody (%s)"), *Drive.FirstOverlap), Drive.OverlapCount, 0);
 	TestTrue(*FString::Printf(TEXT("It turns back before the car: %d times, longest stop %.0f s"), Drive.TurnBackCount,
 	                          Drive.LongestHold), Drive.TurnBackCount > 0 && Drive.Driven > 60000.0);
+
+	// A car before the train gets to a place on its way only when the train stops for it, and never through the train.
+	FTrafficDrive Fresh(Network);
+	PutOnPatrol(Fresh, FVector2D(3000.0, 0.0), 3);
+	const FShieldRailTrainPresence Coming = FShieldRailTrainPresence::Make(Fresh.Train, true);
+	const bool bComesUp = Coming.Way.GetLocation(Coming.Length + 1000.0).X > Coming.Way.GetLocation(Coming.Length).X;
+	Fresh.AddCar(FVector2D(15000.0, 0.0), FVector2D(bComesUp ? 11000.0 : 9000.0, 0.0));
+	const FShieldRailCarOnTrack Kept = {FTrafficDrive::MakeOnward(Network, Fresh.Cars[0]), Fresh.Cars[0].Car.Forward};
+	TestTrue(TEXT("It can go when the train stops"), ShieldRailTrainRightOfWay::GetCanLetBy(Kept, Coming));
+	Fresh.Cars[0].Goal = FVector2D(500.0, 0.0);
+	const FShieldRailCarOnTrack Behind = {FTrafficDrive::MakeOnward(Network, Fresh.Cars[0]), Fresh.Cars[0].Car.Forward};
+	TestFalse(TEXT("Not through the train"), ShieldRailTrainRightOfWay::GetCanLetBy(Behind, Coming));
+	TestTrue(TEXT("A train that stops is as long as before"),
+	         FMath::IsNearlyEqual(Coming.MakeStopping().Length, Coming.Length) &&
+	         Coming.MakeStopping().Way.GetLength() < Coming.Way.GetLength());
 
 	// A car that made way and stands on its goal is done.
 	FShieldRailWayGivingQuery Arrived;

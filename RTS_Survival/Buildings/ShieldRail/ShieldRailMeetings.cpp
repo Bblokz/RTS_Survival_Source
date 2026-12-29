@@ -16,7 +16,6 @@ namespace ShieldRailMeetingsPrivate
 	constexpr double EndRoom = 620.0;
 	constexpr double SpotStep = 200.0;
 	constexpr double LargestReach = 20000.0;
-	constexpr int32 LargestRouteCount = 8;
 	// The other car stops at the smaller one, so that it never blocks a switch that was free when the place was picked.
 	constexpr double LetInDistance = 1350.0;
 	constexpr double RoomToTurnOff = 1700.0;
@@ -104,11 +103,31 @@ namespace ShieldRailMeetingsPrivate
 	{
 		return not Taken.ContainsByPredicate([&Way](const FVector& Other) { return Way.GetGapTo(Other, 0.0) < SameTrack; });
 	}
+
+	/** @return Whether a car on this way meets none of the cars that drive to a waiting place. */
+	bool GetIsClearOfAll(
+		const FShieldRailMover& Waiter, const FShieldRailWay& Way, const TArray<FShieldRailMover>& UnderWay)
+	{
+		FShieldRailMover Moving = Waiter;
+		Moving.Way = Way;
+		Moving.Distance = 0.0;
+		Moving.bIsDriving = true;
+		return not UnderWay.ContainsByPredicate([&Moving](const FShieldRailMover& Other)
+		{
+			return ShieldRailMeetings::GetWillMeet(Moving, Other);
+		});
+	}
 }
 
 FVector FShieldRailMover::GetLocationAfter(const double Seconds) const
 {
 	return bIsDriving ? Way.GetLocation(Distance + Speed * Seconds) : Location;
+}
+
+TOptional<FVector> FShieldRailMover::GetStopWithin(const double Seconds) const
+{
+	const bool bStopsInTime = bIsDriving && GetLeft() <= Speed * Seconds;
+	return bStopsInTime ? Way.GetLocation(Way.GetLength()) : TOptional<FVector>();
 }
 
 bool ShieldRailMeetings::GetWillMeet(const FShieldRailMover& First, const FShieldRailMover& Second)
@@ -144,7 +163,8 @@ bool ShieldRailMeetings::GetWillMeet(const FShieldRailMover& First, const FShiel
 
 bool ShieldRailMeetings::FindWaitingPlace(
 	const FShieldRailNetwork& Network, const FShieldRailMover& Waiter, const FShieldRailMover& Passer,
-	const TArray<FVector>& Taken, FShieldRailWaitingPlace& OutPlace)
+	const TArray<FVector>& Taken, FShieldRailWaitingPlace& OutPlace, const TArray<FShieldRailMover>& UnderWay,
+	const int32 LargestRouteCount)
 {
 	using namespace ShieldRailMeetingsPrivate;
 	const FShieldRailSpot From = ShieldRailTravel::FindNearestSpot(Network, FVector2D(Waiter.Location));
@@ -166,7 +186,8 @@ bool ShieldRailMeetings::FindWaitingPlace(
 		}
 		FShieldRailWay Way;
 		if (not ShieldRailTravel::FindRoute(Network, From, Candidate.Spot, Way) ||
-			Way.GetGapTo(Passer.Location, 0.0) < Room || not GetIsWayFree(Way, Taken))
+			Way.GetGapTo(Passer.Location, 0.0) < Room || not GetIsWayFree(Way, Taken) ||
+			not GetIsClearOfAll(Waiter, Way, UnderWay))
 		{
 			continue;
 		}
@@ -193,6 +214,37 @@ bool ShieldRailMeetings::GetMustLetIn(const FShieldRailMover& Passer, const FShi
 	using namespace ShieldRailMeetingsPrivate;
 	return Waiter.GetLeft() > Arrived &&
 		Waiter.Way.GetGapTo(Passer.Location, Waiter.Distance) < LetInDistance;
+}
+
+TOptional<FVector> ShieldRailMeetings::FindRefuge(
+	const FShieldRailNetwork& Network, const TArray<FShieldRailSpot>& Spots, const FVector& From,
+	const FShieldRailMover& Passer)
+{
+	// The passer may have to back up for it, so a place on track that it has behind it is the second choice.
+	for (const double PasserDistance : {0.0, Passer.Distance})
+	{
+		TOptional<FVector> Refuge;
+		for (const FShieldRailSpot& Spot : Spots)
+		{
+			const FVector Place = ShieldRailTravel::GetLocation(Network, Spot);
+			const bool bIsNearer = not Refuge.IsSet() ||
+				FVector::DistSquared2D(Place, From) < FVector::DistSquared2D(Refuge.GetValue(), From);
+			if (bIsNearer && Passer.Way.GetGapTo(Place, PasserDistance) > SafeDistance)
+			{
+				Refuge = Place;
+			}
+		}
+		if (Refuge.IsSet())
+		{
+			return Refuge;
+		}
+	}
+	return {};
+}
+
+bool ShieldRailMeetings::GetIsPast(const FShieldRailMover& Passer, const FVector& Place)
+{
+	return not Passer.bIsDriving || Passer.Way.GetGapTo(Place, Passer.Distance) > SafeDistance;
 }
 
 bool ShieldRailMeetings::GetCanGoOn(const FShieldRailMover& Onward, const FShieldRailMover& Passer)

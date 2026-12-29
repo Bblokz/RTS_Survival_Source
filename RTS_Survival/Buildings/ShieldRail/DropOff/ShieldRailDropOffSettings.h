@@ -51,9 +51,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Cart (unreviewed)", meta = (ClampMin = "0.5"))
 	float EmptySecondsAtHQ = 4.f;
 
-	// Each of the four bays.
+	// Each of the four bays; together one full cart.
 	UPROPERTY(Config, EditAnywhere, Category = "Crane yard (unreviewed)", meta = (ClampMin = "1"))
-	int32 BayCapacity = 400;
+	int32 BayCapacity = 450;
 
 	// How many bites empty the hold of a harvester.
 	UPROPERTY(Config, EditAnywhere, Category = "Crane yard (unreviewed)", meta = (ClampMin = "1"))

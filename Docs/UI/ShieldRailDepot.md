@@ -23,6 +23,7 @@ the HQ truck, a T-34, a Mosin squad and a harvester. Unfold the HQ; the menu ope
   no build hint. The preview follows the base: it is worked out again when track is laid, cut or repaired.
 - **Track by hand:** click a start, points between if you want, then the end. Right click takes the last point back.
   One end has to join the base (within 7 m of its track); loose track is not sold.
+  Striped orange ground shows where a bucket wheel cart can dig, a yellow ring the radixite in it (`Units/ShieldRailHarvestCart.md`).
 - **Passing bay and siding:** point at straight track and click once. `<` and `>` turn the siding round. See
   `../Units/ShieldRailPassing.md`.
 - **Prices:** track and gun cars cost Radixite and metal.
@@ -30,6 +31,7 @@ the HQ truck, a T-34, a Mosin squad and a harvester. Unfold the HQ; the menu ope
 - **Sell** an empty plate with the usual sell mode. The HQ cannot pack up any more: the rails start there.
 - **Gun cars:** select one and right click; it drives along the track to the nearest point.
 - **Drop-off cart** (Rail tab) and **crane yard** (Buildings tab): see `../Units/ShieldRailDropOff.md`. An order moves the stop of the cart.
+- **Bucket wheel cart** (Rail tab): see `../Units/ShieldRailHarvestCart.md`. An order chooses where it digs or parks.
 
 ## Parts (`Buildings/ShieldRail/Player/`)
 

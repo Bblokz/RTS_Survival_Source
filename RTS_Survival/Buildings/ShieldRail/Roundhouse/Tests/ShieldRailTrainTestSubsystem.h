@@ -9,6 +9,9 @@
 
 #include "ShieldRailTrainTestSubsystem.generated.h"
 
+class FShieldRailTrainMotion;
+class UHarvester;
+class ABuildingExpansion;
 class ACPPController;
 class ANomadicVehicle;
 class AShieldRailBase;
@@ -21,6 +24,7 @@ enum class EShieldRailTrainOrder : uint8;
 /**
  * @brief -ShieldRailTrain: a player of a skirmish map (-SkirmishRailMap=SK_Greenhouse) buys the roundhouse and its wagons
  * through the menus and plays the whole life of the armoured train. With -ShieldRailTrainShots=<folder> it takes pictures.
+ * With -ShieldRailJoint the train shares the base with cannons, magazine, crane yard, bays and all carts instead.
  * Log: RTS_SHIELD_TRAIN RESULT PASS or FAIL.
  */
 UCLASS()
@@ -126,6 +130,30 @@ private:
 	bool LoseTrain();
 	bool WaitForWreckToGo();
 
+	// The steps of -ShieldRailJoint, in ShieldRailTrainJoint.cpp.
+	void MakeJointSteps();
+	bool BuildNeighbours();
+	/** Shows which purchase changes the track of a cannon. */
+	void LogCannonTracks() const;
+	bool WaitForNeighbours();
+	bool BuyPassingPlaces();
+	bool BuyCarsAndBays();
+	bool StartEverything();
+	void SendHarvesterToYard();
+	/** Fills the harvester and sends it to the cart; it unloads somewhere else when the cart is away at that moment. */
+	void SendHarvesterAgain();
+	/** Parks the gun car before the dead end of a cannon, so that its ammunition car has to send it aside. */
+	bool BlockCannon();
+	bool WatchTogether();
+	int32 CountServedCannons(bool bIsLogged) const;
+	bool TakeJointPictures();
+	void KeepNeighboursAlive() const;
+	ABuildingExpansion* FindTenant(EBuildingExpansionType Type) const;
+	TArray<TWeakObjectPtr<const ABuildingExpansion>> M_Cannons;
+	int32 M_NeighbourCount = 0;
+	double M_NextJointLog = 0.0;
+	TWeakObjectPtr<UHarvester> M_OreHarvester;
+
 	/** Looks every frame whether the train keeps to the track and drives through nobody. */
 	void WatchTrain();
 	void WatchCars(const FVector& Wagon, int32 Index);
@@ -133,6 +161,16 @@ private:
 	double GetGapToRails(const AShieldRailBase& Base, const FVector& Bogie);
 	/** @return Whether the train of this step was lost before its time. */
 	bool GetHasLostTrain() const;
+	/** The match goes on round the test: an attack may not end the train on its way home. */
+	void KeepTrainAlive() const;
+	/** A train that is only data drives from here to every place on the real track and home again, from both ends. */
+	bool SweepReturns();
+	/** Writes the whole track and where a train stands, once, when it finds no way home. */
+	void DumpTrackWithoutWay(const FShieldRailTrainMotion& Motion);
+	bool bM_HasDumpedTrack = false;
+	/** Writes where every car stands, now and then, while the train goes home. */
+	void LogCars();
+	double M_NextCarLogAt = 0.0;
 	void KeepAlive() const;
 
 	ACPPController* GetPlayer() const;

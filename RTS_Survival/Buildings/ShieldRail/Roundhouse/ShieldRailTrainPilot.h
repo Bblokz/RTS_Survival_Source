@@ -112,7 +112,7 @@ private:
 	void PlanPatrol(const FShieldRailNetwork& Network, const TArray<FShieldRailTrainHome>& Homes, FShieldRailTrainMotion& Motion);
 	void PlanGoTo(const FShieldRailNetwork& Network, const TArray<FShieldRailTrainHome>& Homes, FShieldRailTrainMotion& Motion);
 	void PlanHome(const FShieldRailNetwork& Network, const TArray<FShieldRailTrainHome>& Homes, FShieldRailTrainMotion& Motion);
-	/** The motor wagon leads: looks how far it has to go on before the way back leads into the roundhouse. */
+	/** Not straight in: looks where the train has to change its leading end, once or more, to come in last wagon first. */
 	void PlanHomePastSwitch(
 		const FShieldRailNetwork& Network, const TArray<FShieldRailTrainHome>& Homes, FShieldRailTrainMotion& Motion);
 	void OnLineEnds(double Seconds, FShieldRailTrainMotion& Motion);

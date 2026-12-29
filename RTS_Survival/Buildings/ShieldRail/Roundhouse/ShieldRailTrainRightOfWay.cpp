@@ -2,10 +2,14 @@
 
 #include "ShieldRailTrainRightOfWay.h"
 
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSpur.h"
+
 namespace ShieldRailTrainRightOfWayPrivate
 {
-	// A car is seen this long before; it reaches a place to wait in the meantime.
-	constexpr double LookAheadSeconds = 35.0;
+	// A small loop is never free for as long as that. A car with a few seconds of work only needs this long after it arrives,
+	// and leaves again when the train is this near.
+	constexpr double BriefStaySeconds = 9.0;
+	constexpr double BriefLeaveSeconds = 4.0;
 	constexpr double StepSeconds = 0.5;
 	// Of the way that is looked at, from the front.
 	constexpr double LongestWayAhead = 30000.0;
@@ -16,6 +20,9 @@ namespace ShieldRailTrainRightOfWayPrivate
 	// A meeting this near to the front end is one with the front.
 	constexpr double FrontLength = 700.0;
 	constexpr double GapBeforeCar = 250.0;
+	// What a car on the track can do, and how long it takes until it notices.
+	constexpr double CarBraking = 500.0;
+	constexpr double CarNoticesAfter = 0.3;
 	constexpr double RoomSearch = 5000.0;
 	constexpr double RoomStep = 50.0;
 	constexpr double UnderTrain = 300.0;
@@ -54,6 +61,21 @@ namespace ShieldRailTrainRightOfWayPrivate
 		{
 			return FVector::DistSquared2D(Point, Place) < FMath::Square(Reach);
 		});
+	}
+
+	/** @return How far ahead a car has to be clear of the train where it goes now. */
+	double GetHorizon(const FShieldRailWayGivingQuery& Query, const FShieldRailMover& Mover)
+	{
+		using ShieldRailTrainRightOfWay::LookAheadSeconds;
+		if (not Query.bIsBriefAtGoal)
+		{
+			return LookAheadSeconds;
+		}
+		if (Mover.bIsDriving)
+		{
+			return FMath::Min(LookAheadSeconds, Mover.GetLeft() / Mover.Speed + BriefStaySeconds);
+		}
+		return Query.bIsAtGoal ? BriefLeaveSeconds : LookAheadSeconds;
 	}
 
 	double GetGap(const TArray<FVector>& Points, const FVector& Place)
@@ -96,6 +118,27 @@ FShieldRailTrainPresence FShieldRailTrainPresence::Make(const FShieldRailTrainMo
 	return Presence;
 }
 
+FShieldRailTrainPresence FShieldRailTrainPresence::MakeStopping() const
+{
+	constexpr double StopRoom = 600.0;
+	if (not GetIsThere())
+	{
+		return *this;
+	}
+	FShieldRailTrainPresence Stopping;
+	Stopping.Length = Length;
+	Stopping.Speed = Speed;
+	const double End = FMath::Min(Way.GetLength(), Length + StopRoom);
+	for (int32 Index = 0; Index < Way.Points.Num() && Way.Distances[Index] < End; ++Index)
+	{
+		Stopping.Way.Points.Add(Way.Points[Index]);
+		Stopping.Way.Distances.Add(Way.Distances[Index]);
+	}
+	Stopping.Way.Points.Add(Way.GetLocation(End));
+	Stopping.Way.Distances.Add(End);
+	return Stopping;
+}
+
 FShieldRailMover FShieldRailTrainPresence::MakeMover() const
 {
 	FShieldRailMover Mover;
@@ -109,7 +152,7 @@ FShieldRailMover FShieldRailTrainPresence::MakeMover() const
 }
 
 EShieldRailTrainMeeting ShieldRailTrainRightOfWay::FindMeeting(
-	const FShieldRailCarOnTrack& Car, const FShieldRailTrainPresence& Train)
+	const FShieldRailCarOnTrack& Car, const FShieldRailTrainPresence& Train, const double Horizon)
 {
 	using namespace ShieldRailTrainRightOfWayPrivate;
 	if (not Train.GetIsThere())
@@ -117,7 +160,7 @@ EShieldRailTrainMeeting ShieldRailTrainRightOfWay::FindMeeting(
 		return EShieldRailTrainMeeting::None;
 	}
 	const double WayLength = Train.Way.GetLength();
-	for (double Seconds = 0.0; Seconds <= LookAheadSeconds; Seconds += StepSeconds)
+	for (double Seconds = 0.0; Seconds <= Horizon; Seconds += StepSeconds)
 	{
 		const double Front = FMath::Min(Train.Length + Train.Speed * Seconds, WayLength);
 		const TArray<FVector> Body = GetBody(Train, Front);
@@ -134,6 +177,11 @@ EShieldRailTrainMeeting ShieldRailTrainRightOfWay::FindMeeting(
 		return FromFront < FrontLength ? EShieldRailTrainMeeting::InFrontOfTrain : EShieldRailTrainMeeting::CarRunsIntoTrain;
 	}
 	return EShieldRailTrainMeeting::None;
+}
+
+bool ShieldRailTrainRightOfWay::GetCanLetBy(const FShieldRailCarOnTrack& Onward, const FShieldRailTrainPresence& Train)
+{
+	return Onward.Mover.bIsDriving && FindMeeting(Onward, Train.MakeStopping()) == EShieldRailTrainMeeting::None;
 }
 
 double ShieldRailTrainRightOfWay::GetRoomAhead(
@@ -167,7 +215,8 @@ double ShieldRailTrainRightOfWay::GetRoomAhead(
 	return Free;
 }
 
-bool ShieldRailTrainRightOfWay::GetMustHold(const FShieldRailMover& Car, const FShieldRailTrainPresence& Train)
+bool ShieldRailTrainRightOfWay::GetMustHold(
+	const FShieldRailMover& Car, const FShieldRailTrainPresence& Train, const double CurrentSpeed)
 {
 	using namespace ShieldRailTrainRightOfWayPrivate;
 	constexpr double Step = 150.0;
@@ -178,7 +227,9 @@ bool ShieldRailTrainRightOfWay::GetMustHold(const FShieldRailMover& Car, const F
 	const TArray<FVector> Body = GetBody(Train, Train.Length);
 	// It may always get away from the train, so only a way that comes nearer counts.
 	const double GapNow = GetGap(Body, Car.Location);
-	for (double Ahead = Step; Ahead <= HalfCar + GapBeforeCar; Ahead += Step)
+	const double RoomToStop = FMath::Square(CurrentSpeed) / (2.0 * CarBraking) + CurrentSpeed * CarNoticesAfter;
+	const double LookAhead = FMath::Max(HalfCar, RoomToStop) + GapBeforeCar;
+	for (double Ahead = Step; Ahead <= LookAhead; Ahead += Step)
 	{
 		const double Gap = GetGap(Body, Car.Way.GetLocation(FMath::Min(Car.Distance + Ahead, Car.Way.GetLength())));
 		if (Gap < Clearance && Gap < GapNow)
@@ -232,6 +283,33 @@ FShieldRailNetwork ShieldRailTrainRightOfWay::CloseTrackUnder(
 	return Closed;
 }
 
+TArray<FShieldRailObstacle> ShieldRailTrainRightOfWay::GetExitsKeptFree(
+	const FShieldRailNetwork& Network, const FShieldRailRegion& Region)
+{
+	constexpr double Step = 400.0;
+	constexpr double HalfWidth = 150.0;
+	TArray<FShieldRailObstacle> Areas;
+	if (not Region.GetIsForTrain())
+	{
+		return Areas;
+	}
+	const FShieldRailTrack* First = ShieldRailSpur::Find(Network, Region);
+	const FShieldRailTrack* Second = ShieldRailSpur::FindSecond(Network, Region);
+	for (const FShieldRailStretch& Stretch : Network.GetStretches())
+	{
+		const bool bIsExit = (First != nullptr && Stretch.TrackId == First->Id) ||
+			(Second != nullptr && Stretch.TrackId == Second->Id);
+		const double Length = bIsExit ? Stretch.Curve.GetLength() : 0.0;
+		for (double Along = Step * 0.5; Along < Length; Along += Step)
+		{
+			Areas.Add(FShieldRailObstacle::MakeBox(
+				Stretch.Curve.GetPoint(Along), FMath::RadiansToDegrees(Stretch.Curve.GetYawAt(Along)),
+				FVector2D(Step * 0.6, HalfWidth)));
+		}
+	}
+	return Areas;
+}
+
 bool ShieldRailTrainRightOfWay::FindWayAhead(
 	const FShieldRailNetwork& Network, const FShieldRailMover& Car, const FShieldRailTrainPresence& Train,
 	FShieldRailWay& OutWay)
@@ -267,15 +345,16 @@ FShieldRailWayGiving ShieldRailTrainRightOfWay::Decide(
 {
 	using namespace ShieldRailTrainRightOfWayPrivate;
 	constexpr double SmallestDrive = 100.0;
-	const bool bIsOnwardFree =
-		Query.Onward.bIsDriving && FindMeeting({Query.Onward, Query.Car.Forward}, Train) == EShieldRailTrainMeeting::None;
+	const bool bIsOnwardFree = Query.Onward.bIsDriving && FindMeeting(
+		{Query.Onward, Query.Car.Forward}, Train, GetHorizon(Query, Query.Onward)) == EShieldRailTrainMeeting::None;
 	if (Query.bIsMakingWay && bIsOnwardFree)
 	{
 		return {EShieldRailWayGivingStep::ToGoal, {}};
 	}
 	FShieldRailCarOnTrack Standing = Query.Car;
 	Standing.Mover.bIsDriving = false;
-	const bool bIsPlaceFree = FindMeeting(Standing, Train) == EShieldRailTrainMeeting::None;
+	const bool bIsPlaceFree = FindMeeting(Standing, Train, GetHorizon(Query, Standing.Mover)) ==
+		EShieldRailTrainMeeting::None;
 	if (Query.bIsMakingWay && Query.bIsAtGoal && bIsPlaceFree)
 	{
 		return {EShieldRailWayGivingStep::ToGoal, {}};
@@ -283,7 +362,8 @@ FShieldRailWayGiving ShieldRailTrainRightOfWay::Decide(
 	// A car that is getting out of the way needs the train to wait, not another way.
 	const FShieldRailMover& Mover = Query.Car.Mover;
 	const bool bIsUnderWay = Query.bIsMakingWay && Mover.bIsDriving && GetIsWayOpen(Mover, Train);
-	if (bIsUnderWay || FindMeeting(Query.Car, Train) != EShieldRailTrainMeeting::InFrontOfTrain)
+	const double Horizon = Query.bIsMakingWay ? LookAheadSeconds : GetHorizon(Query, Mover);
+	if (bIsUnderWay || FindMeeting(Query.Car, Train, Horizon) != EShieldRailTrainMeeting::InFrontOfTrain)
 	{
 		return {};
 	}

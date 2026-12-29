@@ -271,6 +271,69 @@ bool FShieldRailPassingMeetTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Without a second track they meet"), ShieldRailMeetings::GetWillMeet(NoPlace.Cars[0], NoPlace.Cars[1]));
 	TestFalse(TEXT("And there is nowhere to wait"),
 	          ShieldRailMeetings::FindWaitingPlace(Line, NoPlace.Cars[0], NoPlace.Cars[1], {}, Place));
+	const FShieldRailNetwork Bay = MakeLineWith(EKind::Bay, false);
+	FDrive Pair{Bay};
+	Pair.Put(0, Left, Right);
+	Pair.Put(1, Right, Left);
+	FDrive Third{Bay};
+	Third.Put(0, FVector2D(6000.0, 0.0), Left);
+	TestTrue(TEXT("The bay is a place to wait"),
+	         ShieldRailMeetings::FindWaitingPlace(Bay, Pair.Cars[0], Pair.Cars[1], {}, Place));
+	TestFalse(TEXT("Not while a third car comes towards it on its way to wait"),
+	          ShieldRailMeetings::FindWaitingPlace(Bay, Pair.Cars[0], Pair.Cars[1], {}, Place, {Third.Cars[0]}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailPassingStopTest, "RTS.ShieldRail.Passing.StopsSoon",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailPassingStopTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailPassingTests;
+	const FShieldRailNetwork Network = MakeLine();
+	FDrive Drive{Network};
+	Drive.Put(0, FVector2D(1000.0, 0.0), FVector2D(6000.0, 0.0));
+	Drive.Cars[0].Speed = 500.0;
+	const TOptional<FVector> Stop = Drive.Cars[0].GetStopWithin(11.0);
+	TestTrue(TEXT("A car that is nearly there takes its place"),
+	         Stop.IsSet() && Stop.GetValue().Equals(FVector(6000.0, 0.0, 0.0), 50.0));
+	TestFalse(TEXT("One with far to go does not yet"), Drive.Cars[0].GetStopWithin(9.0).IsSet());
+	Drive.Cars[0].bIsDriving = false;
+	TestFalse(TEXT("One that stands is counted where it stands"), Drive.Cars[0].GetStopWithin(11.0).IsSet());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailPassingRefugeTest, "RTS.ShieldRail.Passing.Refuge",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailPassingRefugeTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailPassingTests;
+	const FShieldRailNetwork Line = MakeLine();
+	const TArray<FShieldRailSpot> Spots = ShieldRailTravel::GetParkingSpots(Line, 900.0);
+	const FVector Post(12000.0, 0.0, 0.0);
+	FDrive Drive{Line};
+	Drive.Put(0, FVector2D(6000.0, 0.0), FVector2D(14000.0, 0.0));
+	FShieldRailMover& Passer = Drive.Cars[0];
+	Passer.Distance = 5000.0;
+	Passer.Location = Passer.Way.GetLocation(Passer.Distance);
+	const TOptional<FVector> Refuge = ShieldRailMeetings::FindRefuge(Line, Spots, Post, Passer);
+	if (not TestTrue(TEXT("The gun has a place to go"), Refuge.IsSet()))
+	{
+		return false;
+	}
+	TestTrue(FString::Printf(TEXT("Off the whole way, %.0f"), Refuge->X), Passer.Way.GetGapTo(*Refuge, 0.0) > ShieldRailMeetings::SafeDistance);
+	TestTrue(TEXT("On the near side"), Refuge->X > 14000.0);
+	TestFalse(TEXT("It stays aside while the other one comes"), ShieldRailMeetings::GetIsPast(Passer, Post));
+	Passer.Distance = 7500.0;
+	TestTrue(TEXT("It goes back when that one is past"), ShieldRailMeetings::GetIsPast(Passer, Post));
+	Passer.Distance = 5000.0;
+	Passer.bIsDriving = false;
+	TestTrue(TEXT("And when that one has arrived"), ShieldRailMeetings::GetIsPast(Passer, Post));
+	Drive.Put(0, FVector2D(600.0, 0.0), FVector2D(LineLength - 600.0, 0.0));
+	TestFalse(TEXT("Without a place it stays"), ShieldRailMeetings::FindRefuge(Line, Spots, Post, Passer).IsSet());
 	return true;
 }
 

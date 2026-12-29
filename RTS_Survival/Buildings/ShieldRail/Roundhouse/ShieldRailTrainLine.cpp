@@ -34,6 +34,9 @@ namespace ShieldRailTrainRoutesPrivate
 		// Positive to the right.
 		double TurnDegrees = 0.0;
 		FShieldRailCurve Bend;
+
+		/** @return Whether its bend fits on the straight track before it. Straight on always goes, also where a bend still ends. */
+		bool GetFits(const double PlainLength) const { return Trim <= 0.0 || Trim <= PlainLength; }
 	};
 
 	/** @brief The track as a train sees it: where it may go on from an end, and how far a stretch is open. */
@@ -292,7 +295,7 @@ namespace ShieldRailTrainRoutesPrivate
 			const FReached Arrival = Reached[Current];
 			for (const FExit& Exit : View.GetExits(Arrival.End))
 			{
-				if (Exit.Trim > Arrival.PlainLength)
+				if (not Exit.GetFits(Arrival.PlainLength))
 				{
 					continue;
 				}
@@ -463,7 +466,7 @@ namespace ShieldRailTrainRoutesPrivate
 		TArray<FLeg> GetWaysOn(const FShieldRailStretchEnd& Arrival, const double PlainLength) const
 		{
 			TArray<FExit> Exits = View.GetExits(Arrival);
-			Exits.RemoveAll([PlainLength](const FExit& Exit) { return Exit.Trim > PlainLength; });
+			Exits.RemoveAll([PlainLength](const FExit& Exit) { return not Exit.GetFits(PlainLength); });
 			// It may start on other track, but does not leave the loop again.
 			if (bKeepsToLoop && Exits.ContainsByPredicate([this](const FExit& Exit) { return View.GetIsLoop(Exit.End.StretchId); }))
 			{
@@ -514,6 +517,15 @@ double FShieldRailTrainLine::GetPlanStart(const double Distance) const
 		return Other.X < Distance && Other.Y > Distance;
 	});
 	return Bend == nullptr ? Distance : Bend->Y;
+}
+
+double FShieldRailTrainLine::GetBendStart(const double Distance) const
+{
+	const FVector2D* Bend = Bends.FindByPredicate([Distance](const FVector2D& Other)
+	{
+		return Other.X < Distance && Other.Y > Distance;
+	});
+	return Bend == nullptr ? Distance : Bend->X;
 }
 
 bool FShieldRailTrainLine::GetPassesNear(
@@ -583,7 +595,7 @@ void FShieldRailTrainLine::CutBefore(const double Distance)
 	const double Shift = GetLength() - Rest.GetLength();
 	for (const FVector2D& Bend : Bends)
 	{
-		if (Bend.Y > Shift)
+		if (Bend.Y > Shift + ShieldRailTrainRoutesPrivate::SamePoint)
 		{
 			Rest.Bends.Add(Bend - FVector2D(Shift, Shift));
 		}

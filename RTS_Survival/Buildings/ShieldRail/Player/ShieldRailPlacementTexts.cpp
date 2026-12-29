@@ -164,6 +164,8 @@ FText ShieldRailPlacementTexts::GetRefusalText(const EShieldRailRefusal Refusal)
 		return LOCTEXT("TooFarForLink", "Too far from the base");
 	case EShieldRailRefusal::NoStraightTrack:
 		return LOCTEXT("NoStraightTrack", "Needs a longer straight");
+	case EShieldRailRefusal::NoWayOutForTrain:
+		return LOCTEXT("NoWayOutForTrain", "No way out for a train");
 	default:
 		return LOCTEXT("NoRoute", "No route to the HQ");
 	}
@@ -182,6 +184,16 @@ FText ShieldRailPlacementTexts::GetNoMoreCartsText(const int32 CartLimit)
 FText ShieldRailPlacementTexts::GetNoMoreShellCartsText(const int32 CartLimit)
 {
 	return FText::Format(LOCTEXT("NoMoreShellCarts", "No more than {0} shell carts"), CartLimit);
+}
+
+FText ShieldRailPlacementTexts::GetNoMoreWheelCartsText(const int32 CartLimit)
+{
+	return FText::Format(LOCTEXT("NoMoreWheelCarts", "No more than {0} bucket wheel carts"), CartLimit);
+}
+
+FText ShieldRailPlacementTexts::GetNoOreText()
+{
+	return LOCTEXT("NoOreAtTrack", "No radixite beside the track: lay track closer");
 }
 
 FText ShieldRailPlacementTexts::GetHallTakenText()
@@ -246,6 +258,14 @@ FPlacementPanelContent ShieldRailPlacementTexts::MakeContent(const FShieldRailPl
 	Content.Title = FText::FromString(Global_GetBxpDisplayString(Info.Type).ToUpper());
 	AddStatus(Info, Content);
 	AddCosts(Info, Content);
+	if (Info.bShowsWheelReach)
+	{
+		Content.Stats.Add({LOCTEXT("ReachRow", "Striped ground"), LOCTEXT("ReachValue", "Bucket wheel digs here"), false});
+	}
+	if (Info.bHasNoWheelStop)
+	{
+		Content.Stats.Add({LOCTEXT("NoStopRow", "Bucket wheel"), LOCTEXT("NoStopValue", "No room to stop here"), false});
+	}
 	AddKeys(Info, Content);
 	return Content;
 }

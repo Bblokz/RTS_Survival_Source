@@ -25,14 +25,40 @@ Pictures: `Saved/Concepts/ShieldRailPassing/`. How the base works today: [Shield
 - **Driving back:** for a corner that is too sharp, a cart drives past the switch, stops, and goes back over it. That is how it
   leaves a siding for the other side. Because it costs time, a cart only does this without a direct way.
 - A parked cart that has to make way comes back to where it stood. Carts are never parked in a bay.
+- **Not where another cart is about to stop.** A place counts as taken when a cart stands there, waits there, or will stop there within
+  40 seconds.
+- **Two carts that wait for a third one** and stand before each other: one of them gets another place.
+- A cart looks at the 8 nearest places. When it already stands before the other one it looks at 40, because the nearest ones
+  may all be behind that one.
+- **A gun car that a player parked** in the way moves aside and stays aside. It does not go back, or it would block the same carts again.
+- **A gun car without an order** that was in the way picks no guard post within 25 m of that place for 10 minutes.
+- **Who goes first:** a cart with an order before one without. Between two of them, the one that has already waited longer.
+- **Waiting is not being stuck:** the time that a shell cart or ore cart makes way does not count for giving up its trip.
+- **A shell cart that unloads** is only sent away for the armoured train. Others wait up to 60 seconds behind a busy cart.
+- **A digging bucket wheel cart** folds in first. If the only free track is behind the other cart, it drives off, lets that one by and returns.
+- **The armoured train:** a cart brakes for it in time, also a fast ore cart (it needs more than 8 m). A cart that is kept back
+  for 45 seconds is let by: the train stops for up to 30 seconds, then drives on for at least 20.
 - **Safety net:** without any place to wait, carts swap goals or move aside as before, and drive through each other after 5
-  seconds. While a cart is on its way to a waiting place that is 20 seconds.
+  seconds. While a cart is on its way to a waiting place that is 20 seconds, and behind a cart that the train keeps there 100.
+  In a crowded base with a train this can still happen now and then.
 - **The enemy AI** lays a bay where its carts met without a place to wait, or a siding when a bay does not fit. Only beside
   links to islands, at most 4, and only when it can pay for it.
 
 Code: `ShieldRailPassing` (shape and place), `ShieldRailMeetings` (who meets whom, and where to wait),
 `ShieldRailTrafficComponent` (the carts), `SkirmishShieldRailComponent::ThinkPassing` (the AI). Log: `SHIELD_RAIL_WAIT`,
 `SHIELD_RAIL_THROUGH`, `SKIRMISH_RAIL_PASSING`. Tests: `RTS.ShieldRail.Passing...`, and the player match sends two carts past each other.
+
+### The whole base in one match
+
+`Tools/ShieldRail/run_shield_rail_train_test.ps1 -Joint -Map SK_Greenhouse` buys everything through the menu: roundhouse with a full
+train, magazine, crane yard, cannons, passing tracks, both bays and all carts. It parks a gun car before a cannon and wants: every cannon
+two loads, shells from the magazine, ore from the cart to the HQ, 400 m of train, and no drive-through. Log `RTS_SHIELD_JOINT`.
+For one layout again: `SHIELD_TRAIN_TRIES="B32=55 B130=79"` (building type = try). A unit on that one place makes the test fail.
+`SHIELD_JOINT_LAYOUT_ONLY=1` only builds the base and logs the track at the cannons.
+
+2026-12-26: SK_Domruine passes. On SK_Greenhouse 2 of 3 matches still had 1 or 2 drive-throughs, so the test says FAIL there now and then.
+
+**Known limit:** an ore cart whose stop is on a busy track often makes way. Harvesters then unload at the crane yard or the HQ.
 
 ## Before that
 

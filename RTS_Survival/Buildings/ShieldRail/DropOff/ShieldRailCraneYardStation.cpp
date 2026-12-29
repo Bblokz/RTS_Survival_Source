@@ -47,7 +47,7 @@ AShieldRailCraneYardStation::AShieldRailCraneYardStation()
 	OverflowDropOffPoint = WaitingPlace;
 	ExpectedUnloadSeconds = 17.f;
 	M_SmallGrab.Speeds = {450.0, 400.0, 400.0, 2.5};
-	M_BigGrab.Speeds = {450.0, 450.0, 350.0, 1.6};
+	M_BigGrab.Speeds = {600.0, 600.0, 470.0, 2.2};
 }
 
 AShieldRailCraneYardStation* AShieldRailCraneYardStation::SpawnStation(

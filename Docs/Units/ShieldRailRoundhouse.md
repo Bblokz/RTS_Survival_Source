@@ -7,7 +7,7 @@ Assets: `Blueprints/Buildings/ShieldRail/Roundhouse/` and `RusBuildings/RailRoun
 ## For the player
 - Depot menu, tab Rail: **Roundhouse** (800 Radixite, 400 metal). It needs a Factory. One for each player, on a free plate of 40 x 40 m.
 - It has two ways out. The second one is laid only where the loop runs along that side. If one is cut, the train takes the other.
-- It cannot be bought where a train of four could not drive out (rocks leave a gap in the loop).
+- It cannot be bought where a train of four could not drive out (rocks leave a gap in the loop). Turning the plate often helps.
 - The roundhouse sells four wagons (120 Radixite, 250 metal, 25 s each). The motor wagon comes first.
 
 | Wagon | Hull | Guns | Health |
@@ -39,17 +39,25 @@ Assets: `Blueprints/Buildings/ShieldRail/Roundhouse/` and `RusBuildings/RailRoun
 
 Rules of the traffic:
 - The train is never planned round. A car on its way goes to the nearest place where the train does not come; if there is none it drives ahead.
+- The way home may need more than one change of direction. It stops only behind the bend of a junction, never in it.
+- No car stops on an exit of a finished roundhouse, also where that exit is a long link. An idle crane that made way stays there.
 - The train never drives through a car. After 30 s behind one it turns back.
+- A car that is kept back for 45 s is let by: the train stops where its way is free, for up to 30 s.
 - A car that has to wait for the train for 180 s makes it go home.
 - Wagons in the stalls exist only as data; they are made when the train leaves.
 
 ## Tests
+- `run_shield_rail_train_test.ps1 -FactoryTry 55` or `56`: the match on one of two layouts of the base. Without it a match may get either one.
 - `RTS.ShieldRail.Train.*`: line, way out of every building place, driving, coming home, cuts, orders, coupling, damage, right of way.
 - Match: `Source/Tools/ShieldRail/run_shield_rail_train_test.ps1`. It buys everything through the menu and plays the whole cycle. Log: `RTS_SHIELD_TRAIN RESULT`. `-Shots <folder>` takes pictures (needs the graphics card).
 
 ## Assets again
 `_AssetSource/ShieldRail/`: `build_train.py`, `build_roundhouse.py` (Blender), `ue_import_train.py`,
 `ue_make_roundhouse.py`, `ue_render_round_icons.sh`, `ue_add_round_rows.py`.
+
+## Look (2026-12-29)
+The building, its wreck, the rim of the pit and the shutters use the materials of the HQ: `ShieldRailRotunda.md`, section Look.
+After `ue_make_roundhouse.py`, run `_AssetSource/ShieldRail/Look/buildings/ue_apply.py`. The wreck gets its soot from vertex colour green (.8 = clean).
 
 ## Not there yet
 - The troop wagon carries no squad.

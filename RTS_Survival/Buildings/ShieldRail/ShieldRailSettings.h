@@ -9,6 +9,7 @@
 #include "ShieldRailSettings.generated.h"
 
 enum class EBuildingExpansionType : uint8;
+class ACPPTurretsMaster;
 class UDataTable;
 class UMaterialInterface;
 class UShieldRailPieceSet;
@@ -83,6 +84,21 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Assets")
 	TSoftObjectPtr<UMaterialInterface> ShedLampClosed;
+
+	// The crane on the dome of the HQ, in its own axes: X along the boom, the origin on the drum it stands on.
+	UPROPERTY(Config, EditAnywhere, Category = "Assets")
+	TSoftObjectPtr<UStaticMesh> HQDerrickBoom;
+
+	// One metre long.
+	UPROPERTY(Config, EditAnywhere, Category = "Assets")
+	TSoftObjectPtr<UStaticMesh> HQDerrickRope;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Assets")
+	TSoftObjectPtr<UStaticMesh> HQDerrickLoad;
+
+	// In the sandbagged hatch of the HQ, up to four; the first two look to the front.
+	UPROPERTY(Config, EditAnywhere, Category = "Assets")
+	TArray<TSoftClassPtr<ACPPTurretsMaster>> HQHatchSoldiers;
 
 	// Lies on the ground where a player can add a plate or go on with track; its middle is the place.
 	UPROPERTY(Config, EditAnywhere, Category = "Assets")
@@ -216,4 +232,11 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Cars", meta = (ClampMin = "0"))
 	float GunCarBuildSeconds = 25.f;
+
+	// For the AI. Unreviewed.
+	UPROPERTY(Config, EditAnywhere, Category = "Buying", meta = (ClampMin = "0"))
+	int32 RepairBayBuildingPoints = 14;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Buying", meta = (ClampMin = "0"))
+	int32 MedBayBuildingPoints = 10;
 };

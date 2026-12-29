@@ -32,6 +32,10 @@
 #include "ShieldRailMarkers.h"
 #include "ShieldRailOutline.h"
 #include "ShieldRailPlacementTexts.h"
+#include "ShieldRailWheelReachDecal.h"
+#include "RTS_Survival/Buildings/ShieldRail/HarvestCart/ShieldRailWheelArm.h"
+#include "RTS_Survival/Buildings/ShieldRail/HarvestCart/ShieldRailWheelReach.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailTravel.h"
 
 namespace ShieldRailPlacementPrivate
 {
@@ -101,6 +105,11 @@ bool UShieldRailPlacementComponent::StartPlacement(
 	if (Item == EShieldRailDepotItem::DropCart && IsValid(Base))
 	{
 		BuyCart(*Base, Costs);
+		return false;
+	}
+	if (Item == EShieldRailDepotItem::WheelCart && IsValid(Base))
+	{
+		BuyWheelCart(*Base, Costs);
 		return false;
 	}
 	if (Item == EShieldRailDepotItem::ShellCart && IsValid(Base))
@@ -261,6 +270,37 @@ void UShieldRailPlacementComponent::BuyCart(
 	}
 }
 
+void UShieldRailPlacementComponent::BuyWheelCart(
+	const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const
+{
+	ACPPController* Controller = GetPlayerController();
+	UShieldRailCartComponent* Carts = Base.GetCarts();
+	if (not IsValid(Controller) || not IsValid(Carts))
+	{
+		return;
+	}
+	if (Carts->GetWheelCartCount() >= UShieldRailCartComponent::GetWheelCartLimit())
+	{
+		Controller->DisplayErrorText(
+			ShieldRailPlacementTexts::GetNoMoreWheelCartsText(UShieldRailCartComponent::GetWheelCartLimit()));
+		return;
+	}
+	if (not Carts->GetHasOreAtTrack())
+	{
+		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetNoOreText());
+		return;
+	}
+	if (not TryPay(Costs))
+	{
+		return;
+	}
+	if (not IsValid(Carts->AddWheelCart()))
+	{
+		Refund(Costs);
+		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetHallTakenText());
+	}
+}
+
 void UShieldRailPlacementComponent::BuyShellCart(AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const
 {
 	ACPPController* Controller = GetPlayerController();
@@ -290,6 +330,10 @@ void UShieldRailPlacementComponent::SpawnHelpers()
 {
 	M_Markers = GetWorld()->SpawnActor<AShieldRailMarkers>();
 	M_Outline = GetWorld()->SpawnActor<AShieldRailOutline>();
+	if (M_Mode == EShieldRailPlacementMode::Track)
+	{
+		M_Reach = GetWorld()->SpawnActor<AShieldRailWheelReachDecal>();
+	}
 	const FShieldRailBuilding* Design = GetDesign();
 	if (M_Mode != EShieldRailPlacementMode::Plate || Design == nullptr || M_Type == EBuildingExpansionType::BTX_RusRailPlate)
 	{
@@ -322,6 +366,11 @@ void UShieldRailPlacementComponent::DestroyHelpers()
 	{
 		M_Outline->Destroy();
 	}
+	if (IsValid(M_Reach))
+	{
+		M_Reach->Destroy();
+	}
+	M_Reach = nullptr;
 	M_Outline = nullptr;
 	M_Markers = nullptr;
 	M_Ghost = nullptr;
@@ -424,6 +473,7 @@ void UShieldRailPlacementComponent::UpdatePlan()
 	MakePlan();
 	UpdateGhost();
 	UpdateOutline();
+	UpdateReach();
 	const double EndSeconds = FPlatformTime::Seconds();
 	M_NextPlanSeconds = EndSeconds + (EndSeconds - StartSeconds) * RestFactor;
 }
@@ -804,6 +854,30 @@ void UShieldRailPlacementComponent::UpdateOutline() const
 	M_Outline->ShowPlate(*M_Base, M_PlateRegion);
 }
 
+void UShieldRailPlacementComponent::UpdateReach() const
+{
+	if (not IsValid(M_Reach) || not GetIsValidBase())
+	{
+		return;
+	}
+	const UShieldRailTrafficComponent* Traffic = M_Base->GetTraffic();
+	const UShieldRailCartComponent* Carts = M_Base->GetCarts();
+	if (not IsValid(Traffic) || not IsValid(Carts))
+	{
+		return;
+	}
+	// New track splits the track that it joins, so that the places there move too.
+	const bool bHasNewTrack = bM_HasPlan && M_TrackPlan.GetIsAllowed();
+	const FShieldRailNetwork Network = ShieldRailWheelReach::MakeFinished(
+		bHasNewTrack ? M_TrackPlan.Network : M_Base->GetState().GetNetwork());
+	const FVector2D Mouse(M_Mouse);
+	FShieldRailWheelReachView View;
+	View.Places = ShieldRailWheelReach::PickPlaces(
+		Network, Traffic->GetCartSpots(Network), bHasNewTrack ? M_TrackPlan.TrackId : INDEX_NONE, Mouse);
+	View.Ore = ShieldRailWheelReach::FindOre(View.Places, Carts->FindOre(), Mouse);
+	M_Reach->Show(View);
+}
+
 #if RTS_WITH_MAP_TESTS
 bool UShieldRailPlacementComponent::MapTest_GetFitsAt(const FVector& Cursor)
 {
@@ -812,6 +886,7 @@ bool UShieldRailPlacementComponent::MapTest_GetFitsAt(const FVector& Cursor)
 	MakePlan();
 	UpdateGhost();
 	UpdateOutline();
+	UpdateReach();
 	return bM_HasPlan &&
 		(GetIsPlacingTrack() ? M_TrackPlan.GetIsAllowed() : M_PlatePlan.GetIsAllowed());
 }
@@ -825,6 +900,8 @@ FShieldRailPlacementInfo UShieldRailPlacementComponent::MakeInfo() const
 	Info.bIsTrack = GetIsPlacingTrack();
 	Info.bIsPassing = M_Mode == EShieldRailPlacementMode::Passing;
 	Info.bHasPlan = bM_HasPlan;
+	Info.bShowsWheelReach = IsValid(M_Reach) && not M_Reach->GetView().Places.IsEmpty();
+	Info.bHasNoWheelStop = IsValid(M_Reach) && bM_HasPlan && M_TrackPlan.GetIsAllowed() && not Info.bShowsWheelReach;
 	Info.bIsRebuild = M_PlatePlan.bIsRebuild;
 	Info.bIsIsland = bM_IsIsland;
 	Info.bIsLoose = Info.bIsTrack && GetIsTrackLoose();

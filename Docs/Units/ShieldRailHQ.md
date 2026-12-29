@@ -164,13 +164,13 @@ on the loop.
 6. Which cars come next: repair, ammunition, flak?
 7. Is it fine that the HQ no longer looks like the ordinary Soviet HQ from the start of the match?
 
-# Round 2: a large crane, more shape, repair and med bay (design only, 2026-12-25)
+# Round 2: a large crane, more shape, repair and med bay (2026-12-25)
 
 The built HQ (Keyhole Shed) was found a bit boring. Six new shapes, all with the drop-off exactly as built, the same 40 x 40 m plate,
-the same loop and the same door in the front. Nothing of this is in the game. Pictures and scripts: `Saved/Concepts/ShieldRailHQ2/`.
+the same loop and the same door in the front. The Rotunda is built: [ShieldRailRotunda.md](ShieldRailRotunda.md). Pictures and scripts: `Saved/Concepts/ShieldRailHQ2/`.
 Everything below about behaviour, sizes and effort is a proposal.
 
-**OWNER PICKED:** HQ 3 Rotunda, repair bay R1 Roll-over rings (first pick was R2, changed 12-26), med bay M1 Folding hood. Picture: `HQ_Picked_Rotunda_R1_M1.png`. Being built.
+**OWNER PICKED:** HQ 3 Rotunda, repair bay R1 Roll-over rings (first pick was R2, changed 12-26), med bay M1 Folding hood. Picture: `HQ_Picked_Rotunda_R1_M1.png`. Built 12-26.
 
 | # | Name | Shape | Large crane | Strong | Weak |
 |---|---|---|---|---|---|

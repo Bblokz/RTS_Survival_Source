@@ -2,6 +2,9 @@
 
 #include "ShieldRailHQBays.h"
 
+#include "GameFramework/Actor.h"
+#include "ShieldRailHQBay.h"
+
 #include "Misc/Paths.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Navigation/VehicleNavFootprint/RTSVehicleNavFootprintGeometry.h"
@@ -53,6 +56,24 @@ const TArray<FShieldRailHQBayPlace>& ShieldRailHQBays::GetPlaces()
 const FShieldRailHQBayPlace* ShieldRailHQBays::Find(const EBuildingExpansionType Type)
 {
 	return GetPlaces().FindByPredicate([Type](const FShieldRailHQBayPlace& Place) { return Place.Type == Type; });
+}
+
+IShieldRailHQBay* ShieldRailHQBays::FindWorks(const AActor& Building)
+{
+	for (UActorComponent* Component : Building.GetComponents())
+	{
+		if (IShieldRailHQBay* Bay = Cast<IShieldRailHQBay>(Component))
+		{
+			return Bay;
+		}
+	}
+	return nullptr;
+}
+
+bool ShieldRailHQBays::GetIsServing(const AActor& Building)
+{
+	const IShieldRailHQBay* Bay = FindWorks(Building);
+	return Bay != nullptr && Bay->GetIsWorking();
 }
 
 TArray<FRTSNavKeepClearLane> ShieldRailHQBays::GetWaysIn(const FTransform& Building)

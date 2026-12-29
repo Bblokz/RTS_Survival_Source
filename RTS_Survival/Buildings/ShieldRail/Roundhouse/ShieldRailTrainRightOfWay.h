@@ -25,6 +25,8 @@ struct FShieldRailTrainPresence
 	bool GetIsThere() const { return Length > 0.0 && Way.Points.Num() > 1; }
 	/** @param bDrives Without it the way ends at the front. */
 	static FShieldRailTrainPresence Make(const FShieldRailTrainMotion& Motion, bool bDrives);
+	/** @return The train when it brakes now. */
+	FShieldRailTrainPresence MakeStopping() const;
 	/** @return The train as a car that is long behind its front. */
 	FShieldRailMover MakeMover() const;
 };
@@ -68,6 +70,8 @@ struct FShieldRailWayGivingQuery
 	bool bIsMakingWay = false;
 	// The place where it waits can be its goal; then there is nowhere to go on to.
 	bool bIsAtGoal = false;
+	// It has a few seconds of work at its goal, as an ammunition car has: it goes there between two rounds of the train.
+	bool bIsBriefAtGoal = false;
 	// Where others stand or are going to wait.
 	TArray<FVector> Taken;
 };
@@ -79,12 +83,18 @@ struct FShieldRailWayGivingQuery
  */
 namespace ShieldRailTrainRightOfWay
 {
-	/** @return How a car meets the train when both go on as they do now. */
-	EShieldRailTrainMeeting FindMeeting(const FShieldRailCarOnTrack& Car, const FShieldRailTrainPresence& Train);
+	// A car is seen this long before; it reaches a place to wait in the meantime.
+	constexpr double LookAheadSeconds = 35.0;
+
+	/** @return How a car meets the train within a time when both go on as they do now. */
+	EShieldRailTrainMeeting FindMeeting(
+		const FShieldRailCarOnTrack& Car, const FShieldRailTrainPresence& Train, double Horizon = LookAheadSeconds);
+	/** @return Whether a car that is kept back can get to its goal when the train stops now. */
+	bool GetCanLetBy(const FShieldRailCarOnTrack& Onward, const FShieldRailTrainPresence& Train);
 	/** @return How far the train may come before it has to stand, for the cars on its way. */
 	double GetRoomAhead(const FShieldRailTrainPresence& Train, const TArray<FShieldRailCarOnTrack>& Cars);
 	/** @return Whether a car that drives has to stop now, because the train is right in front of it. */
-	bool GetMustHold(const FShieldRailMover& Car, const FShieldRailTrainPresence& Train);
+	bool GetMustHold(const FShieldRailMover& Car, const FShieldRailTrainPresence& Train, double CurrentSpeed = 0.0);
 	/** @return Whether the way of a car is free of the train where that is now. */
 	bool GetIsWayOpen(const FShieldRailMover& Car, const FShieldRailTrainPresence& Train);
 	/**
@@ -95,6 +105,11 @@ namespace ShieldRailTrainRightOfWay
 	 */
 	FShieldRailNetwork CloseTrackUnder(
 		const FShieldRailNetwork& Network, const FShieldRailTrainPresence& Train, const TArray<FVector>& Cars);
+	/**
+	 * @return The whole exits of a roundhouse, for cars to keep off. They are spurs beside the loop, but a long link where the
+	 * plate stands farther away. Empty for other buildings.
+	 */
+	TArray<FShieldRailObstacle> GetExitsKeptFree(const FShieldRailNetwork& Network, const FShieldRailRegion& Region);
 	/**
 	 * @brief Decides what a car does about the train.
 	 * @param ClosedNetwork The track with the part under the train closed.

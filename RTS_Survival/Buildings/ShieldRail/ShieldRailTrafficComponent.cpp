@@ -34,14 +34,26 @@ namespace ShieldRailTrafficPrivate
 	constexpr double HeldBeforePassing = 5.0;
 	// While a car near it is on its way to a waiting place, which solves it without driving through anybody.
 	constexpr double HeldWhileOthersWait = 20.0;
+	// While the armoured train keeps the other car there.
+	constexpr double HeldWhileTrainPasses = 100.0;
+	// While the other one is loaded or emptied.
+	constexpr double HeldWhileBusy = 60.0;
 	constexpr double LongestDriveToWait = 40.0;
+	// For cars that already stand before each other: the nearest places may all be behind the one that has to pass.
+	constexpr int32 RouteCountWhenHeld = 40;
 	constexpr double LongestWait = 120.0;
 	// A crane that waits builds nothing, and a car that a player sent somewhere is wanted there.
 	constexpr double CraneWaitCost = 6.0;
-	constexpr double OrderedWaitCost = 10.0;
+	constexpr double OrderedWaitCost = 40.0;
+	constexpr double BadPostReach = 2500.0;
+	constexpr double BadPostSeconds = 600.0;
 	constexpr double PassingSeconds = 4.0;
 	// Longer than the train needs for a round.
 	constexpr double LongestWaitForTrain = 180.0;
+	// After this the train stops where the way of the car is free, for the time of an errand, and then goes on for a while.
+	constexpr double PatienceWithTrain = 45.0;
+	constexpr double LongestLetBy = 30.0;
+	constexpr double TrainGoesOnSeconds = 20.0;
 	constexpr double SameGoal = 250.0;
 	constexpr double CraneReach = 3500.0;
 	// A car that is farther than this from whole track stands on destroyed track.
@@ -161,7 +173,31 @@ TArray<FShieldRailObstacle> UShieldRailTrafficComponent::GetSpurs() const
 	{
 		Spurs.Append(ShieldRailSpur::GetAllKeptFree(Platform.Region));
 	}
+	Spurs.Append(GetTrainTracks());
 	return Spurs;
+}
+
+TArray<FShieldRailObstacle> UShieldRailTrafficComponent::GetTrainTracks() const
+{
+	const FShieldRailBaseState& State = GetBase()->GetState();
+	TArray<FShieldRailObstacle> Areas;
+	for (const FShieldRailTenant& Tenant : GetBase()->GetTenants())
+	{
+		const FShieldRailPlatform* Platform = State.FindPlatform(Tenant.RegionId);
+		const ABuildingExpansion* Building = Cast<ABuildingExpansion>(Tenant.Building.Get());
+		// The crane may stand there while it builds the roundhouse.
+		if (Platform != nullptr && IsValid(Building) && Building->GetIsStanding())
+		{
+			Areas.Append(ShieldRailTrainRightOfWay::GetExitsKeptFree(State.GetNetwork(), Platform->Region));
+		}
+	}
+	return Areas;
+}
+
+bool UShieldRailTrafficComponent::GetStandsOnTrainTrack(const FShieldRailDriver& Driver) const
+{
+	return GetCanBeSentAway(Driver) &&
+		ShieldRailTravel::GetIsKeptFree(GetTrainTracks(), FVector2D(Driver.Car->GetActorLocation()));
 }
 
 FShieldRailSpot UShieldRailTrafficComponent::FindGoalSpot(const FShieldRailDriver& Driver) const
@@ -284,6 +320,7 @@ bool UShieldRailTrafficComponent::OrderCar(AShieldRailCar& Car, const FVector& L
 	{
 		return false;
 	}
+	Driver->MadeWayFor.Reset();
 	SetGoal(*Driver, Location, true);
 	return Car.GetIsDriving() || Driver->bIsWaiting;
 }
@@ -354,7 +391,12 @@ bool UShieldRailTrafficComponent::GetCanEnterHall(const AShieldRailCar& Car) con
 bool UShieldRailTrafficComponent::GetIsMakingWay(const AShieldRailCar& Car) const
 {
 	const FShieldRailDriver* Driver = FindDriver(Car);
-	return Driver != nullptr && (Driver->bIsWaiting || Driver->bMakesWayForTrain);
+	if (Driver == nullptr)
+	{
+		return false;
+	}
+	const bool bIsAside = Driver->bMayGoAside && not Driver->MadeWayFor.IsExplicitlyNull();
+	return Driver->bIsWaiting || Driver->bMakesWayForTrain || bIsAside;
 }
 
 bool UShieldRailTrafficComponent::GetIsInHall(const AShieldRailCar& Car) const
@@ -394,10 +436,55 @@ bool UShieldRailTrafficComponent::GetHasWay(const AShieldRailCar& Car, const FVe
 
 void UShieldRailTrafficComponent::SetIsBusy(const AShieldRailCar& Car, const bool bIsBusy)
 {
+	FShieldRailDriver* Driver = FindDriver(Car);
+	if (Driver == nullptr || Driver->bIsBusy == bIsBusy)
+	{
+		return;
+	}
+	Driver->bIsBusy = bIsBusy;
+	if (bIsBusy)
+	{
+		return;
+	}
+	// Those behind it were patient because it was busy. Now it can go aside: they ask for that, and wait anew.
+	for (FShieldRailDriver& Other : M_Drivers)
+	{
+		if (&Other != Driver && IsValid(Other.Car) && Other.HeldSeconds > 0.0 && FindInTheWay(Other) == Driver)
+		{
+			Other.HeldSeconds = 0.0;
+		}
+	}
+}
+
+void UShieldRailTrafficComponent::LetGoAside(const AShieldRailCar& Car)
+{
 	if (FShieldRailDriver* Driver = FindDriver(Car))
 	{
-		Driver->bIsBusy = bIsBusy;
+		Driver->bMayGoAside = true;
 	}
+}
+
+bool UShieldRailTrafficComponent::GetIsHoldingUpOthers(const AShieldRailCar& Car)
+{
+	const FShieldRailDriver* Driver = FindDriver(Car);
+	if (Driver == nullptr)
+	{
+		return false;
+	}
+	if (M_TrainPresence.GetIsThere() && ShieldRailTrainRightOfWay::FindMeeting(MakeCarOnTrack(*Driver), M_TrainPresence) !=
+		EShieldRailTrainMeeting::None)
+	{
+		return true;
+	}
+	return M_Drivers.ContainsByPredicate([this, Driver](const FShieldRailDriver& Other)
+	{
+		if (&Other == Driver || not IsValid(Other.Car))
+		{
+			return false;
+		}
+		const bool bStandsBehind = Other.HeldSeconds > 0.0 && FindInTheWay(Other) == Driver;
+		return bStandsBehind || (Other.bIsWaiting && Other.WaitsFor == Driver->Car);
+	});
 }
 
 TOptional<FVector> UShieldRailTrafficComponent::FindPlaceOnTrack(const FVector& Point) const
@@ -411,14 +498,16 @@ TArray<FTransform> UShieldRailTrafficComponent::GetCartPlaces() const
 {
 	const FShieldRailNetwork& Network = GetBase()->GetState().GetNetwork();
 	TArray<FTransform> Places;
-	for (const FShieldRailSpot& Spot : ShieldRailTravel::GetParkingSpots(
-		     Network, ShieldRailTrafficPrivate::PostSpacing, GetSpurs()))
+	for (const FShieldRailSpot& Spot : GetCartSpots(Network))
 	{
-		const FShieldRailCurve& Curve = Network.FindStretch(Spot.StretchId)->Curve;
-		const FRotator Direction(0.0, Curve.GetDirection3D(Spot.Distance).Rotation().Yaw, 0.0);
-		Places.Emplace(Direction, Curve.GetLocation(Spot.Distance));
+		Places.Add(ShieldRailTravel::GetPlace(Network, Spot));
 	}
 	return Places;
+}
+
+TArray<FShieldRailSpot> UShieldRailTrafficComponent::GetCartSpots(const FShieldRailNetwork& Network) const
+{
+	return ShieldRailTravel::GetParkingSpots(Network, ShieldRailTrafficPrivate::PostSpacing, GetSpurs());
 }
 
 bool UShieldRailTrafficComponent::GetHasArrived(const AShieldRailCar& Car) const
@@ -474,11 +563,13 @@ void UShieldRailTrafficComponent::Think()
 	LookForThreats();
 	for (FShieldRailDriver& Driver : M_Drivers)
 	{
-		if (Driver.Car->GetKind() == EShieldRailCarKind::Crane && not Driver.bIsOrdered)
+		if (Driver.Car->GetKind() == EShieldRailCarKind::Crane && not Driver.bIsOrdered &&
+			Driver.MadeWayFor.IsExplicitlyNull())
 		{
 			ThinkCrane(Driver);
 		}
 	}
+	ThinkMadeWay();
 	ThinkGuns();
 	for (FShieldRailDriver& Driver : M_Drivers)
 	{
@@ -488,7 +579,8 @@ void UShieldRailTrafficComponent::Think()
 	const int32 Revision = GetBase()->GetState().GetTravelRevision();
 	for (FShieldRailDriver& Driver : M_Drivers)
 	{
-		if (Driver.bHasGoal && Driver.RouteRevision != Revision && not Driver.bMakesWayForTrain)
+		const bool bHasToDrive = Driver.RouteRevision != Revision || GetStandsOnTrainTrack(Driver);
+		if (Driver.bHasGoal && bHasToDrive && not Driver.bMakesWayForTrain)
 		{
 			DriveToGoal(Driver);
 		}
@@ -568,8 +660,35 @@ void UShieldRailTrafficComponent::ThinkCrane(FShieldRailDriver& Driver) const
 	LeaveCartPlace(Driver);
 }
 
+bool UShieldRailTrafficComponent::GetCanStayWhereItMadeWay(const FShieldRailDriver& Driver) const
+{
+	const bool bMadeWay = Driver.bIsWaiting || Driver.bMakesWayForTrain;
+	if (not bMadeWay || Driver.Car->GetIsDriving())
+	{
+		return false;
+	}
+	const FShieldRailNetwork& Network = GetBase()->GetState().GetNetwork();
+	const FShieldRailSpot Here = ShieldRailTravel::FindNearestSpot(Network, FVector2D(Driver.Car->GetActorLocation()));
+	const FShieldRailStretch* Stretch = Network.FindStretch(Here.StretchId);
+	const FShieldRailTrack* Track = Stretch == nullptr ? nullptr : Network.FindTrack(Stretch->TrackId);
+	return Track != nullptr && Track->Source != EShieldRailTrackSource::Passing;
+}
+
+bool UShieldRailTrafficComponent::GetCanBeSentAway(const FShieldRailDriver& Driver)
+{
+	return not Driver.bIsOrdered && GetIsParked(Driver);
+}
+
+bool UShieldRailTrafficComponent::GetIsParked(const FShieldRailDriver& Driver)
+{
+	return IsValid(Driver.Car) && not Driver.Car->GetIsDriving() && not Driver.bIsBusy &&
+		not Driver.bIsWaiting && not Driver.bIsLeavingShed && not Driver.bMakesWayForTrain;
+}
+
 void UShieldRailTrafficComponent::LeaveCartPlace(FShieldRailDriver& Driver) const
 {
+	// A crane without work can wait for ever: the armoured train does not go home for it.
+	Driver.TrainSeconds = 0.0;
 	const FShieldRailNetwork& Network = GetBase()->GetState().GetNetwork();
 	const FShieldRailDriver* Passer = M_Drivers.FindByPredicate([&Driver](const FShieldRailDriver& Other)
 	{
@@ -577,9 +696,10 @@ void UShieldRailTrafficComponent::LeaveCartPlace(FShieldRailDriver& Driver) cons
 	});
 	const bool bIsBehindCart = Driver.bIsWaiting && not Driver.Car->GetIsDriving() && Passer != nullptr &&
 		Passer->Car->GetKind() == EShieldRailCarKind::Cart && not Passer->Car->GetIsDriving() && not Passer->bIsWaiting;
-	if (bIsBehindCart)
+	if (bIsBehindCart || GetCanStayWhereItMadeWay(Driver))
 	{
-		// It stays where it made way: it has no work, and the cart would have to leave its stop for it.
+		// It stays where it made way: it has no work, and back at its old place it would be in the way again.
+		Driver.bMakesWayForTrain = false;
 		SetGoal(Driver, Driver.Car->GetActorLocation(), false);
 		EndWaiting(Driver);
 		return;
@@ -619,7 +739,12 @@ TArray<FVector> UShieldRailTrafficComponent::GetGuardPosts(const int32 Count) co
 			return bIsKeptClear && FVector::Dist2D(
 				Driver.bHasGoal ? Driver.Goal : Driver.Car->GetActorLocation(), Location) < CraneClearance;
 		});
-		if (not bIsAtCrane)
+		const double Now = GetWorld()->GetTimeSeconds();
+		const bool bIsInTheWay = M_BadPosts.ContainsByPredicate([&Location, Now](const TPair<FVector, double>& Bad)
+		{
+			return Now < Bad.Value && FVector::Dist2D(Bad.Key, Location) < BadPostReach;
+		});
+		if (not bIsAtCrane && not bIsInTheWay)
 		{
 			Free.Add(Location);
 		}
@@ -654,6 +779,27 @@ TArray<FVector> UShieldRailTrafficComponent::GetGuardPosts(const int32 Count) co
 	return Posts;
 }
 
+void UShieldRailTrafficComponent::ThinkMadeWay()
+{
+	for (FShieldRailDriver& Driver : M_Drivers)
+	{
+		if (Driver.MadeWayFor.IsExplicitlyNull())
+		{
+			continue;
+		}
+		Driver.AsideSeconds += ShieldRailTrafficPrivate::ThinkSeconds;
+		const AShieldRailCar* PasserCar = Driver.MadeWayFor.Get();
+		const FShieldRailDriver* Passer = IsValid(PasserCar) ? FindDriver(*PasserCar) : nullptr;
+		// A passer that waits drives away from the place at first, and comes back.
+		const bool bIsPast = Passer == nullptr || (not Passer->bIsWaiting && not Passer->bMakesWayForTrain &&
+			ShieldRailMeetings::GetIsPast(MakeMover(*Passer), Driver.LeftPlace));
+		if (bIsPast || Driver.AsideSeconds > ShieldRailTrafficPrivate::LongestWait)
+		{
+			Driver.MadeWayFor.Reset();
+		}
+	}
+}
+
 void UShieldRailTrafficComponent::ThinkGuns()
 {
 	TArray<FShieldRailDriver*> Guards;
@@ -676,7 +822,11 @@ void UShieldRailTrafficComponent::ThinkGuns()
 			const double Distance = FVector::Dist2D(Guards[Index]->Car->GetActorLocation(), Post);
 			Nearest = Distance < FVector::Dist2D(Guards[Nearest]->Car->GetActorLocation(), Post) ? Index : Nearest;
 		}
-		SetGoal(*Guards[Nearest], Post, false);
+		// One that makes way keeps its post, so that no other gun goes there meanwhile.
+		if (Guards[Nearest]->MadeWayFor.IsExplicitlyNull())
+		{
+			SetGoal(*Guards[Nearest], Post, false);
+		}
 		Guards.RemoveAt(Nearest);
 	}
 }
@@ -773,7 +923,13 @@ void UShieldRailTrafficComponent::ThinkWaiting()
 		if (Driver.bIsWaiting)
 		{
 			Driver.WaitSeconds += ShieldRailTrafficPrivate::ThinkSeconds;
+			// Cars without an order have time.
+			Driver.KeptSeconds += Driver.bIsOrdered ? ShieldRailTrafficPrivate::ThinkSeconds : 0.0;
 			ThinkWaiting(Driver);
+		}
+		else if (Driver.KeptSeconds > 0.0 && GetHasArrived(*Driver.Car))
+		{
+			Driver.KeptSeconds = 0.0;
 		}
 	}
 }
@@ -802,6 +958,12 @@ void UShieldRailTrafficComponent::ThinkWaiting(FShieldRailDriver& Driver)
 		return;
 	}
 	const FShieldRailMover Onward = MakeOnwardMover(Driver);
+	if (GetIsParked(*Passer) && ShieldRailMeetings::GetWillMeet(Onward, MakeMover(*Passer)))
+	{
+		// The other one has arrived and would stand in the way for good: now that one has to make way.
+		EndWaiting(Driver);
+		return;
+	}
 	if (not ShieldRailMeetings::GetCanGoOn(Onward, MakeMover(*Passer)))
 	{
 		return;
@@ -832,9 +994,11 @@ void UShieldRailTrafficComponent::SolveMeetingsAhead()
 		{
 			FShieldRailDriver& First = M_Drivers[FirstIndex];
 			FShieldRailDriver& Second = M_Drivers[SecondIndex];
-			const bool bAreFree = not First.bIsWaiting && not Second.bIsWaiting && not First.bIsLeavingShed &&
-				not Second.bIsLeavingShed;
-			if (bAreFree && ShieldRailMeetings::GetWillMeet(MakeMover(First), MakeMover(Second)))
+			// One that is still on its way to a waiting place can meet a third car there.
+			const bool bCanSolve = not (First.bIsWaiting && Second.bIsWaiting) &&
+				(not First.bIsWaiting || First.Car->GetIsDriving()) && (not Second.bIsWaiting || Second.Car->GetIsDriving()) &&
+				not First.bIsLeavingShed && not Second.bIsLeavingShed;
+			if (bCanSolve && ShieldRailMeetings::GetWillMeet(MakeMover(First), MakeMover(Second)))
 			{
 				TryArrangeMeeting(First, Second);
 			}
@@ -845,13 +1009,40 @@ void UShieldRailTrafficComponent::SolveMeetingsAhead()
 bool UShieldRailTrafficComponent::FindWaitingPlace(
 	const FShieldRailDriver& Waiter, const FShieldRailDriver& Passer, FShieldRailWaitingPlace& OutPlace) const
 {
-	// Others wait for this one already, or the other one goes nowhere.
-	if (Waiter.bIsLeavingShed || Waiter.bIsBusy || Waiter.bMakesWayForTrain || GetIsWaitedFor(Waiter) || not Passer.Car->GetIsDriving())
+	// Others wait until this one is by, or the other one goes nowhere. One that stands can go aside, whoever waits for it.
+	const bool bIsAwaited = Waiter.Car->GetIsDriving() && GetIsWaitedFor(Waiter);
+	const bool bIsHeld = Waiter.HeldSeconds > 0.0 || Passer.HeldSeconds > 0.0;
+	// One that let the train by moves again only for a car that already stands before it.
+	const bool bMustStayForTrain = Waiter.bMakesWayForTrain && (Waiter.Car->GetIsDriving() || not bIsHeld);
+	if (Waiter.bIsLeavingShed || Waiter.bIsBusy || bMustStayForTrain || bIsAwaited || not Passer.Car->GetIsDriving())
 	{
 		return false;
 	}
-	return ShieldRailMeetings::FindWaitingPlace(
-		GetOpenNetwork(), MakeMover(Waiter), MakeMover(Passer), GetTakenPlaces(Waiter, &Passer), OutPlace);
+	const int32 RouteCount = bIsHeld ? ShieldRailTrafficPrivate::RouteCountWhenHeld : ShieldRailMeetings::DefaultRouteCount;
+	TArray<FShieldRailMover> UnderWay;
+	for (const FShieldRailDriver& Other : M_Drivers)
+	{
+		if (IsValid(Other.Car) && Other.Car != Waiter.Car && Other.bIsWaiting && Other.Car->GetIsDriving())
+		{
+			UnderWay.Add(MakeMover(Other));
+		}
+	}
+	const FShieldRailMover WaiterMover = MakeMover(Waiter);
+	const FShieldRailMover PasserMover = MakeMover(Passer);
+	const TArray<FVector> Taken = GetTakenPlaces(Waiter, &Passer);
+	if (ShieldRailMeetings::FindWaitingPlace(
+		GetOpenNetwork(), WaiterMover, PasserMover, Taken, OutPlace, UnderWay, RouteCount))
+	{
+		return true;
+	}
+	if (not UnderWay.IsEmpty() && ShieldRailMeetings::FindWaitingPlace(
+		GetOpenNetwork(), WaiterMover, PasserMover, Taken, OutPlace, UnderWay, ShieldRailTrafficPrivate::RouteCountWhenHeld))
+	{
+		return true;
+	}
+	// A place behind another car that makes way is still better than none.
+	return not UnderWay.IsEmpty() && ShieldRailMeetings::FindWaitingPlace(
+		GetOpenNetwork(), WaiterMover, PasserMover, Taken, OutPlace, {}, RouteCount);
 }
 
 TArray<FVector> UShieldRailTrafficComponent::GetTakenPlaces(
@@ -872,15 +1063,99 @@ TArray<FVector> UShieldRailTrafficComponent::GetTakenPlaces(
 		{
 			Taken.Add(Other.Car->GetActorLocation());
 		}
+		else if (const TOptional<FVector> Stop = MakeMover(Other).GetStopWithin(ShieldRailTrafficPrivate::LongestDriveToWait))
+		{
+			// It is about to stand there: a car that waits beside it would be shut in.
+			Taken.Add(Stop.GetValue());
+		}
 	}
 	return Taken;
 }
 
+void UShieldRailTrafficComponent::StartWaiting(
+	FShieldRailDriver& Waiter, const FShieldRailDriver& Passer, const FShieldRailWaitingPlace& Place)
+{
+	if (not Waiter.bHasGoal)
+	{
+		// It comes back to where it stood.
+		Waiter.Goal = Waiter.Car->GetActorLocation();
+		Waiter.bHasGoal = true;
+	}
+	Waiter.bIsWaiting = true;
+	Waiter.bMakesWayForTrain = false;
+	Waiter.WaitsFor = Passer.Car;
+	Waiter.WaitingPlace = Place.Location;
+	Waiter.WaitSeconds = 0.0;
+	Waiter.HeldSeconds = 0.0;
+	Waiter.RouteRevision = GetBase()->GetState().GetTravelRevision();
+	Waiter.Car->DriveRoute(Place.Way);
+	++M_WaitCount;
+	UE_LOG(LogShieldRailTraffic, Log, TEXT("SHIELD_RAIL_WAIT player=%d car=%s for=%s at=%s seconds=%.0f"),
+	       GetBase()->GetOwningPlayer(), *Waiter.Car->GetName(), *Passer.Car->GetName(),
+	       *Place.Location.ToCompactString(), Place.Seconds);
+}
+
+bool UShieldRailTrafficComponent::TryArrangeWithWaiter(FShieldRailDriver& Free, FShieldRailDriver& Waiter)
+{
+	if (Waiter.WaitsFor == Free.Car)
+	{
+		return false;
+	}
+	FShieldRailWaitingPlace Place;
+	const bool bDoesFreeGoFirst = Free.KeptSeconds > Waiter.KeptSeconds;
+	if (not bDoesFreeGoFirst && Waiter.Car->GetIsDriving() && FindWaitingPlace(Free, Waiter, Place))
+	{
+		StartWaiting(Free, Waiter, Place);
+		return true;
+	}
+	// It waits in the way of this one, or drives towards it: another place then.
+	if (FindWaitingPlace(Waiter, Free, Place))
+	{
+		StartWaiting(Waiter, Free, Place);
+		return true;
+	}
+	if (bDoesFreeGoFirst && Waiter.Car->GetIsDriving() && FindWaitingPlace(Free, Waiter, Place))
+	{
+		StartWaiting(Free, Waiter, Place);
+		return true;
+	}
+	return false;
+}
+
+bool UShieldRailTrafficComponent::TryMoveWaiter(FShieldRailDriver& Waiter, const FShieldRailDriver& Other)
+{
+	const FShieldRailDriver* Passer = not Waiter.WaitsFor.IsValid() ? nullptr : FindDriver(*Waiter.WaitsFor);
+	FShieldRailWaitingPlace Place;
+	if (Passer == nullptr || not FindWaitingPlace(Waiter, *Passer, Place))
+	{
+		return false;
+	}
+	FShieldRailMover Moving = MakeMover(Waiter);
+	Moving.Way = Place.Way;
+	Moving.Distance = 0.0;
+	Moving.bIsDriving = true;
+	if (ShieldRailMeetings::GetWillMeet(Moving, MakeMover(Other)))
+	{
+		return false;
+	}
+	StartWaiting(Waiter, *Passer, Place);
+	return true;
+}
+
 bool UShieldRailTrafficComponent::TryArrangeMeeting(FShieldRailDriver& First, FShieldRailDriver& Second)
 {
+	if (First.bIsWaiting && Second.bIsWaiting)
+	{
+		// Both make way for a third one, and one of the two places is behind the other car.
+		return TryMoveWaiter(First, Second) || TryMoveWaiter(Second, First);
+	}
+	if (First.bIsWaiting || Second.bIsWaiting)
+	{
+		return TryArrangeWithWaiter(First.bIsWaiting ? Second : First, First.bIsWaiting ? First : Second);
+	}
 	const auto GetCost = [](const FShieldRailDriver& Waiter, const FShieldRailWaitingPlace& Place)
 	{
-		return Place.Seconds + (Waiter.bIsOrdered ? ShieldRailTrafficPrivate::OrderedWaitCost : 0.0) +
+		return Place.Seconds + Waiter.KeptSeconds + (Waiter.bIsOrdered ? ShieldRailTrafficPrivate::OrderedWaitCost : 0.0) +
 			(Waiter.Car->GetKind() == EShieldRailCarKind::Crane ? ShieldRailTrafficPrivate::CraneWaitCost : 0.0);
 	};
 	FShieldRailWaitingPlace FirstPlace;
@@ -898,24 +1173,7 @@ bool UShieldRailTrafficComponent::TryArrangeMeeting(FShieldRailDriver& First, FS
 		(not bCanSecondWait || GetCost(First, FirstPlace) <= GetCost(Second, SecondPlace));
 	FShieldRailDriver& Waiter = bDoesFirstWait ? First : Second;
 	const FShieldRailDriver& Passer = bDoesFirstWait ? Second : First;
-	const FShieldRailWaitingPlace& Place = bDoesFirstWait ? FirstPlace : SecondPlace;
-	if (not Waiter.bHasGoal)
-	{
-		// It comes back to where it stood.
-		Waiter.Goal = Waiter.Car->GetActorLocation();
-		Waiter.bHasGoal = true;
-	}
-	Waiter.bIsWaiting = true;
-	Waiter.WaitsFor = Passer.Car;
-	Waiter.WaitingPlace = Place.Location;
-	Waiter.WaitSeconds = 0.0;
-	Waiter.HeldSeconds = 0.0;
-	Waiter.RouteRevision = GetBase()->GetState().GetTravelRevision();
-	Waiter.Car->DriveRoute(Place.Way);
-	++M_WaitCount;
-	UE_LOG(LogShieldRailTraffic, Log, TEXT("SHIELD_RAIL_WAIT player=%d car=%s for=%s at=%s seconds=%.0f"),
-	       GetBase()->GetOwningPlayer(), *Waiter.Car->GetName(), *Passer.Car->GetName(),
-	       *Place.Location.ToCompactString(), Place.Seconds);
+	StartWaiting(Waiter, Passer, bDoesFirstWait ? FirstPlace : SecondPlace);
 	return true;
 }
 
@@ -967,7 +1225,8 @@ void UShieldRailTrafficComponent::KeepDistance(const double Seconds)
 		}
 		Driver.PassSeconds = FMath::Max(0.0, Driver.PassSeconds - Seconds);
 		// Nothing drives through the armoured train, however long that takes.
-		if (Driver.bIsHeldByTrain || ShieldRailTrainRightOfWay::GetMustHold(MakeMover(Driver), M_TrainPresence))
+		if (Driver.bIsHeldByTrain || ShieldRailTrainRightOfWay::GetMustHold(
+			MakeMover(Driver), M_TrainPresence, Driver.Car->GetSpeed()))
 		{
 			Driver.Car->SetIsHeld(true);
 			continue;
@@ -1020,8 +1279,64 @@ void UShieldRailTrafficComponent::FollowTrain()
 		ShieldRailTrainRightOfWay::CloseTrackUnder(GetBase()->GetState().GetNetwork(), M_TrainPresence, Cars);
 }
 
+bool UShieldRailTrafficComponent::GetIsStillLetBy() const
+{
+	const AShieldRailCar* Car = M_LetByCar.Get();
+	const FShieldRailDriver* Driver = IsValid(Car) ? FindDriver(*Car) : nullptr;
+	if (Driver == nullptr || not M_TrainPresence.GetIsThere() || GetWorld()->GetTimeSeconds() > M_LetByUntil)
+	{
+		return false;
+	}
+	const bool bHasNextGoal = FVector::Dist2D(Driver->Goal, M_LetByGoal) > ShieldRailTrafficPrivate::SameGoal;
+	return not bHasNextGoal || ShieldRailTrainRightOfWay::FindMeeting(MakeCarOnTrack(*Driver), M_TrainPresence) !=
+		EShieldRailTrainMeeting::None;
+}
+
+void UShieldRailTrafficComponent::LetCarBy()
+{
+	using namespace ShieldRailTrafficPrivate;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (GetIsStillLetBy())
+	{
+		return;
+	}
+	if (not M_LetByCar.IsExplicitlyNull())
+	{
+		M_LetByCar.Reset();
+		M_NextLetByAt = Now + TrainGoesOnSeconds;
+	}
+	const AShieldRailTrain* Train = M_Train.Get();
+	if (Now < M_NextLetByAt || not IsValid(Train) || Train->GetIsShunting() || not M_TrainPresence.GetIsThere())
+	{
+		return;
+	}
+	FShieldRailDriver* Longest = nullptr;
+	for (FShieldRailDriver& Driver : M_Drivers)
+	{
+		const bool bIsKept = (Driver.bMakesWayForTrain || Driver.bIsHeldByTrain) && Driver.bHasGoal &&
+			Driver.TrainSeconds > PatienceWithTrain;
+		const bool bIsLongest = Longest == nullptr || Driver.TrainSeconds > Longest->TrainSeconds;
+		if (bIsKept && bIsLongest && ShieldRailTrainRightOfWay::GetCanLetBy(
+			{MakeOnwardMover(Driver), MakeCarOnTrack(Driver).Forward}, M_TrainPresence))
+		{
+			Longest = &Driver;
+		}
+	}
+	if (Longest == nullptr)
+	{
+		return;
+	}
+	M_LetByCar = Longest->Car;
+	M_LetByGoal = Longest->Goal;
+	M_LetByUntil = Now + LongestLetBy;
+	Longest->TrainSeconds = 0.0;
+	UE_LOG(LogShieldRailTraffic, Log, TEXT("SHIELD_RAIL_LET_BY player=%d car=%s to=%s"), GetBase()->GetOwningPlayer(),
+	       *Longest->Car->GetName(), *M_LetByGoal.ToCompactString());
+}
+
 void UShieldRailTrafficComponent::ThinkTrain()
 {
+	LetCarBy();
 	double LongestSeconds = 0.0;
 	for (FShieldRailDriver& Driver : M_Drivers)
 	{
@@ -1057,13 +1372,16 @@ void UShieldRailTrafficComponent::ThinkTrain(FShieldRailDriver& Driver)
 		Driver.bIsHeldByTrain = ShieldRailTrainRightOfWay::FindMeeting(MakeCarOnTrack(Driver), M_TrainPresence) !=
 			EShieldRailTrainMeeting::None;
 	}
-	if (bIsInHall || Driver.bIsBusy)
+	// A shell cart unloads on the loop itself, where the train passes.
+	const bool bMayStay = Driver.bIsBusy && Driver.Car->GetKind() != EShieldRailCarKind::Ammo;
+	if (bIsInHall || bMayStay)
 	{
 		return;
 	}
 	FShieldRailWayGivingQuery Query;
 	Query.Car = MakeCarOnTrack(Driver);
 	Query.bIsMakingWay = Driver.bMakesWayForTrain;
+	Query.bIsBriefAtGoal = Driver.bHasGoal && not Driver.bIsWaiting && Driver.Car->GetKind() == EShieldRailCarKind::Ammo;
 	if (Driver.bHasGoal)
 	{
 		constexpr double AtGoal = 200.0;
@@ -1072,7 +1390,8 @@ void UShieldRailTrafficComponent::ThinkTrain(FShieldRailDriver& Driver)
 		Query.bIsAtGoal = FVector::Dist2D(Goal, Driver.Car->GetActorLocation()) < AtGoal;
 	}
 	Query.Taken = GetTakenPlaces(Driver, nullptr);
-	const FShieldRailWayGiving Giving = ShieldRailTrainRightOfWay::Decide(GetOpenNetwork(), Query, M_TrainPresence);
+	const FShieldRailWayGiving Giving = ShieldRailTrainRightOfWay::Decide(
+		GetOpenNetwork(), Query, Driver.Car == M_LetByCar ? M_TrainPresence.MakeStopping() : M_TrainPresence);
 	Driver.bIsHeldByTrain = Giving.Step == EShieldRailWayGivingStep::Hold;
 	if (Giving.Step == EShieldRailWayGivingStep::ToGoal)
 	{
@@ -1106,7 +1425,7 @@ void UShieldRailTrafficComponent::HoldTrain() const
 		return;
 	}
 	TArray<FShieldRailCarOnTrack> Cars;
-	bool bMustLetIn = false;
+	bool bMustLetIn = M_LetByCar.IsValid();
 	const FShieldRailMover TrainMover = M_TrainPresence.GetIsThere() ? M_TrainPresence.MakeMover() : FShieldRailMover();
 	for (const FShieldRailDriver& Driver : M_Drivers)
 	{
@@ -1128,18 +1447,33 @@ void UShieldRailTrafficComponent::HoldBehind(FShieldRailDriver& Driver, FShieldR
 	{
 		SolveMeeting(Driver, Other);
 	}
+	else if (FMath::FloorToInt32(Driver.HeldSeconds + Seconds) > FMath::FloorToInt32(Driver.HeldSeconds))
+	{
+		// Once a second: what kept the other one there may be over.
+		TryArrangeMeeting(Driver, Other);
+	}
 	Driver.HeldSeconds += Seconds;
-	const bool bIsBeingSolved = Driver.bIsWaiting || Other.bIsWaiting || GetIsWaitedFor(Other);
-	if (Driver.HeldSeconds <= (bIsBeingSolved ? HeldWhileOthersWait : HeldBeforePassing))
+	const bool bGoesAside = Other.Car->GetIsDriving() && Other.MadeWayFor == Driver.Car;
+	// One that made way for the train goes on as soon as that is by.
+	const bool bIsBeingSolved = Driver.bIsWaiting || Other.bIsWaiting || bGoesAside || GetIsWaitedFor(Other);
+	// Its train seconds run down slowly, so that this does not end the moment the train is by.
+	const bool bIsKeptByTrain = Other.bIsHeldByTrain || Other.bMakesWayForTrain || Other.TrainSeconds > 0.0;
+	const double Patience = bIsKeptByTrain ? HeldWhileTrainPasses
+		: Other.bIsBusy ? HeldWhileBusy
+		: bIsBeingSolved ? HeldWhileOthersWait : HeldBeforePassing;
+	if (Driver.HeldSeconds <= Patience)
 	{
 		return;
 	}
 	Driver.PassSeconds = PassingSeconds;
 	Driver.HeldSeconds = 0.0;
 	++M_DroveThroughCount;
-	UE_LOG(LogShieldRailTraffic, Log, TEXT("SHIELD_RAIL_THROUGH player=%d car=%s other=%s at=%s"),
+	UE_LOG(LogShieldRailTraffic, Log,
+	       TEXT("SHIELD_RAIL_THROUGH player=%d car=%s other=%s at=%s waiting=%d other_at=%s driving=%d other_waits=%d busy=%d waited_for=%d"),
 	       GetBase()->GetOwningPlayer(), *Driver.Car->GetName(), *Other.Car->GetName(),
-	       *Driver.Car->GetActorLocation().ToCompactString());
+	       *Driver.Car->GetActorLocation().ToCompactString(), Driver.bIsWaiting ? 1 : 0,
+	       *Other.Car->GetActorLocation().ToCompactString(), Other.Car->GetIsDriving() ? 1 : 0,
+	       Other.bIsWaiting ? 1 : 0, Other.bIsBusy ? 1 : 0, GetIsWaitedFor(Other) ? 1 : 0);
 }
 
 FShieldRailDriver* UShieldRailTrafficComponent::FindInTheWay(const FShieldRailDriver& Driver)
@@ -1163,7 +1497,7 @@ FShieldRailDriver* UShieldRailTrafficComponent::FindInTheWay(const FShieldRailDr
 void UShieldRailTrafficComponent::SolveMeeting(FShieldRailDriver& Driver, FShieldRailDriver& Other)
 {
 	using namespace ShieldRailTrafficPrivate;
-	if (Driver.bIsWaiting || Other.bIsWaiting || TryArrangeMeeting(Driver, Other))
+	if (TryArrangeMeeting(Driver, Other) || Driver.bIsWaiting || Other.bIsWaiting)
 	{
 		return;
 	}
@@ -1177,27 +1511,51 @@ void UShieldRailTrafficComponent::SolveMeeting(FShieldRailDriver& Driver, FShiel
 		DriveToGoal(Other);
 		return;
 	}
-	const bool bMakesWay = not Other.bIsOrdered && Other.Car->GetKind() == EShieldRailCarKind::Gun;
-	if (not bMakesWay)
+	// Also one that a player sent there. That one stays aside: going back each time would hold up the others for ever.
+	const bool bCanGoAside = Other.Car->GetKind() == EShieldRailCarKind::Gun ||
+		(Other.Car->GetKind() == EShieldRailCarKind::Crane && GetCanBeSentAway(Other)) ||
+		(Other.bMayGoAside && GetIsParked(Other));
+	if (not bCanGoAside || Other.bMakesWayForTrain)
 	{
 		return;
 	}
 	// The nearest place off the route of the car that has to pass.
 	const FShieldRailNetwork& Network = GetBase()->GetState().GetNetwork();
-	double Nearest = UE_DOUBLE_BIG_NUMBER;
-	FVector Refuge = Other.Goal;
-	const TArray<FShieldRailObstacle> Spurs = GetSpurs();
-	for (const FShieldRailSpot& Spot : ShieldRailTravel::GetParkingSpots(Network, PostSpacing, Spurs))
+	const FVector OtherPlace = Other.Car->GetActorLocation();
+	TArray<FShieldRailSpot> Spots = ShieldRailTravel::GetParkingSpots(Network, PostSpacing, GetSpurs());
+	Spots.RemoveAll([this, &Network, &Other](const FShieldRailSpot& Spot)
 	{
 		const FVector Location = ShieldRailTravel::GetLocation(Network, Spot);
-		const double Distance = FVector::Dist2D(Location, Other.Car->GetActorLocation());
-		if (Distance < Nearest && Driver.Car->GetRoute().GetGapTo(Location, Driver.Car->GetRouteDistance()) > SafeDistance)
+		const bool bIsTaken = M_Drivers.ContainsByPredicate([&Other, &Location](const FShieldRailDriver& Third)
 		{
-			Nearest = Distance;
-			Refuge = Location;
+			return Third.Car != Other.Car && IsValid(Third.Car) && not Third.Car->GetIsDriving() &&
+				FVector::Dist2D(Third.Car->GetActorLocation(), Location) < SafeDistance;
+		});
+		if (bIsTaken)
+		{
+			return true;
 		}
+		// There it would have to make way again, for the train.
+		return M_TrainPresence.GetIsThere() &&
+			M_TrainPresence.Way.GetGapTo(ShieldRailTravel::GetLocation(Network, Spot), 0.0) <= SafeDistance;
+	});
+	const TOptional<FVector> Refuge = ShieldRailMeetings::FindRefuge(Network, Spots, OtherPlace, MakeMover(Driver));
+	if (not Refuge.IsSet())
+	{
+		return;
 	}
-	Other.Goal = Refuge;
+	if (not Other.bIsOrdered && Other.Car->GetKind() == EShieldRailCarKind::Gun)
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		M_BadPosts.RemoveAll([Now](const TPair<FVector, double>& Bad) { return Now >= Bad.Value; });
+		M_BadPosts.Emplace(OtherPlace, Now + BadPostSeconds);
+	}
+	Other.LeftPlace = OtherPlace;
+	Other.MadeWayFor = Driver.Car;
+	Other.AsideSeconds = 0.0;
+	Other.Goal = Refuge.GetValue();
 	Other.bHasGoal = true;
 	DriveToGoal(Other);
+	UE_LOG(LogShieldRailTraffic, Log, TEXT("SHIELD_RAIL_ASIDE player=%d car=%s for=%s to=%s"),
+	       GetBase()->GetOwningPlayer(), *Other.Car->GetName(), *Driver.Car->GetName(), *Other.Goal.ToCompactString());
 }

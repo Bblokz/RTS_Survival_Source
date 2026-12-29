@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailBaseState.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "ShieldRailMagazineTestSubsystem.generated.h"
@@ -85,6 +86,11 @@ private:
 	double M_PictureStagedAt = 0.0;
 	bool bM_IsPictureTaken = false;
 	double M_ViewSetAt = 0.0;
+	int32 M_BuyTry = 0;
+	// Where the magazine stands or stood, for the pictures.
+	FTransform M_MagazinePlace;
+	// Track that others had cut before the magazine blew up.
+	TArray<FShieldRailCut> M_CutsBeforeBlast;
 	TWeakObjectPtr<ACameraActor> M_Camera;
 
 	double GetStepSeconds() const;

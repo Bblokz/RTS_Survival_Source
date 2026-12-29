@@ -99,6 +99,66 @@ bool FShieldRailSpurTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailSpurStraightTest, "RTS.ShieldRail.Spur.StraightPastTheGun",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailSpurStraightTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailSpurTests;
+	FShieldRailBaseState Start;
+	Start.SetHeadquarters({ShieldRailBuildings::MakeHQRegion(1, FVector2D::ZeroVector, 90.0), TopHeight});
+	const FShieldRailBuilding* Mound = ShieldRailBuildings::Find(EBuildingExpansionType::BTX_RusRailB4Mound);
+	FShieldRailSiteQuery Query;
+	Query.RegionId = Start.GetNextRegionId();
+	const TArray<FShieldRailSite> Sites = ShieldRailSites::GetSites(*Mound, Start.GetRegions(), Query);
+	if (not TestFalse(TEXT("There are places"), Sites.IsEmpty()))
+	{
+		return false;
+	}
+	int32 TriedCount = 0;
+	int32 AllowedCount = 0;
+	TMap<EShieldRailRefusal, int32> Refusals;
+	for (const double Distance : {6500.0, 8000.0, 10000.0})
+	{
+		for (double Direction = 0.0; Direction < 360.0; Direction += 30.0)
+		{
+			for (double Turn = 0.0; Turn < 360.0; Turn += 60.0)
+			{
+				FShieldRailRegion Region = Sites[0].Region;
+				Region.Centre = FVector2D(Distance, 0.0).GetRotated(Direction);
+				Region.YawDegrees = Direction + Turn;
+				const FShieldRailPurchase Purchase = Start.PlanRegion({Region, TopHeight}, FShieldRailTerrain());
+				++TriedCount;
+				if (not Purchase.GetIsAllowed())
+				{
+					++Refusals.FindOrAdd(Purchase.Refusal);
+					continue;
+				}
+				++AllowedCount;
+				FShieldRailNetwork Built = Purchase.Network;
+				for (const FShieldRailTrack& Track : Purchase.Network.GetTracks())
+				{
+					Built.SetTrackBuilt(Track.Id, true);
+				}
+				const FVector2D Place = ShieldRailSpur::GetCarPlace(Region);
+				const FShieldRailSpot AtGun = ShieldRailTravel::FindNearestSpot(Built, Place, true);
+				TestTrue(FString::Printf(TEXT("Track at the gun, %.0f away at %.0f, turned %.0f"), Distance, Direction, Turn),
+				         FVector2D(ShieldRailTravel::GetLocation(Built, AtGun)).Equals(Place, PlaceTolerance));
+			}
+		}
+	}
+	FString Reasons;
+	for (const TPair<EShieldRailRefusal, int32>& Refusal : Refusals)
+	{
+		Reasons += FString::Printf(TEXT(" %s=%d"),
+			*StaticEnum<EShieldRailRefusal>()->GetNameStringByValue(static_cast<int64>(Refusal.Key)), Refusal.Value);
+	}
+	AddInfo(FString::Printf(TEXT("%d of %d places allowed%s"), AllowedCount, TriedCount, *Reasons));
+	TestTrue(TEXT("Many places take the gun"), AllowedCount > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FShieldRailSecondSpurTest, "RTS.ShieldRail.Spur.SecondDeadEnd",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

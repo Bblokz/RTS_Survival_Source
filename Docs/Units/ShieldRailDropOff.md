@@ -19,10 +19,10 @@ Play as Shield (Rails). Both are in the menu of the HQ: "Crane Yard" under Build
 | What | Value (none reviewed by the owner) |
 |---|---|
 | Cart | 100 radixite + 250 metal, two at most, 10 m/s |
-| Crane yard | 300 radixite + 350 metal, 40 s, radixite only |
+| Crane yard | 300 radixite + 350 metal, 40 s, radixite only, stores 1800 (one full cart) |
 | Load on the cart | Two full loads. Not the player's to spend until it lies in a yard or in the HQ |
 | Shot cart | All its cargo falls as packs |
-| Full stores | The cart gives what fits and drives back with the rest. The HQ stores were not raised (1000 / 500) |
+| Full stores | The cart gives what fits, waits up to 16 s in the hall for more room and drives back with the rest. The HQ stores were not raised (1000 / 500) |
 | Yard cut off from the HQ | Harvesters can still unload. Its ore is locked until the track is repaired |
 | Who has it | The player. The Soviet AI does not build or use it |
 
@@ -50,12 +50,22 @@ The camouflage texture is the one of the four rail cannons, with a smaller patte
 are 0 in `MI_ShieldRail_DropCamo` and `MI_ShieldRail_DropConcrete`: the parent adds reddish sand and a metal shine. Judge colours with `ue_neutral.sh`
 (white light), not with `ue_render.sh` (orange light). How the paint looks on a real map is not checked.
 
+**Emblem** (owner: "not too large"): material `MI_B4Mound_Emblem`, its ring takes the team colour. Cart: 84 cm high on the sloped lids of two lockers
+beside the gun seat; on the side walls the game camera hardly saw it. Yard: 130 cm high on the cabin roof and on both end walls.
+Heights: `CART_EMBLEM`, `WALL_EMBLEM`, `ROOF_EMBLEM` in `build_dropoff.py`. Pictures: `ue_emblem.sh`.
+
+## Look (2026-12-29)
+
+Materials, textures and how to rebuild them: `ShieldRailRotunda.md`, section Look.
+
+- Cart body, crane trolleys and the foot of the yard crane wear `MI_ShieldRail_CamoSteel` (steel below the paint). The bins wear `MI_ShieldRail_DropCamo`
+  and `MI_ShieldRail_DropConcrete`.
+- After an import of these meshes, or after `ShieldRailDropOff/ue_camo.py`, run `_AssetSource/ShieldRail/Look/buildings/ue_apply.py`.
+
 ## Not built
 
 - The pit and the belt at the HQ of picture `A_6_HQUnload.png`. The cart empties inside the closed hall.
 - The loading plate of the pictures. The cart stops on ordinary track.
-- The star shield emblem on the cart and the yard.
-- Shield paint on the hall of the HQ: it still wears the red Forge camouflage.
 - Own sounds, a damaged look and a minimap icon.
 - Co-op: a guest does not get the cargo and the crane movement.
 

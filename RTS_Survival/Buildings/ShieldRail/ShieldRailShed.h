@@ -11,6 +11,7 @@
 class AShieldRailBase;
 class ANomadicVehicle;
 class UPointLightComponent;
+class UShieldRailDerrick;
 class UStaticMeshComponent;
 struct FShieldRailPlatform;
 
@@ -25,9 +26,9 @@ enum class EShieldRailShedState : uint8
 };
 
 /**
- * @brief Turns the HQ of a rail base into the Keyhole Shed: gives the HQ vehicle its building mesh, and has the doors, the
- * signals and the light in the hall, and the stores with their cranes beside it. The doors open for every car near them, so
- * host and guest each work it out themselves.
+ * @brief Turns the HQ of a rail base into the Rotunda: gives the HQ vehicle its building mesh, and has the keyhole doors, the
+ * signals and the light in the hall, the derrick on the dome, and the stores with their cranes beside it. The doors open for
+ * every car near them, so host and guest each work it out themselves.
  * The rail base makes one on every machine.
  */
 UCLASS()
@@ -45,6 +46,9 @@ public:
 	bool GetIsOpen() const;
 	/** @return The stores on the plate; without a station while the HQ does not stand. */
 	const FShieldRailStorage& GetStorage() const { return M_Storage; }
+
+	/** @return Where the health bar hangs, in the axes of the building: beside the post of the derrick. */
+	static FVector GetHealthBarPlace();
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -68,12 +72,17 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Shed")
 	TObjectPtr<UStaticMeshComponent> M_RisingBuilding;
 
+	UPROPERTY(VisibleAnywhere, Category = "Shed")
+	TObjectPtr<UShieldRailDerrick> M_Derrick;
+
 	TWeakObjectPtr<AShieldRailBase> M_Base;
 	TWeakObjectPtr<ANomadicVehicle> M_Headquarters;
 	FShieldRailStorage M_Storage;
 	EShieldRailShedState M_State = EShieldRailShedState::NoHeadquarters;
 	double M_RiseSeconds = 0.0;
 	double M_NextSearchSeconds = 0.0;
+	double M_NextWorkSearchSeconds = 0.0;
+	bool bM_IsWorkGoingOn = false;
 	// From closed to open.
 	double M_DoorAlpha = 0.0;
 
@@ -96,4 +105,7 @@ private:
 	bool GetIsCarNearDoor(const FShieldRailPlatform& Platform) const;
 	void PlaceDoors(double Height) const;
 	void MoveDoors(bool bToOpen, double Seconds);
+	void MoveDerrick(double Seconds);
+	/** @return Whether a building of this player goes up near the HQ, or a bay on its plate serves a unit. */
+	bool FindWorkGoingOn() const;
 };

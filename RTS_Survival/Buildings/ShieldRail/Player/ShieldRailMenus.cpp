@@ -68,6 +68,7 @@ namespace ShieldRailMenusPrivate
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailGunCarAuto),
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailGunCar100MM),
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailDropCart),
+				        FSlot::FieldDefense(EBuilding::BTX_RusRailWheelCart),
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailCraneYard),
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailRoundhouse),
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailShellCart)
@@ -115,6 +116,13 @@ namespace ShieldRailMenusPrivate
 				        FSlot::Tank(ETankSubtype::Tank_BT7),
 				        FSlot::Tank(ETankSubtype::Tank_T70),
 				        FSlot::Tank(ETankSubtype::Tank_SU_76)
+			        }),
+			MakeTab(LOCTEXT("Halftracks", "Half-tracks"), {
+				        FSlot::Tank(ETankSubtype::Tank_ZiS42),
+				        FSlot::Tank(ETankSubtype::Tank_ZiS42_AA),
+				        FSlot::Tank(ETankSubtype::Tank_M3_Halftrack),
+				        FSlot::Tank(ETankSubtype::Tank_SU_57),
+				        FSlot::Tank(ETankSubtype::Tank_M17)
 			        }),
 			MakeTab(LOCTEXT("MediumVehicles", "Medium"), {
 				        FSlot::Tank(ETankSubtype::Tank_T34_76),

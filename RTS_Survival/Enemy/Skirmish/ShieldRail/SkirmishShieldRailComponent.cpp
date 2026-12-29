@@ -3,9 +3,11 @@
 #include "SkirmishShieldRailComponent.h"
 
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailBuildings.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailCurve.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailHQBaysComponent.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailPassing.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailSettings.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailSites.h"
@@ -14,7 +16,9 @@
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "SkirmishRailBayPatients.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSkirmishShieldRail, Log, All);
@@ -342,6 +346,8 @@ void USkirmishShieldRailComponent::Think()
 	if (IsValid(Economy) && IsValid(M_Base))
 	{
 		ThinkRepairs(*Economy);
+		// Before the gun cars: they cost as much and come again and again.
+		ThinkBays(*Economy);
 		ThinkGunCars(*Economy);
 		ThinkPassing(*Economy);
 	}
@@ -425,6 +431,59 @@ void USkirmishShieldRailComponent::ThinkGunCars(UEnemyStrategicAIComponent& Econ
 	if (Cost <= 0 || Economy.TrySpendBuildingPoints(Cost))
 	{
 		M_GunCarDoneAt = Now + Settings.GunCarBuildSeconds;
+	}
+}
+
+bool USkirmishShieldRailComponent::GetHasBarracksAndFactory() const
+{
+	bool bHasBarracks = false;
+	bool bHasFactory = false;
+	for (TActorIterator<ABuildingExpansion> Building(GetWorld()); Building; ++Building)
+	{
+		const URTSComponent* Unit = Building->GetRTSComponent();
+		if (not IsValid(Unit) || Unit->GetOwningPlayer() != M_Base->GetOwningPlayer() || not Building->GetIsStanding())
+		{
+			continue;
+		}
+		bHasBarracks |= Building->GetBuildingExpansionType() == EBuildingExpansionType::BTX_RusBarracks;
+		bHasFactory |= Building->GetBuildingExpansionType() == EBuildingExpansionType::BTX_RusFactory;
+	}
+	return bHasBarracks && bHasFactory;
+}
+
+void USkirmishShieldRailComponent::ThinkBays(UEnemyStrategicAIComponent& Economy)
+{
+	const UShieldRailSettings& Settings = *GetDefault<UShieldRailSettings>();
+	const TPair<EBuildingExpansionType, int32> Wanted[] = {
+		{EBuildingExpansionType::BTX_RusRailRepairBay, Settings.RepairBayBuildingPoints},
+		{EBuildingExpansionType::BTX_RusRailMedBay, Settings.MedBayBuildingPoints}
+	};
+	UShieldRailHQBaysComponent& Bays = *UShieldRailHQBaysComponent::FindOrAdd(*M_Base);
+	SkirmishRailBayPatients::SendIn(*M_Base, Bays);
+	if (IsValid(Bays.FindUnfinishedBay()))
+	{
+		return;
+	}
+	const USkirmishConstructionComponent* Construction = GetOwner()->FindComponentByClass<USkirmishConstructionComponent>();
+	const int32 Reserved = IsValid(Construction) ? Construction->GetReservedBuildingPoints() : 0;
+	for (const TPair<EBuildingExpansionType, int32>& Bay : Wanted)
+	{
+		if (Bays.GetRefusal(Bay.Key) != EShieldRailBayRefusal::None)
+		{
+			continue;
+		}
+		const bool bCanBuy = Economy.GetBuildingPoints() - Reserved >= Bay.Value && GetHasBarracksAndFactory();
+		if (not bCanBuy || not IsValid(Bays.StartBay(Bay.Key, {})))
+		{
+			return;
+		}
+		if (Bay.Value > 0)
+		{
+			Economy.TrySpendBuildingPoints(Bay.Value);
+		}
+		UE_LOG(LogSkirmishShieldRail, Log, TEXT("SKIRMISH_RAIL_BAY player=%d type=%d cost=%d"), M_Base->GetOwningPlayer(),
+		       static_cast<int32>(Bay.Key), Bay.Value);
+		return;
 	}
 }
 

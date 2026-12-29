@@ -15,6 +15,7 @@ class USkirmishShieldRailComponent;
  * @brief -SkirmishShieldRails: plays a skirmish map (-SkirmishRailMap=SK_Domruine) through the lobby setup against the
  * Director of Shield (Rails), with building points to spare. It passes when the AI
  * - builds its build order, with most of it on the rail base (-SkirmishRailLeast=<count>),
+ * - buys both bays on the plate of its HQ, and sends a damaged tank and squad there (not with -ShieldRailBaysPlaceholder),
  * - has nothing standing on a platform or on track that does not belong there,
  * - has supply in every region once the track lies,
  * - loses supply in a region when the test shells its link, and repairs that by itself.
@@ -35,6 +36,7 @@ private:
 	enum class EPhase : uint8
 	{
 		Building,
+		ServeUnits,
 		CutTrack,
 		WaitForOutage,
 		WaitForRepair
@@ -48,6 +50,10 @@ private:
 	int32 M_LastBuildingCount = 0;
 	int32 M_CutRegionId = INDEX_NONE;
 	FShieldRailSectionId M_CutSection;
+	// A damaged tank and squad of the AI, and whether each was seen in its bay.
+	TWeakObjectPtr<AActor> M_Patients[2];
+	bool bM_WasServed[2] = {false, false};
+	bool bM_AreHurt[2] = {false, false};
 	bool bM_Started = false;
 	bool bM_Finished = false;
 
@@ -58,6 +64,8 @@ private:
 	void CheckBuilding(const ASkirmishEnemyController& Controller, const USkirmishShieldRailComponent& Rails, double Now);
 	/** @return What is wrong with the finished base; empty when it is good. */
 	FString FindBaseFault(const ASkirmishEnemyController& Controller, const USkirmishShieldRailComponent& Rails) const;
+	void SpawnPatients(const USkirmishShieldRailComponent& Rails);
+	void ServeUnits(const USkirmishShieldRailComponent& Rails, double Now);
 	void CutTrack(const USkirmishShieldRailComponent& Rails);
 	void EnterPhase(EPhase Phase);
 	void Finish(bool bHasPassed, const FString& Reason);

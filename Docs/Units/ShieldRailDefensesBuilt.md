@@ -45,7 +45,21 @@ Judge colours in neutral light with `ue_pictures.py`; the menu picture scene has
 - Assets: `.../RusBuildings/RailDefenses/<name>/`.
 - Numbers: `ShieldRailWeaponData.h`, `DeveloperSettings.h` and `ShieldRailSettings.cpp` (prices).
 
+## Texts and pictures
+- `ue_menu_rows.py`: names, texts and pictures in the Depot menu (`DT_ShieldRailTrainingOptions`).
+- `ue_rows.py`: four rows in `DT_Items`, three in `WeaponUI_Data` (the B-4 uses the row of its pit). The three weapon pictures are those of existing weapons; own pictures are not rendered yet.
+- The shared editor holds both tables open, so only it can save them. Ask the owner before saving through it.
+
 ## Tests
 - `_AssetSource/ShieldRail/Defenses/ue_check.py`: loads all four buildings and checks parts, turret class and start-up wiring; changes nothing.
 - `Source/Tools/ShieldRail/run_shield_rail_tests.ps1`: rules, spur, motions, weapon numbers.
 - `Source/Tools/SkirmishAI/run_skirmish_ai.ps1 -Suite ShieldRailPlayer -RailGuns`: a match that builds all four; each must get two loads and fire two magazines.
+
+## Look (2026-12-29)
+
+Materials, edge data and how to rebuild: see *Look* in [ShieldRailMagazine](ShieldRailMagazine.md). Run its three steps after `ue_finish.py` or any import. Here:
+
+- `*_Camo` is the camouflage on concrete, `*_CamoArmor` the one on steel (welded plates, chips down to metal). `MI_RailTurret180_Cradle` is armour too.
+- `MI_RailTurret180_Guns` is bare gun steel. It no longer uses the veteran paint of the IS-3 (grey, white, yellow and red).
+- The gun of the 203 mm mound (`MI_B4_*_Shield`) and the launcher (`MI_KatyushaTurret_BM13`) have maps of their own from `bakes.py`: steel barrel, breech and rails,
+  worn camouflage elsewhere. The B-4 also got a normal map. The shared materials of the B-4 and the BM-13 were not changed.

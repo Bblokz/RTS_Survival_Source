@@ -34,6 +34,8 @@ struct FShieldRailDriver
 	bool bIsEnteringShed = false;
 	// A cart that is being loaded or emptied: it makes way for nobody.
 	bool bIsBusy = false;
+	// A cart that stands on open track for its work: when it is not busy it drives off for a car that has no other way.
+	bool bMayGoAside = false;
 	double HeldSeconds = 0.0;
 	// Drives through others for a moment, because no jam may last.
 	double PassSeconds = 0.0;
@@ -42,8 +44,14 @@ struct FShieldRailDriver
 	// It makes way for the other car, on a passing track or somewhere else off that one's way; its goal has to wait.
 	bool bIsWaiting = false;
 	TWeakObjectPtr<AShieldRailCar> WaitsFor;
+	// How long it has waited for others since it last reached a goal: who waited longest goes first.
+	double KeptSeconds = 0.0;
 	FVector WaitingPlace = FVector::ZeroVector;
 	double WaitSeconds = 0.0;
+	// A gun that left its post for this car, which had no other way: it gets no post until that one is past the old place.
+	TWeakObjectPtr<AShieldRailCar> MadeWayFor;
+	FVector LeftPlace = FVector::ZeroVector;
+	double AsideSeconds = 0.0;
 	// It is out of the way of the armoured train, or on its way there; its goal has to wait.
 	bool bMakesWayForTrain = false;
 	// It stands until the train is by.
@@ -97,10 +105,16 @@ public:
 	bool GetIsCartBeforeDoor() const;
 	bool GetHasWay(const AShieldRailCar& Car, const FVector& Place) const;
 	void SetIsBusy(const AShieldRailCar& Car, bool bIsBusy);
+	/** @brief From now on a parked cart drives off for a car that has no other way. Its owner has to send it back. */
+	void LetGoAside(const AShieldRailCar& Car);
+	/** @return Whether another car or the armoured train cannot go on because of a car, also one that is busy. */
+	bool GetIsHoldingUpOthers(const AShieldRailCar& Car);
 	/** @return The nearest place on whole track where a car may stand; unset without track. */
 	TOptional<FVector> FindPlaceOnTrack(const FVector& Point) const;
 	/** @return Places where a cart can wait for harvesters, with the direction of the track. */
 	TArray<FTransform> GetCartPlaces() const;
+	/** @return The same places on other track than that of the base, such as track that is planned. */
+	TArray<FShieldRailSpot> GetCartSpots(const FShieldRailNetwork& Network) const;
 	/** @return Whether a car stands still at the place it was sent to. */
 	bool GetHasArrived(const AShieldRailCar& Car) const;
 	/** @return Where a car can load at the HQ now; unset without a free place that is near enough. */
@@ -139,11 +153,18 @@ private:
 	TArray<FVector> M_Threats;
 	bool bM_IsLookingForThreats = false;
 	int32 M_WaitCount = 0;
+	/** Where guns without an order were in the way, and until when they stay off. They would come back for ever. */
+	TArray<TPair<FVector, double>> M_BadPosts;
 	int32 M_DroveThroughCount = 0;
 	TOptional<FVector> M_WantedPassingPlace;
 
 	TWeakObjectPtr<AShieldRailTrain> M_Train;
 	FShieldRailTrainPresence M_TrainPresence;
+	// The train stands for this car until it has done what it came for.
+	TWeakObjectPtr<AShieldRailCar> M_LetByCar;
+	FVector M_LetByGoal = FVector::ZeroVector;
+	double M_LetByUntil = 0.0;
+	double M_NextLetByAt = 0.0;
 	// The track with the part under the train closed; unset without a train.
 	TOptional<FShieldRailNetwork> M_ClosedNetwork;
 
@@ -152,8 +173,16 @@ private:
 	void KeepCrane();
 	void LookForThreats();
 	void ThinkCrane(FShieldRailDriver& Driver) const;
+	/** @return Whether an idle crane made way and stands where it is in nobody's way; it does not keep a passing track. */
+	bool GetCanStayWhereItMadeWay(const FShieldRailDriver& Driver) const;
+	/** @return Whether a car that stands has nothing to do there, so that it can make way for another one. */
+	static bool GetCanBeSentAway(const FShieldRailDriver& Driver);
+	/** @return Whether a car stands without work or anybody to wait for, also where a player sent it. */
+	static bool GetIsParked(const FShieldRailDriver& Driver);
 	/** @brief Two cars with one goal would send each other away from it for ever. */
 	void LeaveCartPlace(FShieldRailDriver& Driver) const;
+	/** Ends making way for guns whose passer is by, gone, or takes too long. */
+	void ThinkMadeWay();
 	void ThinkGuns();
 	/** @return Places for the guns, the one that matters most first. */
 	TArray<FVector> GetGuardPosts(int32 Count) const;
@@ -166,6 +195,10 @@ private:
 	FShieldRailSpot FindFreeParking(const FVector2D& Point) const;
 	/** @return The spurs of the guns, where only their own ammunition cars go. */
 	TArray<FShieldRailObstacle> GetSpurs() const;
+	/** @return The exits of a roundhouse that stands, whatever kind of track they are: a car there would shut the train out. */
+	TArray<FShieldRailObstacle> GetTrainTracks() const;
+	/** @return Whether a car that has nothing to do there stands on an exit of the roundhouse. */
+	bool GetStandsOnTrainTrack(const FShieldRailDriver& Driver) const;
 	/** @return The place on the track that a driver has to go to. */
 	FShieldRailSpot FindGoalSpot(const FShieldRailDriver& Driver) const;
 	bool GetIsInHall(const FShieldRailDriver& Driver) const;
@@ -182,6 +215,12 @@ private:
 	void SolveMeetingsAhead();
 	/** @return Whether one of the two gets a place to wait. */
 	bool TryArrangeMeeting(FShieldRailDriver& First, FShieldRailDriver& Second);
+	/** For a car that meets one that makes way for a third. @return Whether one of the two gets a place to wait. */
+	bool TryArrangeWithWaiter(FShieldRailDriver& Free, FShieldRailDriver& Waiter);
+	/** Another waiting place for a car that stands before one that waits too. @return Whether there is one. */
+	bool TryMoveWaiter(FShieldRailDriver& Waiter, const FShieldRailDriver& Other);
+	void StartWaiting(
+		FShieldRailDriver& Waiter, const FShieldRailDriver& Passer, const FShieldRailWaitingPlace& Place);
 	bool FindWaitingPlace(
 		const FShieldRailDriver& Waiter, const FShieldRailDriver& Passer, FShieldRailWaitingPlace& OutPlace) const;
 	bool GetMustLetIn(const FShieldRailDriver& Driver) const;
@@ -196,12 +235,15 @@ private:
 	const FShieldRailNetwork& GetOpenNetwork() const;
 	/** Looks where the armoured train is. */
 	void FollowTrain();
+	/** Stops the train for the car that it has kept back the longest, once that one's way is free. */
+	void LetCarBy();
+	bool GetIsStillLetBy() const;
 	void ThinkTrain();
 	void ThinkTrain(FShieldRailDriver& Driver);
 	/** The train brakes for what is still in its way. */
 	void HoldTrain() const;
 	FShieldRailCarOnTrack MakeCarOnTrack(const FShieldRailDriver& Driver) const;
-	/** @return Where the others stand or are going to wait. */
+	/** @return Where the others stand, are going to wait or stop soon. */
 	TArray<FVector> GetTakenPlaces(const FShieldRailDriver& Waiter, const FShieldRailDriver* Passer) const;
 
 	bool GetMustWaitForDoor(const FShieldRailDriver& Driver) const;

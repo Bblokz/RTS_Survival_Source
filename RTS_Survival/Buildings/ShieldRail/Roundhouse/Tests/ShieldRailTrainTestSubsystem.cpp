@@ -59,6 +59,7 @@ namespace ShieldRailTrainMatchTest
 	// Real seconds.
 	constexpr double StartDelay = 6.0;
 	constexpr double RunLimit = 1500.0;
+	constexpr double JointRunLimit = 3000.0;
 	constexpr double SettleTime = 5.0;
 	constexpr double AfterTime = 1.5;
 	// Game seconds.
@@ -69,6 +70,11 @@ namespace ShieldRailTrainMatchTest
 	constexpr float FatalDamage = 1.0e7f;
 	const TCHAR* const TargetPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvester/Rus_Harvester_T34Breaker.Rus_Harvester_T34Breaker_C");
+
+	bool GetIsJointRun()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("ShieldRailJoint"));
+	}
 
 	FString GetMapName()
 	{
@@ -143,7 +149,7 @@ void UShieldRailTrainTestSubsystem::Tick(float DeltaSeconds)
 		return;
 	}
 	const double GameSeconds = GetWorld()->GetTimeSeconds();
-	if (Now - M_FirstTick > RunLimit || GetStepSeconds() > M_Steps[M_Step].Limit)
+	if (Now - M_FirstTick > (GetIsJointRun() ? JointRunLimit : RunLimit) || GetStepSeconds() > M_Steps[M_Step].Limit)
 	{
 		Check(false, FString::Printf(TEXT("%s takes too long"), M_Steps[M_Step].Name));
 		Finish();
@@ -172,6 +178,7 @@ void UShieldRailTrainTestSubsystem::MakeSteps()
 		{TEXT("WaitForCoupling"), &T::WaitForCoupling}, {TEXT("WatchPatrol"), &T::WatchPatrol, 400.0},
 		{TEXT("WatchGuns"), &T::WatchGuns}, {TEXT("CutLoop"), &T::CutLoop},
 		{TEXT("WatchCutPatrol"), &T::WatchCutPatrol, 400.0}, {TEXT("RepairLoop"), &T::RepairLoop, 400.0},
+		{TEXT("SweepReturns"), &T::SweepReturns},
 		{TEXT("OrderStop"), &T::OrderStop}, {TEXT("OrderGoTo"), &T::OrderGoTo}, {TEXT("WaitForGoTo"), &T::WaitForGoTo},
 		{TEXT("BurnWagon"), &T::BurnWagon}, {TEXT("HurtTrain"), &T::HurtTrain}, {TEXT("WaitForFlight"), &T::WaitForFlight},
 		{TEXT("WaitUntilAway"), &T::WaitUntilAway, 500.0}, {TEXT("WaitForRepair"), &T::WaitForRepair, 400.0},
@@ -179,6 +186,23 @@ void UShieldRailTrainTestSubsystem::MakeSteps()
 		{TEXT("LoseRoundhouse"), &T::LoseRoundhouse}, {TEXT("WatchOrphan"), &T::WatchOrphan},
 		{TEXT("LoseHeadquarters"), &T::LoseHeadquarters}, {TEXT("WatchStranded"), &T::WatchStranded},
 		{TEXT("LoseTrain"), &T::LoseTrain}, {TEXT("WaitForWreckToGo"), &T::WaitForWreckToGo}
+	};
+}
+
+void UShieldRailTrainTestSubsystem::MakeJointSteps()
+{
+	using T = UShieldRailTrainTestSubsystem;
+	M_Steps = {
+		{TEXT("UnfoldHeadquarters"), &T::UnfoldHeadquarters}, {TEXT("WaitForHeadquarters"), &T::WaitForHeadquarters},
+		{TEXT("BuyBarracks"), &T::BuyBarracks}, {TEXT("WaitForBarracks"), &T::WaitForBarracks, 400.0},
+		{TEXT("BuyFactory"), &T::BuyFactory}, {TEXT("WaitForFactory"), &T::WaitForFactory, 400.0},
+		{TEXT("BuyRoundhouse"), &T::BuyRoundhouse}, {TEXT("WaitForRoundhouse"), &T::WaitForRoundhouse, 400.0},
+		{TEXT("BuildNeighbours"), &T::BuildNeighbours}, {TEXT("WaitForNeighbours"), &T::WaitForNeighbours, 1500.0},
+		{TEXT("BuyPassingPlaces"), &T::BuyPassingPlaces}, {TEXT("BuyCarsAndBays"), &T::BuyCarsAndBays, 400.0},
+		{TEXT("BuyWagons"), &T::BuyWagons}, {TEXT("WaitForWagons"), &T::WaitForWagons},
+		{TEXT("SendOut"), &T::SendOut}, {TEXT("WaitForCoupling"), &T::WaitForCoupling, 400.0},
+		{TEXT("StartEverything"), &T::StartEverything}, {TEXT("BlockCannon"), &T::BlockCannon},
+		{TEXT("WatchTogether"), &T::WatchTogether, 1000.0}
 	};
 }
 
@@ -228,7 +252,14 @@ void UShieldRailTrainTestSubsystem::StartMatch()
 		Player->PauseGame(ERTSPauseGameOptions::ForceUnpause);
 	}
 	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), ShieldRailTrainMatchTest::TimeDilation);
-	MakeSteps();
+	if (ShieldRailTrainMatchTest::GetIsJointRun())
+	{
+		MakeJointSteps();
+	}
+	else
+	{
+		MakeSteps();
+	}
 	M_StepStartedAt = GetWorld()->GetTimeSeconds();
 }
 
@@ -345,6 +376,10 @@ void UShieldRailTrainTestSubsystem::KeepAlive() const
 	}
 	const UShieldRailRoundhouseComponent* Roundhouse = FindRoundhouse();
 	ShieldRailTrainMatchTest::Heal(IsValid(Roundhouse) ? Roundhouse->GetOwner() : nullptr);
+	if (ShieldRailTrainMatchTest::GetIsJointRun())
+	{
+		KeepNeighboursAlive();
+	}
 }
 
 bool UShieldRailTrainTestSubsystem::GetHasOrder(const EShieldRailTrainOrder Order) const
@@ -390,9 +425,10 @@ void UShieldRailTrainTestSubsystem::WatchCars(const FVector& Wagon, const int32 
 			continue;
 		}
 		++M_OverlapCount;
-		UE_CLOG(M_OverlapCount <= LoggedCount, LogShieldRailTrainTest, Display,
-		        TEXT("RTS_SHIELD_TRAIN overlap in step %s: %s with wagon %d at %s, car at %s"), M_Steps[M_Step].Name,
-		        *Car->GetName(), Index, *Wagon.ToCompactString(), *Car->GetActorLocation().ToCompactString());
+		UE_CLOG(M_OverlapCount <= LoggedCount || M_OverlapCount % 20 == 0, LogShieldRailTrainTest, Display,
+		        TEXT("RTS_SHIELD_TRAIN overlap in step %s: %s with wagon %d at %s, car at %s gap=%.0f"), M_Steps[M_Step].Name,
+		        *Car->GetName(), Index, *Wagon.ToCompactString(), *Car->GetActorLocation().ToCompactString(),
+		        FVector::Dist2D(Wagon, Car->GetActorLocation()));
 	}
 }
 
@@ -517,9 +553,23 @@ bool UShieldRailTrainTestSubsystem::PlaceBuilding(const EBuildingExpansionType T
 		Finish();
 		return false;
 	}
+	// -ShieldRailFactoryTry=<number>: only this place for the factory, because the layout of the base decides what is tested.
+	int32 OnlyTry = INDEX_NONE;
+	if (Type == EBuildingExpansionType::BTX_RusFactory)
+	{
+		FParse::Value(FCommandLine::Get(), TEXT("ShieldRailFactoryTry="), OnlyTry);
+	}
+	// SHIELD_TRAIN_TRIES="B<building>=<try> ...": the same base again.
+	FParse::Value(*FPlatformMisc::GetEnvironmentVariable(TEXT("SHIELD_TRAIN_TRIES")),
+	              *FString::Printf(TEXT("B%d="), Number), OnlyTry);
 	bool bIsBought = false;
+	int32 BoughtTry = INDEX_NONE;
 	for (int32 Try = 0; Try < DirectionCount * RingCount * TurnCount && not bIsBought; ++Try)
 	{
+		if (OnlyTry != INDEX_NONE && Try != OnlyTry)
+		{
+			continue;
+		}
 		if (Try > 0 && Try % (DirectionCount * RingCount) == 0)
 		{
 			// As the player does with a key when it fits nowhere.
@@ -531,9 +581,16 @@ bool UShieldRailTrainTestSubsystem::PlaceBuilding(const EBuildingExpansionType T
 		const FVector Spot = FindHeadquarters()->GetActorLocation() + Direction.RotateVector(Offset);
 		Placement->MapTest_SetCursorOverride(Spot);
 		bIsBought = Placement->OnPrimaryClick(Spot);
+		BoughtTry = Try;
 	}
 	Placement->MapTest_SetCursorOverride({});
 	GetPlayer()->StopShieldRailPlacement();
+	if (not bIsBought && OnlyTry != INDEX_NONE)
+	{
+		// A unit may stand there for now.
+		return false;
+	}
+	UE_CLOG(bIsBought, LogShieldRailTrainTest, Display, TEXT("RTS_SHIELD_TRAIN building %d at try %d"), Number, BoughtTry);
 	Check(bIsBought, FString::Printf(TEXT("there is a place for building %d"), Number));
 	if (not bIsBought)
 	{
@@ -893,8 +950,190 @@ bool UShieldRailTrainTestSubsystem::WaitForFlight()
 	return true;
 }
 
+void UShieldRailTrainTestSubsystem::KeepTrainAlive() const
+{
+	// Below the step at which the train flees, above the one at which the next wagon burns.
+	constexpr float Floor = 0.27f;
+	if (not M_Train.IsValid() || M_Train->GetHealthShare() >= Floor)
+	{
+		return;
+	}
+	UHealthComponent* Health = M_Train->GetHealthComponent();
+	Health->SetCurrentHealth(Health->GetMaxHealth() * Floor);
+}
+
+namespace ShieldRailTrainMatchTest
+{
+	bool Obey(const FShieldRailBaseState& State, const TArray<FShieldRailTrainHome>& Homes, const EShieldRailTrainOrder Order,
+	          const FVector2D& Goal, FShieldRailTrainMotion& Motion)
+	{
+		constexpr double Step = 0.25;
+		constexpr double LongestDrive = 600.0;
+		constexpr double NoLimit = 1.0e9;
+		FShieldRailTrainPilot Pilot;
+		Pilot.Order(Order, Goal);
+		for (double Time = 0.0; Time < LongestDrive && not Pilot.GetIsDone(); Time += Step)
+		{
+			Pilot.Drive(State.GetNetwork(), State.GetTravelRevision(), Homes, Step, NoLimit, Motion);
+			if (Pilot.GetFault() != EShieldRailTrainFault::None)
+			{
+				return false;
+			}
+		}
+		return Pilot.GetIsDone();
+	}
+}
+
+bool UShieldRailTrainTestSubsystem::SweepReturns()
+{
+	using namespace ShieldRailTrainMatchTest;
+	constexpr double Spacing = 1500.0;
+	const FShieldRailBaseState& State = FindBase()->GetState();
+	const TArray<FShieldRailTrainHome> Homes = FindRoundhouse()->GetHomes();
+	const FShieldRailTrainMotion Start = M_Train->GetMotion();
+	int32 ReachedCount = 0;
+	int32 LostCount = 0;
+	for (const FShieldRailSpot& Spot : ShieldRailTravel::GetParkingSpots(State.GetNetwork(), Spacing))
+	{
+		const FVector2D Goal(ShieldRailTravel::GetLocation(State.GetNetwork(), Spot));
+		for (const bool bTurned : {false, true})
+		{
+			FShieldRailTrainMotion Motion = bTurned ? Start.GetTurnedAt(Start.GetFront()) : Start;
+			if (not Obey(State, Homes, EShieldRailTrainOrder::GoTo, Goal, Motion))
+			{
+				continue;
+			}
+			++ReachedCount;
+			const FShieldRailTrainMotion There = Motion;
+			if (Obey(State, Homes, EShieldRailTrainOrder::Home, Goal, Motion))
+			{
+				continue;
+			}
+			++LostCount;
+			UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP lost at %s turned=%d motor_leads=%d"), *Goal.ToString(),
+			       bTurned ? 1 : 0, There.GetIsMotorLeading() ? 1 : 0);
+			DumpTrackWithoutWay(There);
+		}
+	}
+	Check(ReachedCount > 0 && LostCount == 0, FString::Printf(
+		      TEXT("it comes home from every place that it reaches, %d places, %d lost"), ReachedCount, LostCount));
+	return true;
+}
+
+void UShieldRailTrainTestSubsystem::DumpTrackWithoutWay(const FShieldRailTrainMotion& Motion)
+{
+	if (bM_HasDumpedTrack)
+	{
+		return;
+	}
+	bM_HasDumpedTrack = true;
+	const FShieldRailNetwork& Network = FindBase()->GetState().GetNetwork();
+	const FShieldRailTrainLine& Line = Motion.GetLine();
+	UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP train back=%.0f at %s front=%.0f at %s line=%.0f motor_leads=%d"),
+	       Motion.GetBack(), *Line.GetLocation(Motion.GetBack()).ToCompactString(), Motion.GetFront(),
+	       *Line.GetLocation(Motion.GetFront()).ToCompactString(), Line.GetLength(), Motion.GetIsMotorLeading() ? 1 : 0);
+	for (const FVector2D& Bend : Line.Bends)
+	{
+		UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP bend %.0f %.0f"), Bend.X, Bend.Y);
+	}
+	for (const FShieldRailTrainHome& Home : FindRoundhouse()->GetHomes())
+	{
+		UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP home track=%d stretch=%d distance=%.0f exit=%d"), Home.TrackId,
+		       Home.InnerEnd.StretchId, Home.InnerEnd.Distance, Home.ExitIndex);
+	}
+	const FShieldRailTrainMotion Turned = Motion.GetTurnedAt(Motion.GetFront());
+	FShieldRailTrainAccess Access;
+	Access.OwnTrackIds.Add(FindRoundhouse()->GetHomes()[0].TrackId);
+	const double Start = Turned.GetPlanStart();
+	const FShieldRailHeading Heading = ShieldRailTrainRoutes::FindHeading(
+		Network, FVector2D(Turned.GetLine().GetLocation(Start)), Turned.GetLine().GetDirection(Start), Access);
+	UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP turned start=%.0f of %.0f at %s stretch=%d distance=%.0f forward=%d"), Start,
+	       Turned.GetLine().GetLength(), *Turned.GetLine().GetLocation(Start).ToCompactString(), Heading.Spot.StretchId,
+	       Heading.Spot.Distance, Heading.bForward ? 1 : 0);
+	for (const FShieldRailStretch& Stretch : Network.GetStretches())
+	{
+		FShieldRailTrainLine Way;
+		const bool bIsReached = ShieldRailTrainRoutes::FindWay(
+			Network, Heading, {Stretch.Id, Stretch.Curve.GetLength() * 0.5}, Access, Way);
+		UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP reach stretch=%d %d way=%.0f"), Stretch.Id, bIsReached ? 1 : 0,
+		       Way.GetLength());
+	}
+	const FShieldRailJunctionSolver Junctions(Network);
+	for (const FShieldRailStretch& Stretch : Network.GetStretches())
+	{
+		const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
+		UE_LOG(LogShieldRailTrainTest, Display,
+		       TEXT("DUMP stretch=%d track=%d source=%d built=%d cuts=%d nodes=%d,%d length=%.0f from=%s to=%s yaws=%.0f,%.0f"),
+		       Stretch.Id, Stretch.TrackId, static_cast<int32>(Track->Source), Track->bIsBuilt ? 1 : 0,
+		       Network.GetCutsOnStretch(Stretch).Num(), Stretch.StartNodeId, Stretch.EndNodeId, Stretch.Curve.GetLength(),
+		       *Stretch.Curve.GetPoint(0.0).ToString(), *Stretch.Curve.GetPoint(Stretch.Curve.GetLength()).ToString(),
+		       FMath::RadiansToDegrees(Stretch.Curve.GetYawAt(0.0)),
+		       FMath::RadiansToDegrees(Stretch.Curve.GetYawAt(Stretch.Curve.GetLength())));
+	}
+	for (const FShieldRailNode& Node : Network.GetNodes())
+	{
+		const FShieldRailJunction* Junction = Junctions.FindJunction(Node.Id);
+		for (int32 Index = 0; Junction != nullptr && Index < Junction->Routes.Num(); ++Index)
+		{
+			const FShieldRailRoute& Route = Junction->Routes[Index];
+			const FShieldRailStretchEnd& First = Junction->GetArms()[Route.FirstArm].End;
+			const FShieldRailStretchEnd& Second = Junction->GetArms()[Route.SecondArm].End;
+			UE_LOG(LogShieldRailTrainTest, Display, TEXT("DUMP node=%d route=%d%s-%d%s trim=%.0f tight=%d straight=%d"), Node.Id,
+			       First.StretchId, First.bAtStart ? TEXT("s") : TEXT("e"), Second.StretchId,
+			       Second.bAtStart ? TEXT("s") : TEXT("e"), Route.Trim, Route.bIsTooTight ? 1 : 0,
+			       Route.GetIsStraightOn() ? 1 : 0);
+		}
+	}
+}
+
+void UShieldRailTrainTestSubsystem::LogCars()
+{
+	constexpr double Interval = 15.0;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < M_NextCarLogAt || not M_Train.IsValid())
+	{
+		return;
+	}
+	M_NextCarLogAt = Now + Interval;
+	const FShieldRailTrainMotion& Motion = M_Train->GetMotion();
+	UE_LOG(LogShieldRailTrainTest, Display, TEXT("CARS train front=%s back=%s speed=%.0f motor_leads=%d"),
+	       *Motion.GetLine().GetLocation(Motion.GetFront()).ToCompactString(),
+	       *Motion.GetLine().GetLocation(Motion.GetBack()).ToCompactString(), Motion.GetSpeed(),
+	       Motion.GetIsMotorLeading() ? 1 : 0);
+	const FShieldRailTrainPilot& Pilot = M_Train->GetPilot();
+	UE_LOG(LogShieldRailTrainTest, Display,
+	       TEXT("CARS train order=%d fault=%d stuck=%d done=%d room=%.0f ahead=%.0f health=%.2f revision=%d"),
+	       static_cast<int32>(Pilot.GetOrder()), static_cast<int32>(Pilot.GetFault()), Pilot.GetIsStuck() ? 1 : 0,
+	       Pilot.GetIsDone() ? 1 : 0, M_Train->GetRoomAhead(), Motion.GetTrackAhead(), M_Train->GetHealthShare(),
+	       FindBase()->GetState().GetTravelRevision());
+	for (TActorIterator<AShieldRailCar> Car(GetWorld()); Car; ++Car)
+	{
+		const FShieldRailWay& Route = Car->GetRoute();
+		UE_LOG(LogShieldRailTrainTest, Display, TEXT("CARS %s kind=%d at=%s yaw=%.0f driving=%d held=%d to=%s left=%.0f"),
+		       *Car->GetName(), static_cast<int32>(Car->GetKind()), *Car->GetActorLocation().ToCompactString(),
+		       Car->GetActorRotation().Yaw, Car->GetIsDriving() ? 1 : 0, Car->GetIsHeld() ? 1 : 0,
+		       Route.Points.IsEmpty() ? TEXT("-") : *Route.Points.Last().ToCompactString(),
+		       Route.GetLength() - Car->GetRouteDistance());
+	}
+	for (const FShieldRailDriver& Driver : FindBase()->GetTraffic()->GetDrivers())
+	{
+		UE_LOG(LogShieldRailTrainTest, Display,
+		       TEXT("CARS driver %s waiting=%d for=%s seconds=%.0f busy=%d ordered=%d for_train=%d held_by_train=%d train_s=%.0f goal=%s"),
+		       *GetNameSafe(Driver.Car), Driver.bIsWaiting ? 1 : 0, *GetNameSafe(Driver.WaitsFor.Get()), Driver.WaitSeconds,
+		       Driver.bIsBusy ? 1 : 0, Driver.bIsOrdered ? 1 : 0, Driver.bMakesWayForTrain ? 1 : 0,
+		       Driver.bIsHeldByTrain ? 1 : 0, Driver.TrainSeconds,
+		       Driver.bHasGoal ? *Driver.Goal.ToCompactString() : TEXT("-"));
+	}
+}
+
 bool UShieldRailTrainTestSubsystem::WaitUntilAway()
 {
+	KeepTrainAlive();
+	LogCars();
+	if (M_Train.IsValid() && M_Train->GetPilot().GetFault() == EShieldRailTrainFault::NoWay)
+	{
+		DumpTrackWithoutWay(M_Train->GetMotion());
+	}
 	const UShieldRailRoundhouseComponent* Roundhouse = FindRoundhouse();
 	if (M_Train.IsValid() && M_Train->GetIsShunting() && M_Train->GetMotion().GetWagonCount() == 2 &&
 		not TakePicture(TEXT("8_home"), Roundhouse->GetOwner()->GetActorLocation(), ShieldRailTrainMatchTest::NearZoom))

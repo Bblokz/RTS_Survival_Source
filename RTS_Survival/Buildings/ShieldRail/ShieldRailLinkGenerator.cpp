@@ -221,6 +221,8 @@ namespace ShieldRailLinkGeneratorPrivate
 		bool MakeRoute(
 			const TArray<int32>& Chain, const FExit& Exit, const FApproach& Approach, FShieldRailLinkRoute& OutRoute) const;
 		bool GetHitsTrack(const FShieldRailCurve& Curve) const;
+		/** @return Whether the track runs straight out over the place of the ammunition car. */
+		static bool GetIsStraightOnPlatform(const FShieldRailCurve& Curve, const FExit& Exit);
 		bool GoRoundSmallObstacles(const FExit& Exit, const FApproach& Approach, FShieldRailCurve& InOutCurve) const;
 	};
 
@@ -751,9 +753,26 @@ namespace ShieldRailLinkGeneratorPrivate
 		return bIsRound;
 	}
 
+	bool FLinkFinder::GetIsStraightOnPlatform(const FShieldRailCurve& Curve, const FExit& Exit)
+	{
+		constexpr double LargestDeviation = 5.0;
+		constexpr double Step = 100.0;
+		const FVector2D Direction = ShieldRailMath::GetDirection(Exit.Yaw);
+		const FVector2D InnerEnd = Exit.Start - Direction * Exit.LengthOnPlatform;
+		for (double Along = 0.0; Along <= Exit.LengthOnPlatform; Along += Step)
+		{
+			if (FVector2D::Distance(Curve.GetPoint(Along), InnerEnd + Direction * Along) > LargestDeviation)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	bool FLinkFinder::MakeRoute(
 		const TArray<int32>& Chain, const FExit& Exit, const FApproach& Approach, FShieldRailLinkRoute& OutRoute) const
 	{
+		const bool bIsSpur = bM_StartsOnPlatform && M_Request.Region.GetHasSpur();
 		TArray<FVector2D> Line;
 		Line.Add(Exit.Start - ShieldRailMath::GetDirection(Exit.Yaw) * Exit.LengthOnPlatform);
 		for (const int32 Point : Chain)
@@ -764,9 +783,19 @@ namespace ShieldRailLinkGeneratorPrivate
 		FShieldRailSmoothing Smoothing;
 		Smoothing.PreferredRadius = Radius;
 		Smoothing.LineTolerance = 0.0;
+		if (bIsSpur)
+		{
+			// Without this a tight bend later on takes away the corner before the plate.
+			Smoothing.StartYaw = Exit.Yaw;
+			Smoothing.StartLead = Exit.LengthOnPlatform + Exit.Straight;
+		}
 		TArray<FShieldRailFailure> Failures;
 		if (not ShieldRailPaths::MakeSmoothCurve(Line, Smoothing, OutRoute.Curve, Failures) || not Failures.IsEmpty() ||
 			GetHitsTrack(OutRoute.Curve) || not GoRoundSmallObstacles(Exit, Approach, OutRoute.Curve))
+		{
+			return false;
+		}
+		if (bIsSpur && not GetIsStraightOnPlatform(OutRoute.Curve, Exit))
 		{
 			return false;
 		}

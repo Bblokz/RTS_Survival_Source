@@ -35,7 +35,8 @@ void FShieldRailTrainMotion::GoOnAlong(const FShieldRailTrainLine& Next)
 
 void FShieldRailTrainMotion::StopHere()
 {
-	M_Line.CutAfter(M_Front + GetBrakingLength());
+	// Not in the bend of a junction: from there no new way can start.
+	M_Line.CutAfter(M_Line.GetPlanStart(M_Front + GetBrakingLength()));
 }
 
 void FShieldRailTrainMotion::DropLeadingWagon()
@@ -55,6 +56,15 @@ void FShieldRailTrainMotion::Reverse()
 	M_Line = M_Line.GetReversed();
 	M_Front = Length - Back;
 	bM_IsMotorLeading = not bM_IsMotorLeading;
+}
+
+FShieldRailTrainMotion FShieldRailTrainMotion::GetTurnedAt(const double Front) const
+{
+	FShieldRailTrainMotion Turned = *this;
+	Turned.M_Front = Front;
+	Turned.M_Speed = 0.0;
+	Turned.Reverse();
+	return Turned;
 }
 
 double FShieldRailTrainMotion::GetBrakingLength() const
@@ -104,7 +114,8 @@ FShieldRailWagonSeat FShieldRailTrainMotion::GetSeat(const int32 WagonIndex) con
 
 void FShieldRailTrainMotion::ForgetLineBehind()
 {
-	const double Forgotten = GetBack() - ShieldRailTrainMotionPrivate::KeptBehind;
+	// A bend is kept whole: when the train changes its leading end there, its new way starts behind that bend.
+	const double Forgotten = M_Line.GetBendStart(GetBack() - ShieldRailTrainMotionPrivate::KeptBehind);
 	if (Forgotten <= 0.0)
 	{
 		return;

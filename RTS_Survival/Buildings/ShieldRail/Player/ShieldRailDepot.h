@@ -22,6 +22,8 @@ enum class EShieldRailDepotItem : uint8
 	Passing,
 	GunCar,
 	DropCart,
+	// Digs radixite beside the track.
+	WheelCart,
 	// Of the armoured train, built in the roundhouse that is selected.
 	Wagon,
 	// Sends the train out or calls it home.

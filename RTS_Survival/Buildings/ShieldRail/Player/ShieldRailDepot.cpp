@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Buildings/ShieldRail/DropOff/ShieldRailDropOffSettings.h"
+#include "RTS_Survival/Buildings/ShieldRail/HarvestCart/ShieldRailHarvestCartSettings.h"
 #include "RTS_Survival/Buildings/ShieldRail/Magazine/ShieldRailMagazineSettings.h"
 #include "RTS_Survival/Buildings/ShieldRail/Roundhouse/ShieldRailTrainSettings.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailBase.h"
@@ -39,6 +40,10 @@ EShieldRailDepotItem ShieldRailDepot::GetItem(const EBuildingExpansionType Type)
 	if (Type == EBuildingExpansionType::BTX_RusRailDropCart)
 	{
 		return EShieldRailDepotItem::DropCart;
+	}
+	if (Type == EBuildingExpansionType::BTX_RusRailWheelCart)
+	{
+		return EShieldRailDepotItem::WheelCart;
 	}
 	if (Type == EBuildingExpansionType::BTX_RusRailShellCart)
 	{
@@ -126,6 +131,12 @@ bool ShieldRailDepot::TryGetCosts(const EBuildingExpansionType Type, TMap<ERTSRe
 			{ERTSResourceType::Resource_Metal, GetDefault<UShieldRailDropOffSettings>()->CartMetal}
 		};
 		return true;
+	case EShieldRailDepotItem::WheelCart:
+		OutCosts = {
+			{ERTSResourceType::Resource_Radixite, GetDefault<UShieldRailHarvestCartSettings>()->PriceRadixite},
+			{ERTSResourceType::Resource_Metal, GetDefault<UShieldRailHarvestCartSettings>()->PriceMetal}
+		};
+		return true;
 	case EShieldRailDepotItem::ShellCart:
 		OutCosts = {
 			{ERTSResourceType::Resource_Radixite, GetDefault<UShieldRailMagazineSettings>()->CartRadixite},
@@ -160,7 +171,7 @@ float ShieldRailDepot::GetBuildSeconds(const EBuildingExpansionType Type)
 	const UShieldRailSettings* Settings = GetDefault<UShieldRailSettings>();
 	const EShieldRailDepotItem Item = GetItem(Type);
 	if (Item == EShieldRailDepotItem::GunCar || Item == EShieldRailDepotItem::DropCart ||
-		Item == EShieldRailDepotItem::ShellCart)
+		Item == EShieldRailDepotItem::ShellCart || Item == EShieldRailDepotItem::WheelCart)
 	{
 		return Settings->GunCarBuildSeconds;
 	}

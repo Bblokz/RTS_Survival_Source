@@ -85,7 +85,9 @@ enum class EShieldRailRefusal : uint8
 	// Its link would be longer than the owner may lay in one go.
 	TooFarForLink,
 	// A passing track needs a long straight piece.
-	NoStraightTrack
+	NoStraightTrack,
+	// The armoured train could not drive out of its roundhouse, a new one or the one that is there.
+	NoWayOutForTrain
 };
 
 /** Where a track comes from. The loop generator only ever replaces its own track. */

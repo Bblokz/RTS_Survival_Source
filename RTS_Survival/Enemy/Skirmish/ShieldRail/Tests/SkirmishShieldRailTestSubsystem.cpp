@@ -13,6 +13,9 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailHQBay.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailHQBays.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailHQBaysComponent.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrafficComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/ShieldRail/SkirmishShieldRailComponent.h"
@@ -24,7 +27,11 @@
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Skirmish/SkirmishMapDefinition.h"
 #include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
 namespace SkirmishShieldRailTest
 {
@@ -34,6 +41,31 @@ namespace SkirmishShieldRailTest
 	constexpr double RunLimit = 700.0;
 	// Game seconds.
 	constexpr double CheckInterval = 10.0;
+	constexpr double ServeInterval = 1.0;
+	constexpr double ServeLimit = 400.0;
+	constexpr float DamagedShare = 0.35f;
+	constexpr float WholeShare = 0.98f;
+	const TCHAR* const PatientPaths[] = {
+		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/")
+		TEXT("Rus_Vehicle_T3476_Soviet.Rus_Vehicle_T3476_Soviet_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_Mosin.Rus_Squad_Mosin_C")
+	};
+
+	TArray<UHealthComponent*> GetHealths(AActor& Unit)
+	{
+		TArray<UHealthComponent*> Healths;
+		ASquadController* Squad = Cast<ASquadController>(&Unit);
+		if (Squad == nullptr)
+		{
+			Healths.Add(Unit.FindComponentByClass<UHealthComponent>());
+			return Healths;
+		}
+		for (const ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+		{
+			Healths.Add(Soldier->FindComponentByClass<UHealthComponent>());
+		}
+		return Healths;
+	}
 	constexpr double SettledAfter = 150.0;
 	constexpr double PhaseLimit = 150.0;
 	constexpr int32 PointsToSpare = 80;
@@ -158,7 +190,7 @@ void USkirmishShieldRailTestSubsystem::Check(const double Now)
 	{
 		return;
 	}
-	M_NextCheck = Now + CheckInterval;
+	M_NextCheck = Now + (M_Phase == EPhase::ServeUnits ? ServeInterval : CheckInterval);
 	const ASkirmishEnemyController* Controller = FindController();
 	const USkirmishShieldRailComponent* Rails = USkirmishShieldRailComponent::FindActive(Controller);
 	if (Rails == nullptr)
@@ -170,6 +202,11 @@ void USkirmishShieldRailTestSubsystem::Check(const double Now)
 	if (M_Phase == EPhase::Building)
 	{
 		CheckBuilding(*Controller, *Rails, Now);
+		return;
+	}
+	if (M_Phase == EPhase::ServeUnits)
+	{
+		ServeUnits(*Rails, Now);
 		return;
 	}
 	if (M_Phase == EPhase::CutTrack)
@@ -231,7 +268,13 @@ void USkirmishShieldRailTestSubsystem::CheckBuilding(
 		Finish(false, Fault);
 		return;
 	}
-	EnterPhase(EPhase::CutTrack);
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShieldRailBaysPlaceholder")))
+	{
+		EnterPhase(EPhase::CutTrack);
+		return;
+	}
+	SpawnPatients(Rails);
+	EnterPhase(EPhase::ServeUnits);
 }
 
 FString USkirmishShieldRailTestSubsystem::FindBaseFault(
@@ -247,7 +290,9 @@ FString USkirmishShieldRailTestSubsystem::FindBaseFault(
 			continue;
 		}
 		Standing.Add(Building->GetBuildingExpansionType());
-		const bool bIsTenant = Base.FindTenant(*Building) != nullptr;
+		// The bays share the plate of the HQ.
+		const bool bIsTenant = Base.FindTenant(*Building) != nullptr ||
+			ShieldRailHQBays::Find(Building->GetBuildingExpansionType()) != nullptr;
 		if (not bIsTenant && Base.GetIsSiteReserved(Building->GetActorTransform(), FVector2D(150.0, 150.0), 0.0))
 		{
 			return Building->GetName() + TEXT(" stands on the rail base without a region at ") +
@@ -264,6 +309,13 @@ FString USkirmishShieldRailTestSubsystem::FindBaseFault(
 			return FString::Printf(TEXT("the build order misses type %d"), static_cast<int32>(Type));
 		}
 	}
+	for (const FShieldRailHQBayPlace& Bay : ShieldRailHQBays::GetPlaces())
+	{
+		if (not Standing.Contains(Bay.Type))
+		{
+			return FString::Printf(TEXT("the AI did not build the bay %d on its HQ"), static_cast<int32>(Bay.Type));
+		}
+	}
 	for (const FShieldRailTenant& Tenant : Base.GetTenants())
 	{
 		if (not Base.GetHasSupply(Tenant.RegionId))
@@ -274,6 +326,75 @@ FString USkirmishShieldRailTestSubsystem::FindBaseFault(
 	return Rails.GetRailBuildingCount() < GetLeastRailBuildings()
 		       ? FString::Printf(TEXT("only %d buildings on rails"), Rails.GetRailBuildingCount())
 		       : FString();
+}
+
+void USkirmishShieldRailTestSubsystem::SpawnPatients(const USkirmishShieldRailComponent& Rails)
+{
+	using namespace SkirmishShieldRailTest;
+	const FShieldRailPlatform* HQ = Rails.GetBase()->GetState().FindHQ();
+	const int32 Player = Rails.GetBase()->GetOwningPlayer();
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(PatientPaths); ++Index)
+	{
+		// Beside the exit of the HQ: near, but too far off for the bay to notice them by itself.
+		const FVector2D Way = FVector2D(1.0, Index == 0 ? 0.35 : -0.35).GetRotated(HQ->Region.YawDegrees) * 5500.0;
+		const FVector Place(HQ->Region.Centre + Way, HQ->TopHeight + 200.0);
+		M_Patients[Index] = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*GetWorld(), LoadClass<AActor>(nullptr, PatientPaths[Index]), FTransform(Place), static_cast<uint8>(Player),
+			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	}
+}
+
+void USkirmishShieldRailTestSubsystem::ServeUnits(const USkirmishShieldRailComponent& Rails, const double Now)
+{
+	using namespace SkirmishShieldRailTest;
+	const UShieldRailHQBaysComponent* Bays = UShieldRailHQBaysComponent::FindOrAdd(*Rails.GetBase());
+	int32 DoneCount = 0;
+	const double Waited = Now - M_PhaseStartedAt;
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(PatientPaths); ++Index)
+	{
+		const ABuildingExpansion* Bay = Bays->FindBay(ShieldRailHQBays::GetPlaces()[Index].Type);
+		const IShieldRailHQBay* Works = IsValid(Bay) ? ShieldRailHQBays::FindWorks(*Bay) : nullptr;
+		AActor* Unit = M_Patients[Index].Get();
+		if (Works == nullptr || not IsValid(Unit))
+		{
+			Finish(false, FString::Printf(TEXT("bay or patient %d is gone"), Index));
+			return;
+		}
+		// The squad needs a moment to have its soldiers.
+		constexpr double SettleSeconds = 6.0;
+		if (Waited < SettleSeconds)
+		{
+			continue;
+		}
+		if (not bM_AreHurt[Index])
+		{
+			bM_AreHurt[Index] = true;
+			for (UHealthComponent* Health : GetHealths(*Unit))
+			{
+				Health->SetCurrentHealth(Health->GetMaxHealth() * DamagedShare);
+			}
+			continue;
+		}
+		bM_WasServed[Index] |= Works->GetIsWorking();
+		float Lowest = 1.f;
+		for (const UHealthComponent* Health : GetHealths(*Unit))
+		{
+			Lowest = FMath::Min(Lowest, Health->GetHealthPercentage());
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_RAILS patient %d served=%d health=%.2f"), Index,
+		       bM_WasServed[Index] ? 1 : 0, Lowest);
+		DoneCount += bM_WasServed[Index] && Lowest >= WholeShare ? 1 : 0;
+	}
+	if (DoneCount == UE_ARRAY_COUNT(PatientPaths))
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_RAILS the AI used both bays"));
+		EnterPhase(EPhase::CutTrack);
+		return;
+	}
+	if (Waited > ServeLimit)
+	{
+		Finish(false, TEXT("the AI did not use its bays"));
+	}
 }
 
 void USkirmishShieldRailTestSubsystem::CutTrack(const USkirmishShieldRailComponent& Rails)

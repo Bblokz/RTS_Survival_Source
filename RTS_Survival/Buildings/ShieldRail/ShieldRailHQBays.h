@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 class AActor;
+class IShieldRailHQBay;
 enum class EBuildingExpansionType : uint8;
 struct FRTSNavKeepClearLane;
 
@@ -36,6 +37,10 @@ namespace ShieldRailHQBays
 	const TArray<FShieldRailHQBayPlace>& GetPlaces();
 	/** @return Null for anything that is no bay. */
 	const FShieldRailHQBayPlace* Find(EBuildingExpansionType Type);
+	/** @return The part of a building that takes units in; null for one that is no working bay. */
+	IShieldRailHQBay* FindWorks(const AActor& Building);
+	/** @return Whether a building is a bay that has a unit inside now. */
+	bool GetIsServing(const AActor& Building);
 	/** @return The ways in of all bays, for the footprint of the HQ. */
 	TArray<FRTSNavKeepClearLane> GetWaysIn(const FTransform& Building);
 	/** @return The way into a bay that stands at its place, for its own footprint; empty for one without vehicles. */

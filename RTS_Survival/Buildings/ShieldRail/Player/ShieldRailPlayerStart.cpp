@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailSettings.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailShed.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
@@ -24,7 +25,6 @@ namespace ShieldRailPlayerStartPrivate
 			"Rus_HQ_Truck.Rus_HQ_Truck_C");
 	// The truck falls onto the ground instead of starting in it.
 	constexpr double SpawnLift = 100.0;
-	const FVector HealthBarOverShed(0.0, 0.0, 1650.0);
 }
 
 bool ShieldRailPlayerStart::GetPlaysShieldRails(const UObject* WorldContext)
@@ -85,10 +85,10 @@ ANomadicVehicle* ShieldRailPlayerStart::SpawnHeadquarters(UWorld& World, const F
 		return nullptr;
 	}
 	Headquarters->InitializePlayerSovietHeadquarters();
-	// The preview of the site and the building are the shed from the start.
+	// The preview of the site and the building are those of the rail HQ from the start.
 	if (UStaticMesh* Shed = GetDefault<UShieldRailSettings>()->ShedBuilding.LoadSynchronous())
 	{
-		Headquarters->SetReplacementBuilding(*Shed, HealthBarOverShed);
+		Headquarters->SetReplacementBuilding(*Shed, AShieldRailShed::GetHealthBarPlace());
 	}
 	UShieldRailPlayerHQComponent::AddTo(*Headquarters);
 	return Headquarters;

@@ -1,6 +1,7 @@
 # Shield (Rails): what is built and how it fits together
 
-The HQ is the Keyhole Shed, picked from the six designs in [ShieldRailHQ.md](ShieldRailHQ.md).
+The HQ is the Rotunda with places for a repair bay and a medical bay: [ShieldRailRotunda.md](ShieldRailRotunda.md). It took the place of
+the Keyhole Shed, whose hall, door and stores it keeps. Both were picked in [ShieldRailHQ.md](ShieldRailHQ.md).
 
 The code behind the design in [SovietShieldRailBase.md](SovietShieldRailBase.md). Track pieces and plates are in
 [ShieldRailTrackKit.md](ShieldRailTrackKit.md), the menu designs in [ShieldRailUI.md](../UI/ShieldRailUI.md).
@@ -27,6 +28,7 @@ All of it is in `RTS_Survival/Buildings/ShieldRail/`, without a word about the A
 | `UShieldRailSupplyComponent` | On each building: whether it still has a route to the HQ. |
 | `ShieldRailTravel`, `AShieldRailCar`, `UShieldRailTrafficComponent` | Routes, cranes and gun cars. |
 | `DropOff/` | Drop-off cart and crane yard: [ShieldRailDropOff.md](ShieldRailDropOff.md). Player only. |
+| `HarvestCart/` | Bucket wheel cart that digs radixite beside the track: [ShieldRailHarvestCart.md](ShieldRailHarvestCart.md). Player only. |
 | `ShieldRailExit`, `AShieldRailShed` | The HQ: its track out of the hall, and its doors, signals and light. |
 | `ShieldRailWire`, `AShieldRailNetPart` | Sends each platform and stretch of track to a co-op guest. |
 | `AShieldRailBuildTool` | The two console commands. |
@@ -41,7 +43,7 @@ DebugGame was 0.5 s.
 
 ## The HQ
 
-- `AShieldRailShed` gives the HQ vehicle `SM_ShieldRail_ShedHQ` as its building. The vehicle keeps its health, training,
+- `AShieldRailShed` gives the HQ vehicle `SM_ShieldRail_RotundaHQ` as its building. The vehicle keeps its health, training,
   build radius and selection. The building rises out of the ground instead of the baked unfolding of the old one.
 - The roof Bofors, a roof guard and the door guards move along; the old deck, camouflage nets and yard props go.
 - `ShieldRailExit` lays the exit with the first loop: straight from the hall to the middle of the front side. It is free
@@ -55,7 +57,7 @@ DebugGame was 0.5 s.
   cars still in the hall are lost. Nothing can be repaired or joined any more, and all rail buildings stop. A car on
   destroyed track stands still. A new HQ starts a new base.
 - The doors open for any car near them, so a co-op guest works them out without extra messages.
-- Model: `_AssetSource/ShieldRail/build_shed.py`, import `ue_import_shed.py`.
+- Model: `_AssetSource/ShieldRail/build_rotunda.py`, import `ue_import_rotunda.py`. Doors, lamps and lights are still those of `build_shed.py`.
 
 ## Rules as built
 
@@ -107,6 +109,7 @@ Each of these does nothing for a side without rails.
 
 ## Tests
 
+- Everything together: see "The whole base in one match" in [ShieldRailPassing](ShieldRailPassing.md).
 - Rules and geometry: `Tools/ShieldRail/run_shield_rail_tests.ps1` (`RTS.ShieldRail`).
 - A match: `Tools/SkirmishAI/run_skirmish_ai.ps1 -Suite ShieldRails -RailMap SK_Domruine -RailLeast 6`. It waits for the
   base to grow, cuts track, checks that the building stops, and waits for the repair.

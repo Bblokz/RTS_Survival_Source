@@ -409,6 +409,13 @@ FShieldRailSpot ShieldRailTravel::FindNearestSpot(
 	return Nearest;
 }
 
+FTransform ShieldRailTravel::GetPlace(const FShieldRailNetwork& Network, const FShieldRailSpot& Spot)
+{
+	const FShieldRailCurve& Curve = Network.FindStretch(Spot.StretchId)->Curve;
+	const FRotator Direction(0.0, Curve.GetDirection3D(Spot.Distance).Rotation().Yaw, 0.0);
+	return FTransform(Direction, Curve.GetLocation(Spot.Distance));
+}
+
 TArray<FShieldRailSpot> ShieldRailTravel::GetParkingSpots(
 	const FShieldRailNetwork& Network, const double Spacing, const TArray<FShieldRailObstacle>& KeptFree)
 {

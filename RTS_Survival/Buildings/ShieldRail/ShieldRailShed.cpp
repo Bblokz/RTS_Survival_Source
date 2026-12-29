@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -16,7 +17,10 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicleNavFootprint.h"
 #include "ShieldRailBase.h"
 #include "ShieldRailCar.h"
+#include "ShieldRailDerrick.h"
 #include "ShieldRailExit.h"
+#include "ShieldRailHatch.h"
+#include "ShieldRailHQBays.h"
 #include "ShieldRailSettings.h"
 #include "ShieldRailTrafficComponent.h"
 
@@ -28,7 +32,7 @@ namespace ShieldRailShedPrivate
 	constexpr double DoorSeconds = 2.2;
 	constexpr double OpenEnough = 0.97;
 	// The whole building is below the ground at the start.
-	constexpr double RiseHeight = 1500.0;
+	constexpr double RiseHeight = 2850.0;
 	// The building stands before the vehicle says that it is finished, which is when paths are made round it.
 	constexpr double RisePart = 0.9;
 	constexpr double SearchSeconds = 0.5;
@@ -37,7 +41,10 @@ namespace ShieldRailShedPrivate
 	// The top of the platform over the ground, as in the mesh.
 	constexpr double FloorHeight = 12.0;
 	const FVector LightPlace(300.0, 0.0, 560.0);
-	const FVector HealthBarPlace(0.0, 0.0, 1650.0);
+	// Over the dome, below the boom.
+	const FVector HealthBarPlace(-540.0, 0.0, 1900.0);
+	// The base round the HQ in which a building site keeps the derrick busy.
+	constexpr double WorkDistance = 12000.0;
 
 	/** @brief Where a part of the old building goes; parts without a place are taken away. */
 	struct FDecorationPlace
@@ -48,18 +55,19 @@ namespace ShieldRailShedPrivate
 
 	const TArray<FDecorationPlace>& GetDecoration()
 	{
-		// On the roof of the command block, before its door, and on both sides of the hall's door.
+		// The gun on the tall tower, turret and base as far apart as in the Blueprint; a guard on the roof between the two
+		// towers, one at the stores, and one on both sides of the hall's door.
 		static const TArray<FDecorationPlace> Decoration = {
 			{TEXT("HQ_RoofDeck"), {}},
 			{TEXT("HQ_RoofDeckLegPosY"), {}},
 			{TEXT("HQ_RoofDeckLegNegY"), {}},
 			{TEXT("HQ_CamoNetHall"), {}},
 			{TEXT("HQ_CamoNetYard"), {}},
-			{TEXT("HQ_BoforsBase"), FVector(-250.0, 1250.0, 1277.0)},
-			{TEXT("RoofBofors"), FVector(-322.6, 1269.2, 1335.2)},
-			{TEXT("HQ_GuardRoof"), FVector(120.0, 980.0, 1277.0)},
+			{TEXT("HQ_BoforsBase"), FVector(-1340.0, 1360.0, 1352.0)},
+			{TEXT("RoofBofors"), FVector(-1412.6, 1379.2, 1410.2)},
+			{TEXT("HQ_GuardRoof"), FVector(-680.0, 1380.0, 657.0)},
 			{TEXT("HQ_GuardYard"), FVector(560.0, 1000.0, FloorHeight)},
-			{TEXT("HQ_GuardDoorRight"), FVector(1330.0, 560.0, FloorHeight)},
+			{TEXT("HQ_GuardDoorRight"), FVector(1300.0, 480.0, FloorHeight)},
 			{TEXT("HQ_GuardDoorLeft"), FVector(1330.0, -560.0, FloorHeight)}
 		};
 		return Decoration;
@@ -87,6 +95,8 @@ AShieldRailShed::AShieldRailShed()
 	M_Lamps = SetUpMesh(CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Lamps")), GetRootComponent());
 	M_RisingBuilding = SetUpMesh(CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RisingBuilding")), GetRootComponent());
 	M_RisingBuilding->SetVisibility(false);
+	M_Derrick = CreateDefaultSubobject<UShieldRailDerrick>(TEXT("Derrick"));
+	M_Derrick->SetupAttachment(GetRootComponent());
 	M_Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
 	M_Light->SetupAttachment(GetRootComponent());
 	M_Light->SetRelativeLocation(ShieldRailShedPrivate::LightPlace);
@@ -132,6 +142,7 @@ void AShieldRailShed::SetUpMeshes()
 	M_DoorRight->SetStaticMesh(Settings.ShedDoorRight.LoadSynchronous());
 	M_Lamps->SetStaticMesh(Settings.ShedLamps.LoadSynchronous());
 	M_RisingBuilding->SetStaticMesh(Settings.ShedBuilding.LoadSynchronous());
+	M_Derrick->SetUp();
 	MoveDoors(false, 0.0);
 }
 
@@ -200,6 +211,7 @@ void AShieldRailShed::PaintTeamColor() const
 	{
 		Mesh->SetCustomPrimitiveDataVector4(FRTS_TeamColor::TeamColorPrimitiveDataIndex, Paint);
 	}
+	M_Derrick->Paint(Paint);
 }
 
 EShieldRailShedState AShieldRailShed::ReadState()
@@ -241,7 +253,12 @@ void AShieldRailShed::SetState(const EShieldRailShedState State)
 	PaintTeamColor();
 	ShowRising(State == EShieldRailShedState::Rising);
 	M_Lamps->SetRelativeLocation(FVector::ZeroVector);
+	M_Derrick->SetHeight(0.0);
 	PlaceDoors(0.0);
+	if (State == EShieldRailShedState::Standing)
+	{
+		ShieldRailHatch::Man(*M_Headquarters);
+	}
 }
 
 bool AShieldRailShed::PlaceBuilding() const
@@ -272,6 +289,7 @@ void AShieldRailShed::Rise(const double Seconds)
 	const FVector Depth(0.0, 0.0, -RiseHeight * (1.0 - FMath::SmoothStep(0.0, 1.0, M_RiseSeconds / Duration)));
 	M_RisingBuilding->SetRelativeLocation(Depth);
 	M_Lamps->SetRelativeLocation(Depth);
+	M_Derrick->SetHeight(Depth.Z);
 	PlaceDoors(Depth.Z);
 }
 
@@ -329,6 +347,38 @@ void AShieldRailShed::MoveDoors(const bool bToOpen, const double Seconds)
 	}
 }
 
+FVector AShieldRailShed::GetHealthBarPlace()
+{
+	return ShieldRailShedPrivate::HealthBarPlace;
+}
+
+void AShieldRailShed::MoveDerrick(const double Seconds)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= M_NextWorkSearchSeconds)
+	{
+		M_NextWorkSearchSeconds = Now + ShieldRailShedPrivate::SearchSeconds;
+		bM_IsWorkGoingOn = FindWorkGoingOn();
+	}
+	M_Derrick->Advance(Seconds, bM_IsWorkGoingOn);
+}
+
+bool AShieldRailShed::FindWorkGoingOn() const
+{
+	// Not by the tenants of the base: a guest of a co-op match only knows the buildings themselves.
+	for (TActorIterator<ABuildingExpansion> Building(GetWorld()); Building; ++Building)
+	{
+		const URTSComponent* Unit = Building->GetRTSComponent();
+		const bool bIsNearAndOurs = IsValid(Unit) && Unit->GetOwningPlayer() == M_Base->GetOwningPlayer() &&
+			FVector::Dist2D(Building->GetActorLocation(), GetActorLocation()) < ShieldRailShedPrivate::WorkDistance;
+		if (bIsNearAndOurs && (not Building->GetIsStanding() || ShieldRailHQBays::GetIsServing(**Building)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void AShieldRailShed::Tick(const float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -369,4 +419,5 @@ void AShieldRailShed::Tick(const float DeltaSeconds)
 	}
 	M_Storage.Update(*M_Headquarters.Get(), bIsBuildingMoved);
 	MoveDoors(GetIsCarNearDoor(*Platform), DeltaSeconds);
+	MoveDerrick(DeltaSeconds);
 }

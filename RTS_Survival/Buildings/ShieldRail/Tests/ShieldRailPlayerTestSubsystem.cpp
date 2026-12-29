@@ -396,6 +396,21 @@ void UShieldRailPlayerTestSubsystem::DoStep()
 	case EStep::WatchGuns:
 		WatchGuns();
 		return;
+	case EStep::BuyBays:
+		BuyBays();
+		return;
+	case EStep::CheckHatch:
+		CheckHatch();
+		return;
+	case EStep::ServeUnits:
+		ServeUnits();
+		return;
+	case EStep::TradeBays:
+		TradeBays();
+		return;
+	case EStep::WatchBayCrane:
+		WatchBayCrane();
+		return;
 	}
 }
 
@@ -451,6 +466,11 @@ void UShieldRailPlayerTestSubsystem::CheckHQ()
 	if (not Fault.IsEmpty())
 	{
 		Finish(false, Fault);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShieldRailBays")))
+	{
+		EnterStep(EStep::BuyBays);
 		return;
 	}
 	EnterStep(FParse::Param(FCommandLine::Get(), TEXT("ShieldRailGuns")) ? EStep::BuildGuns : EStep::BuyBarracks);
@@ -510,7 +530,17 @@ FString UShieldRailPlayerTestSubsystem::FindLogoFault() const
 		{
 			if (const UMaterialInterface* Material = Mesh.GetMaterial(Slot))
 			{
+#if WITH_EDITOR
 				Material->GetReferencedTexturesAndOverrides(Textures);
+#else
+				// The function above exists in the editor only.
+				TArray<UTexture*> UsedTextures;
+				Material->GetUsedTextures(UsedTextures, EMaterialQualityLevel::Num, true, GMaxRHIFeatureLevel, true);
+				for (const UTexture* Texture : UsedTextures)
+				{
+					Textures.Add(Texture);
+				}
+#endif
 			}
 		}
 		return Algo::AnyOf(Textures, [](const UTexture* Texture)
@@ -776,7 +806,8 @@ void UShieldRailPlayerTestSubsystem::PassCars()
 		}
 		Traffic->ReleaseCar(First);
 		Traffic->ReleaseCar(Second);
-		EnterStep(EStep::CutTrack);
+		// Before the explosion: that leaves a car behind a cut.
+		EnterStep(EStep::WatchBayCrane);
 		return;
 	}
 	if (First.GetIsDriving() || Second.GetIsDriving())
@@ -911,11 +942,22 @@ void UShieldRailPlayerTestSubsystem::SellPlate()
 	EnterStep(EStep::LoseHQ);
 }
 
+bool UShieldRailPlayerTestSubsystem::GetIsFirstTrackKeptFree() const
+{
+	const FShieldRailBaseState& State = FindBase()->GetState();
+	if (State.GetNetwork().GetTracks().IsEmpty())
+	{
+		return false;
+	}
+	const FTransform OnTrack(State.GetSectionLocation({State.GetNetwork().GetTracks()[0].Id, 0}));
+	return FShieldRailTrackMask::GetIsSiteOnTrack(GetWorld(), OnTrack, FVector2D(100.0));
+}
+
 void UShieldRailPlayerTestSubsystem::LoseHQ()
 {
-	const FShieldRailTrack& Track = FindBase()->GetState().GetNetwork().GetTracks()[0];
-	const FTransform OnTrack(FindBase()->GetState().GetSectionLocation({Track.Id, 0}));
-	if (not FShieldRailTrackMask::GetIsSiteOnTrack(GetWorld(), OnTrack, FVector2D(100.0)))
+	// The match of the bays builds no depots, so it has no tracks.
+	const bool bHasTracks = not FParse::Param(FCommandLine::Get(), TEXT("ShieldRailBays"));
+	if (bHasTracks && not GetIsFirstTrackKeptFree())
 	{
 		Finish(false, TEXT("a defense fits on the rails"));
 		return;
@@ -929,13 +971,20 @@ void UShieldRailPlayerTestSubsystem::LoseHQ()
 void UShieldRailPlayerTestSubsystem::CheckLostHQ()
 {
 	const AShieldRailBase* Base = FindBase();
-	const bool bIsLost = IsValid(Base) && Base->GetState().GetIsHQLost() && not Base->GetState().GetCuts().IsEmpty();
+	const bool bNeedsCuts = not FParse::Param(FCommandLine::Get(), TEXT("ShieldRailBays"));
+	const bool bIsLost = IsValid(Base) && Base->GetState().GetIsHQLost() &&
+		(not bNeedsCuts || not Base->GetState().GetCuts().IsEmpty()) && GetAreBaysLost();
 	if (not bIsLost)
 	{
 		// The step limit ends the test when it never happens.
 		return;
 	}
 	UE_LOG(LogTemp, Display, TEXT("RTS_SHIELD_RAIL_PLAYER lost HQ, cut sections=%d"), Base->GetState().GetCuts().Num());
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShieldRailBays")))
+	{
+		Finish(true, TEXT("bays bought, used and lost with the HQ; the hatch fired"));
+		return;
+	}
 	Finish(bM_WasPathShown, bM_WasPathShown ? TEXT("every step") : TEXT("no path of a car was shown"));
 }
 

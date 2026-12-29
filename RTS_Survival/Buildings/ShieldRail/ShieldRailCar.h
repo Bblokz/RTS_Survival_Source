@@ -90,6 +90,7 @@ public:
 	const FShieldRailWay& GetRoute() const { return M_Route; }
 	double GetRouteDistance() const { return M_RouteDistance; }
 	double GetTopSpeed() const { return M_TopSpeed; }
+	double GetSpeed() const { return M_Speed; }
 	/** While stowed the turret holds its fire and the boom lies along the car, so that both fit through the door. */
 	void SetIsStowed(bool bIsStowed);
 	bool GetIsStowed() const { return bM_IsStowed; }

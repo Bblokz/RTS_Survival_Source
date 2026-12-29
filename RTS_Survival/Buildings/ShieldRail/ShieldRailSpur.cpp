@@ -124,16 +124,22 @@ bool ShieldRailSpur::GetCanBeReached(const FShieldRailNetwork& Network, const FS
 	{
 		Places.Add(GetCarPlace(Region));
 	}
-	if (Region.GetHasSecondSpur())
+	// The second one is laid only where the loop is near enough.
+	if (FindSecond(Network, Region) != nullptr)
 	{
 		const FVector2D Outward = FVector2D(1.0, 0.0).GetRotated(Region.YawDegrees + Region.SecondSpur.YawDegrees);
 		Places.Add(GetSecondInnerEnd(Region) + Outward * (Region.SecondSpur.Length - CarPlace));
 	}
+	// The track has to lead to the place itself, not only near it.
+	constexpr double SamePlace = 60.0;
 	const FShieldRailSpot Hall = ShieldRailExit::FindCarSpot(Network);
 	return not Hall.GetIsValid() || not Places.ContainsByPredicate([&Network, &Hall](const FVector2D& Place)
 	{
+		const FShieldRailSpot Spot = ShieldRailTravel::FindNearestSpot(Network, Place);
 		FShieldRailWay Way;
-		return not ShieldRailTravel::FindRoute(Network, Hall, ShieldRailTravel::FindNearestSpot(Network, Place), Way);
+		return not Spot.GetIsValid() ||
+			FVector2D::Distance(FVector2D(ShieldRailTravel::GetLocation(Network, Spot)), Place) > SamePlace ||
+			not ShieldRailTravel::FindRoute(Network, Hall, Spot, Way);
 	});
 }
 

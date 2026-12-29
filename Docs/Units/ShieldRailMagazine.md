@@ -74,3 +74,25 @@ A cart in the dead end is lost. The wreck goes when something is built there or 
 - Enemy: it has to buy the magazine and choose a kind (`EnemyRailBaseComponent`). The rest works for every player.
 - Co-op: the guest sees a shut magazine. It needs the phase and the kind of the magazine and the trays of the carts, which is a change of the protocol.
 - A danger circle in the preview, and another kind per gun.
+
+## Look (2026-12-29)
+
+`M_RailMag_Paint` is the paint of the magazine, the med bay, the repair bay and the four heavy guns. With the switch `Worn` off (default) it is the plain
+colour it always was: lamps and glowing parts use that. With `Worn` on it adds patches, sun-bleached paint, rust runs on walls, dust on flat faces, relief,
+and paint that is rubbed off at the edges down to steel (or stone).
+
+| What | How |
+|---|---|
+| Kind of surface | `Body` 1 = bare metal, `ChipMetal` 1 = steel under the paint, 0 = stone under it. Cloth: `Wear`, `Rim` and `RimTint` 0, relief `T_RailLook_Cloth_N` |
+| Relief | `ReliefMap`: `T_RailLook_Paint_N`, `_Armour_N` (welded plates with bolts), `_Concrete_N` (boards), `_Cloth_N`; all DirectX |
+| Wear | `T_RailLook_Paint_M`: chips, clouds, rust runs, scratches |
+| Camouflage | switch `UseColourMap` with `ColourMap` |
+
+**Edge data in the meshes.** `ue_edges.py` adds UV1 and UV2 (distance to the edges of the face, in widths of the worn rim) and UV3 (a random number per part);
+the 180 mm barrel and cradle also get UV4 (2 m mapping, switch `MetricUV`). Shape, UV0, colours, normals, slots and collision stay the same; the script checks that.
+Do not put `M_ShieldRail_Painted` of the other rail buildings on these meshes: it reads the same channels in metres.
+Three Katyusha meshes have no edge data (their double-sided parts would lose the back): their materials end in `_NoEdges` and have the switch `EdgeData` off.
+
+**A new import of a mesh removes the channels, and the import scripts put old parents back.** So after any import, as the last step, in `_AssetSource/ShieldRail/Look/bays/`:
+`job_apply.sh` (materials), `job_edges.sh` (edge data; set `EDGE_ONLY` to the mesh names), `ue_verify.py` (checks both in a fresh process).
+All through `run_locked.py`. Numbers of every material: `presets.py`; `preview.py` draws them without Unreal. Pictures: `shots.sh <folder>`.

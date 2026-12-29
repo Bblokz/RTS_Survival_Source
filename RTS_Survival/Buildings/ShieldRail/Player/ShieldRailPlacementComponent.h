@@ -14,6 +14,7 @@ class ACPPController;
 class AShieldRailGhost;
 class AShieldRailMarkers;
 class AShieldRailOutline;
+class AShieldRailWheelReachDecal;
 class UTrainerComponent;
 class UW_PlacementPanel;
 struct FShieldRailPlacementInfo;
@@ -79,6 +80,7 @@ public:
 	bool MapTest_GetFitsAt(const FVector& Cursor);
 	bool MapTest_GetIsIsland() const { return bM_IsIsland; }
 	const AShieldRailMarkers* MapTest_GetMarkers() const { return M_Markers; }
+	const AShieldRailWheelReachDecal* MapTest_GetReach() const { return M_Reach; }
 #endif
 
 protected:
@@ -96,6 +98,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AShieldRailOutline> M_Outline;
+
+	// Only while track is laid by hand.
+	UPROPERTY(Transient)
+	TObjectPtr<AShieldRailWheelReachDecal> M_Reach;
 
 	// The preview of a building that can come here: the material of the rail preview in green.
 	UPROPERTY(Transient)
@@ -161,6 +167,7 @@ private:
 	/** Starts a wagon in the roundhouse of a trainer, or gives its train an order. */
 	void OrderInRoundhouse(const UTrainerComponent* Trainer, EBuildingExpansionType Type) const;
 	void BuyCart(const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const;
+	void BuyWheelCart(const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const;
 	void BuyShellCart(AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const;
 
 	void SpawnHelpers();
@@ -168,6 +175,8 @@ private:
 	void UpdateGhost() const;
 	/** @brief Draws the plate or track in red while it cannot come there. */
 	void UpdateOutline() const;
+	/** @brief Marks where a bucket wheel cart can dig from the track as it will be, and from the track there is without a plan. */
+	void UpdateReach() const;
 	void UpdatePanel(float DeltaTime) const;
 	FShieldRailPlacementInfo MakeInfo() const;
 	TMap<ERTSResourceType, int32> GetTotalCosts() const;

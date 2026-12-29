@@ -19,6 +19,9 @@ param(
 	[string]$RailShots = '',
 	# ShieldRailPlayer: only the heavy guns that wait for their ammunition car.
 	[switch]$RailGuns,
+	# ShieldRailPlayer: only the two bays on the HQ and the soldiers in its hatch; with -RailBaysPlaceholder the bays may be without works.
+	[switch]$RailBays,
+	[switch]$RailBaysPlaceholder,
 	[string]$ShowcaseWallPush = '',
 	[string]$WallPlatformDesigns = '',
 	[string]$WallPlatformDifficulty = 'Brutal',
@@ -369,7 +372,7 @@ if ($Suite -eq 'Showcase') {
 if ($Suite -eq 'ShieldRailPlayer') {
 	$Log = Join-Path $Root "shieldrailplayer-$RailMap.log"
 	try {
-		Invoke-SkirmishTest "shieldrailplayer-$RailMap" (@('-game', '-ShieldRailPlayer', "-SkirmishRailMap=$RailMap") + $(if ($RailGuns) { @('-ShieldRailGuns') } else { @() }) + $(if ($RailShots) { @("-ShieldRailPlayerShots=$RailShots", '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1920', '-ResY=1080') } else { @('-nullrhi') })) "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
+		Invoke-SkirmishTest "shieldrailplayer-$RailMap" (@('-game', '-ShieldRailPlayer', "-SkirmishRailMap=$RailMap") + $(if ($RailGuns) { @('-ShieldRailGuns') } else { @() }) + $(if ($RailBays) { @('-ShieldRailBays') } else { @() }) + $(if ($RailBaysPlaceholder) { @('-ShieldRailBaysPlaceholder') } else { @() }) + $(if ($RailShots) { @("-ShieldRailPlayerShots=$RailShots", '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1920', '-ResY=1080') } else { @('-nullrhi') })) "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
 	} catch {
 		Write-Output "$_"
 	}
@@ -379,7 +382,7 @@ if ($Suite -eq 'ShieldRailPlayer') {
 if ($Suite -eq 'ShieldRails') {
 	$Log = Join-Path $Root "shieldrails-$RailMap.log"
 	try {
-		Invoke-SkirmishTest "shieldrails-$RailMap" @('-game', '-SkirmishShieldRails', "-SkirmishRailMap=$RailMap", "-SkirmishRailLeast=$RailLeast", "-SkirmishRailMayMiss=$RailMayMiss", '-LogCmds="LogSkirmishShieldRail Verbose"', '-nullrhi') "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
+		Invoke-SkirmishTest "shieldrails-$RailMap" (@('-game', '-SkirmishShieldRails', "-SkirmishRailMap=$RailMap", "-SkirmishRailLeast=$RailLeast", "-SkirmishRailMayMiss=$RailMayMiss", '-LogCmds="LogSkirmishShieldRail Verbose"', '-nullrhi') + $(if ($RailBaysPlaceholder) { @('-ShieldRailBaysPlaceholder') } else { @() })) "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
 	} catch {
 		Write-Output "$_"
 	}

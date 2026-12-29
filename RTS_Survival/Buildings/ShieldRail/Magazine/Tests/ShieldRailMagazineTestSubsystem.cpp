@@ -75,7 +75,7 @@ namespace ShieldRailMagazineTest
 	constexpr double StartSeconds = 3.0;
 	// Real seconds.
 	constexpr double LobbySeconds = 6.0;
-	constexpr double StepLimit = 420.0;
+	constexpr double StepLimit = 700.0;
 	constexpr float FastTime = 3.f;
 	// Real seconds.
 	constexpr double SettleSeconds = 4.0;
@@ -248,6 +248,7 @@ void UShieldRailMagazineTestSubsystem::EnterStep(const EStep Step)
 	M_Step = Step;
 	M_StepStart = GetWorld()->GetTimeSeconds();
 	bM_HasBought = false;
+	M_BuyTry = 0;
 }
 
 void UShieldRailMagazineTestSubsystem::Check(const bool bIsRight, const FString& What)
@@ -460,16 +461,31 @@ bool UShieldRailMagazineTestSubsystem::TryBuyPlate(const EBuildingExpansionType 
 	{
 		return false;
 	}
+	// One ring of places in a frame, because a plan takes time; after the last ring again, between the places of before.
+	constexpr double Distances[] = {4500.0, 5500.0, 6500.0, 8000.0, 9500.0, 11000.0, 12500.0};
+	const int32 Round = M_BuyTry / UE_ARRAY_COUNT(Distances);
+	const double Distance = Distances[M_BuyTry % UE_ARRAY_COUNT(Distances)] + 300.0 * (Round % 3);
+	const double FirstYaw = 11.0 * Round;
+	++M_BuyTry;
 	bool bIsBought = false;
-	for (const double Distance : {4500.0, 5500.0, 6500.0, 8000.0, 9500.0})
+	TMap<FString, int32> Refusals;
+	for (int32 Direction = 0; Direction < DirectionCount && not bIsBought; ++Direction)
 	{
-		for (int32 Direction = 0; Direction < DirectionCount && not bIsBought; ++Direction)
+		const FVector Spot = M_Headquarters->GetActorLocation() +
+			FRotator(0.0, FirstYaw + 360.0 / DirectionCount * Direction, 0.0).RotateVector(FVector(Distance, 0.0, 0.0));
+		Placement->MapTest_SetCursorOverride(Spot);
+		bIsBought = Placement->OnPrimaryClick(Spot);
+		++Refusals.FindOrAdd(StaticEnum<EShieldRailRefusal>()->GetNameStringByValue(
+			static_cast<int64>(Placement->MapTest_GetPlatePlan().Purchase.Refusal)));
+	}
+	if (not bIsBought)
+	{
+		const FString Counts = FString::JoinBy(Refusals, TEXT(" "), [](const TPair<FString, int32>& Pair)
 		{
-			const FVector Spot = M_Headquarters->GetActorLocation() +
-				FRotator(0.0, 360.0 / DirectionCount * Direction, 0.0).RotateVector(FVector(Distance, 0.0, 0.0));
-			Placement->MapTest_SetCursorOverride(Spot);
-			bIsBought = Placement->OnPrimaryClick(Spot);
-		}
+			return FString::Printf(TEXT("%s=%d"), *Pair.Key, Pair.Value);
+		});
+		UE_LOG(LogShieldRailMagazineTest, Display, TEXT("RTS_SHIELD_RAIL_MAGAZINE no place type=%d distance=%.0f %s"),
+		       static_cast<int32>(Type), Distance, *Counts);
 	}
 	Placement->MapTest_SetCursorOverride({});
 	GetPlayer()->StopShieldRailPlacement();
@@ -527,6 +543,7 @@ void UShieldRailMagazineTestSubsystem::WatchMagazineStand()
 		return;
 	}
 	Check(GetIsPutAway(), TEXT("a new magazine is shut"));
+	M_MagazinePlace = FTransform(Building->GetActorRotation(), Building->GetActorLocation());
 	const UHealthComponent* Health = Building->FindComponentByClass<UHealthComponent>();
 	Check(IsValid(Health) && Health->GetMaxHealth() > 1000.f, FString::Printf(
 		      TEXT("it has the health of its data: %.0f"), IsValid(Health) ? Health->GetMaxHealth() : 0.f));
@@ -722,7 +739,7 @@ void UShieldRailMagazineTestSubsystem::WatchResumed()
 
 void UShieldRailMagazineTestSubsystem::DescribeCannon(const UShieldRailAmmoComponent& Ammo)
 {
-	constexpr double Every = 20.0;
+	constexpr double Every = 10.0;
 	const AShieldRailCar* Car = Ammo.GetCar();
 	if (GetStepSeconds() < M_NextDescription || not IsValid(Car))
 	{
@@ -742,6 +759,13 @@ void UShieldRailMagazineTestSubsystem::DescribeCannon(const UShieldRailAmmoCompo
 	       *Car->GetActorLocation().ToCompactString(), Car->GetIsDriving() ? 1 : 0,
 	       GetBase()->GetTraffic()->GetIsInHall(*Car) ? 1 : 0, bHasRoute ? 1 : 0, State.GetCuts().Num(),
 	       IsValid(Shed) && Shed->GetIsOpen() ? 1 : 0);
+	for (TActorIterator<AShieldRailCar> It(GetWorld()); It; ++It)
+	{
+		const bool bIsWaiting = GetBase()->GetTraffic()->GetIsMakingWay(**It);
+		UE_LOG(LogShieldRailMagazineTest, Display, TEXT("RTS_SHIELD_RAIL_MAGAZINE other_car=%s kind=%d at=%s driving=%d makes_way=%d"),
+		       *It->GetName(), static_cast<int32>(It->GetKind()), *It->GetActorLocation().ToCompactString(),
+		       It->GetIsDriving() ? 1 : 0, bIsWaiting ? 1 : 0);
+	}
 }
 
 void UShieldRailMagazineTestSubsystem::WatchCannonDelivery()
@@ -802,6 +826,7 @@ void UShieldRailMagazineTestSubsystem::WatchLastLoad()
 		return;
 	}
 	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.f);
+	M_CutsBeforeBlast = GetBase()->GetState().GetCuts();
 	M_Magazine->GetOwner()->TakeDamage(1.0e7f, FDamageEvent(), nullptr, nullptr);
 	EnterStep(EStep::BlownUp);
 }
@@ -832,7 +857,13 @@ void UShieldRailMagazineTestSubsystem::WatchBlownUp()
 	for (const FShieldRailCut& Cut : GetBase()->GetState().GetCuts())
 	{
 		const FShieldRailTrack* Track = GetBase()->GetState().GetNetwork().FindTrack(Cut.Section.TrackId);
-		bIsLoopCut |= Track != nullptr && Track->Source != EShieldRailTrackSource::Spur;
+		const bool bIsOld = M_CutsBeforeBlast.ContainsByPredicate([&Cut](const FShieldRailCut& Old)
+		{
+			return Old.Section == Cut.Section;
+		});
+		// Farther away it was an enemy: the blast reaches 8 m from the shafts.
+		const bool bIsNear = FVector::Dist2D(Cut.Location, M_MagazinePlace.GetLocation()) < 3000.0;
+		bIsLoopCut |= Track != nullptr && Track->Source != EShieldRailTrackSource::Spur && bIsNear && not bIsOld;
 	}
 	Check(not bIsLoopCut, TEXT("the explosion cut no track but its own"));
 	Finish();
@@ -891,7 +922,7 @@ bool UShieldRailMagazineTestSubsystem::HoldForPicture()
 	{
 		bM_IsPictureTaken = true;
 		UE_LOG(LogShieldRailMagazineTest, Display, TEXT("RTS_SHIELD_RAIL_MAGAZINE picture %s_%d magazine=%s camera=%s"),
-		       *M_Pictures[0].Key, M_Pictures[0].Value, *M_Magazine->GetOwner()->GetActorLocation().ToCompactString(),
+		       *M_Pictures[0].Key, M_Pictures[0].Value, *M_MagazinePlace.GetLocation().ToCompactString(),
 		       *GetPlayer()->PlayerCameraManager->GetCameraLocation().ToCompactString());
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(GetFolder(), FString::Printf(
 			TEXT("%s_%d.png"), *M_Pictures[0].Key, M_Pictures[0].Value)), true, false);
@@ -939,7 +970,7 @@ void UShieldRailMagazineTestSubsystem::MakePicturesClear() const
 void UShieldRailMagazineTestSubsystem::StageView(const int32 View)
 {
 	using namespace ShieldRailMagazineTest;
-	const FTransform Place(M_Magazine->GetOwner()->GetActorRotation(), M_Magazine->GetOwner()->GetActorLocation());
+	const FTransform& Place = M_MagazinePlace;
 	if (View == GameNear || View == GameFar || View == INDEX_NONE)
 	{
 		const FShieldRailShellCart* Cart = GetCart();

@@ -55,6 +55,8 @@ namespace ShieldRailTravel
 		const TArray<FShieldRailObstacle>& KeptFree = {});
 	bool GetIsKeptFree(const TArray<FShieldRailObstacle>& Areas, const FVector2D& Point);
 	FVector GetLocation(const FShieldRailNetwork& Network, const FShieldRailSpot& Spot);
+	/** @return Where a car stands at a valid spot: level, in the direction of the track. */
+	FTransform GetPlace(const FShieldRailNetwork& Network, const FShieldRailSpot& Spot);
 	/** @return Places along all built track that is not cut, about so far apart, and none close to a junction. */
 	TArray<FShieldRailSpot> GetParkingSpots(
 		const FShieldRailNetwork& Network, double Spacing, const TArray<FShieldRailObstacle>& KeptFree = {});
