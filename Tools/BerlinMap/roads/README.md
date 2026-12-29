@@ -95,6 +95,39 @@ Every run starts from the ORIGINAL exports in `Saved/Berlin/roads/land_<TAG>/`, 
   landscape, retune these.
 - Rebuild only this, in a commandlet: `step_setts()`. It needs no mesh import and no map save.
 
+## Cobble depth (2026-12-29)
+
+- `MI_BerlinRoad_M_A`, `_D_A` and `_S_A` use a new master, `M_BerlinRoadCobble`: a copy of `M_BerlinRoad` with a 4 m
+  stone tile on the setts and a short parallax search that fades out between 12 and 24 m from the camera.
+- `M_BerlinRoad` is unchanged. Paris, Warsaw, Parts and Furn still use it.
+- **Trap:** `build_material()` and `step_setts()` in `rd_ue_build.py` set the old parent again, which removes the
+  cobbles without a warning. After running them, set the parent of the three instances back to `M_BerlinRoadCobble`
+  and save them; the cobble values stay in the instances.
+- Off again: switch `CobbleOn` off in an instance. That gives the old look at the old cost.
+- Gutters, rails, manhole covers and asphalt are protected by position (`CobbleLayout`, `CobbleHasRails`,
+  `CobbleHasCover`), so these instances fit only the Berlin road meshes.
+- Textures `T_Cobble_<Setts|Field>_<CA|NRH|H>` never stream (about 34 MB): the streamer cannot see the tiling.
+- Cost, RTX 4070, 2560x1440, road filling the screen: at most about 0.02 ms more than before.
+- Scripts: `cobbles/`. They ran from `Saved/CobbleDepth` (not in git) and still point there for textures and backups.
+
+## Landscape on the road edges (2026-12-29)
+
+- `M_BerlinRoadCobble` blends the outer edge of the road into the landscape colour from `RVT_Environment`, so the edge
+  follows whatever ground is painted beside it. Only the colour is read (one texture layer).
+- The distance to the edge is in vertex colour red: 0 on the outer edge, 1 from 4 m inward. Meshes without vertex
+  colours read as 1, so they show no blend.
+- Run order: `rd_plan.py`, `rd_edge.py`, `rd_fbx_blender.py`, then `import_meshes()`. Without `rd_edge.py` the import
+  still works, but the blend is gone.
+- Parameters: `EdgeWidthM` 1.5 (S_A 0.8), `EdgeDust` 0.25 (S_A 0.15), `EdgeStrength` 1. 2.4 m buried the pavements.
+- Off again: switch `EdgeBlendOn` off in an instance.
+- Cost, RTX 4070, 2560x1440, road filling the screen: about 0.05 ms at 45 m and 0.1 ms at 12 m.
+- Scripts: `cobbles/edge_*.py`.
+- `T_BerlinRoad_<D_A|M_A|S_A>_*` never stream. From 45 m the streamer asked for 64 to 128 px (S_A) and 256 to 512 px
+  (D_A, M_A) of 2048, which removed the wheel stains and turned the puddles into smooth white patches. This was not
+  caused by the edge blend: the old meshes have the same UV density.
+- Trap: editor pictures taken with `r.TextureStreaming 0` hide this. `edge_check.py` with `PLAY=1` checks it from the
+  player camera, `stream_read.py` prints the loaded sizes.
+
 ## Assets
 
 `/Game/RTS_Survival/Blueprints/Environment/Berlin/Roads/`: Textures, Meshes (Ger), Meshes_Coop, Decals,

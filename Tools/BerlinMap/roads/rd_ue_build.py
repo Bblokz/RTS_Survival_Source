@@ -104,6 +104,8 @@ def import_textures(keys=KEYS, sufs=("BC", "N", "M")):
             tex.set_editor_property("compression_settings", comp)
             tex.set_editor_property("srgb", srgb)
             tex.set_editor_property("lod_group", grp)
+            if k in ("D_A", "M_A", "S_A"):      # streamed at 64-512 px when zoomed out: stains and puddle stones vanish
+                tex.set_editor_property("never_stream", True)
             _save(tex)
     print("textures ok")
 
@@ -261,6 +263,7 @@ def import_meshes(filt=""):
         sm.auto_generate_collision = False
         sm.generate_lightmap_u_vs = False
         sm.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        sm.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE     # edge distance, rd_edge.py
         sm.build_nanite = True
         t = unreal.AssetImportTask()
         t.filename = fbx + "/" + fn

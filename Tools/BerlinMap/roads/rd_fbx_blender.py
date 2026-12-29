@@ -41,6 +41,10 @@ def build(name, path):
     lay = me.uv_layers.new(name="UVMap")
     luv = uv[f[:, ::-1].ravel()]
     lay.data.foreach_set("uv", np.stack([luv[:, 0], 1.0 - luv[:, 1]], 1).ravel())
+    if "c" in z.files:                       # rd_edge.py: red = distance to the road edge
+        col = np.ones((len(f) * 3, 4), np.float32)
+        col[:, 0] = z["c"][f[:, ::-1].ravel()]
+        me.color_attributes.new(name="Edge", type="FLOAT_COLOR", domain="CORNER").data.foreach_set("color", col.ravel())
     me.update(calc_edges=True)
     me.validate()
     if "slots" in z.files:
@@ -105,7 +109,7 @@ for fn in sorted(os.listdir(SRC)):
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.export_scene.fbx(filepath=os.path.join(DST, name + ".fbx"), use_selection=True, apply_unit_scale=True,
-                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_anim=False,
+                             mesh_smooth_type="FACE", colors_type="LINEAR", add_leaf_bones=False, bake_anim=False,
                              axis_forward="-Z", axis_up="Y")
     count += 1
 print("FBX_DONE", count)
