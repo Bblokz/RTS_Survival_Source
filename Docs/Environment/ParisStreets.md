@@ -34,6 +34,7 @@ The inside is for infantry only. The actor ticks only while the barricade moves.
 ## Changing a model
 1. Edit `generate_streets.py` or `generate_station.py`, run `gen.sh streets [Name]` or `gen.sh station`, look with `prev.sh`, run `validate_fbx.py`.
 2. Give the mesh a new suffix in `revision.json` (`{"SM_Paris_Bench": "_r2"}`); an FBX is never imported over an existing mesh.
+   Exception for a change of UVs only: `../ruinlook/kiosk_import.py` (burnt kiosk) replaces in place and saves only if bounds, slots, hulls, navigation and every LOD are the same.
 3. `run_script.sh streets_import.py` (it builds the Blueprints as well). It uses the Development editor, because a DLL without `AParisMetroStation` cannot save the station.
 4. The atlas stays fully loaded (`Never Stream`, 11 MB), so posters and signs are never blurred.
 5. Atlas: `compose_atlas.py`, then the import with `STREETS_FORCE=1`.

@@ -51,7 +51,7 @@ WANTED = [("base 1", -12800, 24300, 4200, 1), ("base 2", 13000, 18300, 5600, 2),
 # name, centre, height over the ground of the centre, half axes, yaw, birds, extra
 FLIGHTS = [("FlockPigeons", (13800, 3600), 1700, (3000, 2600), 0, 22, "round the Arc"), ("FlockPigeons", (-12700, 7700), 1450, (1900, 2300), 0, 22, "court of the Invalides"), ("FlockPigeons", (-12300, 28200), 1350, (2700, 2000), 20, 22, "square of base 1"),
            ("FlockPigeons", (13000, 23300), 1450, (2600, 1900), -15, 22, "square of base 2"), ("FlockPigeons", (-13800, 18300), 1900, (1000, 3000), 0, 22, "St-Germain"), ("FlockPigeons", (900, -3900), 1500, (2600, 1700), 10, 22, "wreck bridge"),
-           ("FlockPigeons", (10900, -11000), 1300, (1000, 1500), 0, 22, "Kleber"), ("FlockPigeons", (8000, -27600), 1500, (2600, 2200), 0, 22, "Harvest base"), ("FlockPigeons", (-3850, -20000), 1250, (1700, 1000), 8, 22, "Bir-Hakeim"),
+           ("FlockPigeons", (10900, -11000), 1300, (1000, 1500), 0, 22, "Kleber"), ("FlockPigeons", (8350, -28800), 1500, (900, 1500), 0, 22, "Harvest base"), ("FlockPigeons", (-3850, -20000), 1250, (1700, 1000), 8, 22, "Bir-Hakeim"),
            ("FlockRiver", (100, 11800), 1050, (1300, 3300), 2, 18, "along the Seine, Metro"), ("FlockRiver", (200, 20200), 1050, (1300, 3300), 2, 18, "along the Seine, east"), ("FlockRiver", (-2300, -15200), 1050, (1500, 3600), 14, 18, "along the Seine, west"),
            ("FlockPigeons", (-16700, -4000), 1250, (1200, 1200), 0, 22, "lawn of the Champ de Mars"), ("FlockStork", (-16500, -4200), 1700, (850, 850), 0, 2, "over the Champ de Mars"), ("FlockStork", (-600, 12900), 1500, (850, 850), 0, 2, "over the river, Metro")]
 SPOTS = [("TowerIron", (-8300, -5000), 1500, "iron of the Tower"), ("NaveWind", (-15900, 8000), 700, "broken nave of the Invalides"), ("BridgeWind", (600, -4400), -100, "under the wreck bridge"), ("BridgeWind", (-3850, -20000), -100, "under Bir-Hakeim"),
@@ -64,7 +64,16 @@ def seg(p, a, b):
 
 
 # Building ground of the Soviet base (coordinator, 26 Dec): centre and size in metres; 2.6 m more all round stay free.
-SOVIET_YARDS = [(4.0, -291.5, 48, 43), (108.8, -329.8, 36, 36), (37.0, -236.5, 23, 42), (105.0, -258.0, 22, 21), (76.0, -329.5, 21, 24), (75.8, -246.3, 26, 13)]
+SOVIET_YARDS = [(48.5, -278.5, 42.7, 47.7), (112.0, -330.0, 36.2, 35.8), (49.0, -327.0, 23.0, 41.7), (50.0, -239.5, 24.0, 21.0), (97.5, -254.5, 21.5, 21.2), (11.0, -307.0, 26.0, 13.2),
+                (114.4, -287.6, 35.6, 37.7), (85.0, -326.0, 10.6, 20.0), (73.0, -326.0, 10.6, 20.0)]      # Saved/Paris/mission/base_ground/terrain_order.md, 26 Dec 01:50
+
+
+def yard_tall():
+    """Heights (cm) of these buildings, in the same order, measured by req_yardheights.py."""
+    t = json.load(open(SAVED + "yard_heights.json")); return [t[n] for n in ("refinery", "research", "airdrop", "fuel", "crane", "mortar", "factory", "barracks", "barracks")]
+
+
+YARD_TALL = yard_tall()
 
 
 # how far a piece really reaches from its middle, cm (from the mesh, with its size on the map); the search radius of some kinds is smaller
@@ -75,8 +84,12 @@ def in_yard(x, y, radius):
     return any(math.hypot(max(abs(x / 100 - a) - w / 2, 0), max(abs(y / 100 - b) - h / 2, 0)) * 100 < radius + 260.0 for a, b, w, h in SOVIET_YARDS)
 
 
+# where terrain puts the loose pieces it takes out of the building ground (cm): 6 m round each stay free
+NEW_STORES = [(7040, -24060), (2900, -34050), (1780, -29250), (13600, -33100), (16270, -33850), (17500, -33800), (18760, -33800), (1900, -28450)]
+
+
 def allowed(layout, x, y, radius):
-    return (not in_yard(x, y, radius) and all(math.hypot(x - a, y - b) > r + radius for a, b, r in ZONES) and all(seg((x, y), a, b) > w / 2 + radius for a, b, w in LANES)
+    return (not in_yard(x, y, radius) and all(math.hypot(x - a, y - b) > 600.0 + radius for a, b in NEW_STORES) and all(math.hypot(x - a, y - b) > r + radius for a, b, r in ZONES) and all(seg((x, y), a, b) > w / 2 + radius for a, b, w in LANES)
             and P.off_roads(layout, x, y, radius + 40.0) and all(math.hypot(x - a, y - b) > radius + r + 300 for a, b, r in KEEP) and abs(x) < 23500 and abs(y) < 35500)
 
 
@@ -108,6 +121,15 @@ def open_rays(x, y, tall=450.0):
     return all(clear(SUN_LINE, up, 0.0) for up in (tall * 0.5, tall)) and all(clear(CAMERA_LINE, up, side) for up in (40.0, tall * 0.5, tall) for side in (-60.0, 60.0))
 
 
+SEEN = {"PennantLine": 380.0, "Parachute": 480.0}      # wide things and their half width: a chimney wall hid one of each from the camera (pictures of 26 Dec 06:07)
+
+
+def seen(x, y, half):
+    """Does the game camera see it from side to side? At least 5 of 6 real rays, 0.8 and 2.2 m over the ground."""
+    z = P.ground(x, y); z = height(x, y) if z is None else z
+    return sum(P.ray((x + s, y, z + up), (x + s, y + CAMERA_LINE[1] * 9000.0, z + up + CAMERA_LINE[2] * 9000.0)) is None for s in (-half, 0.0, half) for up in (80.0, 220.0)) >= 5
+
+
 IN_LIGHT = ("LiveCable", "StationClock", "LampCluster")
 # Street things stand at the kerb, at most this far (cm) from the free strip of the road. Before, some stood in ruined courts, thin and grey in the ground fog, where nobody could see them.
 AT_KERB = {"LampCluster": 450.0, "LiveCable": 750.0}
@@ -134,7 +156,7 @@ def old_places():
 
 
 def passes(layout, kind, x, y, radius):
-    return (allowed(layout, x, y, radius) and not in_yard(x, y, REACH.get(kind, radius)) and not fire_near(x, y, radius) and (kind not in IN_LIGHT or free_line(x, y, *SUN_LINE) and free_line(x, y, *CAMERA_LINE) and open_rays(x, y)) and (kind not in AT_KERB or walls_around(x, y) < 3))
+    return (allowed(layout, x, y, radius) and not in_yard(x, y, REACH.get(kind, radius)) and not fire_near(x, y, radius) and (kind not in IN_LIGHT or free_line(x, y, *SUN_LINE) and free_line(x, y, *CAMERA_LINE) and open_rays(x, y)) and (kind not in SEEN or seen(x, y, SEEN[kind])) and (kind not in AT_KERB or walls_around(x, y) < 3))
 
 
 def place_ground(layout):
@@ -158,10 +180,11 @@ def place_ground(layout):
             if kind in IN_LIGHT: spots = [q for q in spots if free_line(q[0], q[1], *SUN_LINE) and free_line(q[0], q[1], *CAMERA_LINE)]      # not in deep shadow, not behind a house
             if kind in AT_KERB:      # at the kerb first, then any other open place
                 spots.sort(key=lambda q: P.off_roads(layout, q[0], q[1], radius + 40.0 + AT_KERB[kind]))
+            if kind in SEEN: spots = [q for q in spots if seen(q[0], q[1], SEEN[kind])]
             if kind in IN_LIGHT:
                 clear = [q for q in spots if open_rays(q[0], q[1])]; print("rays", kind, number, why, "| spots", len(spots), "really open", len(clear), "" if clear else "| NONE, kept the weaker rule"); spots = clear or spots
             if not spots and kind in IN_LIGHT: P.skip(kind, why + ": no free sunny spot that the camera sees"); continue
-            wide = lambda: [(px, py, yaw) for px, py in spiral(x, y, 3500.0) if math.hypot(px - x, py - y) > 2150.0 and allowed(layout, px, py, radius) and not in_yard(px, py, REACH.get(kind, radius)) and not fire_near(px, py, radius) and walls_around(px, py) < 3 and free_line(px, py, *CAMERA_LINE) and all(math.hypot(px - a, py - b) > radius + c + 300 for a, b, c in hold.values())]
+            wide = lambda: [(px, py, yaw) for px, py in spiral(x, y, 3500.0) if math.hypot(px - x, py - y) > 2150.0 and allowed(layout, px, py, radius) and not in_yard(px, py, REACH.get(kind, radius)) and not fire_near(px, py, radius) and walls_around(px, py) < 3 and free_line(px, py, *CAMERA_LINE) and (kind not in SEEN or seen(px, py, SEEN[kind])) and all(math.hypot(px - a, py - b) > radius + c + 300 for a, b, c in hold.values())]
             if not spots and kind in WIDER: spots = wide()[:260]
             if not spots: P.skip(kind, why + ": only roads, bases or crowns there"); continue
             a = P.on_ground(kind, spots, radius, why, 0.0, slope)
@@ -449,6 +472,8 @@ def clear_path(centre, axes, yaw, band):
             a, b = axes[0] + k * band, axes[1] + k * band; x = centre[0] + a * math.cos(t) * math.cos(q) - b * math.sin(t) * math.sin(q); y = centre[1] + a * math.cos(t) * math.sin(q) + b * math.sin(t) * math.cos(q)
             top = max(top, height(x, y), height(x + 150, y), height(x - 150, y), height(x, y + 150), height(x, y - 150))
             if math.hypot(x - TOWER[0], y - TOWER[1]) < TOWER[2]: top = max(top, TOWER[3])
+            for (c, d, w, h), tall in zip(SOVIET_YARDS, YARD_TALL):      # the Soviet base is not on the map yet, but the enemy builds it
+                if abs(x / 100 - c) < w / 2 + 1.5 and abs(y / 100 - d) < h / 2 + 1.5: top = max(top, tall)
     return top
 
 

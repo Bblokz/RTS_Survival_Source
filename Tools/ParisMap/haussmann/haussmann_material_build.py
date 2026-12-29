@@ -101,6 +101,9 @@ B.Graph.texture = texture
 if os.environ.get('MAT_MODE') == 'textures':          # new pictures only, the materials stay as they are
     B.import_textures()
 elif os.environ.get('MAT_MODE', 'all') != 'stats':
+    # M_ParisRuin is the parent of the Warsaw house materials, and MI_ParisRuin_* on the map belong to M_ParisRuinRelief (ruinlook/look_material_build.py)
+    if os.environ.get('MAT_OLD') != '1':
+        raise RuntimeError('this rebuilds the old flat look and Warsaw\'s parent material: use ruinlook/look_material_build.py, or MAT_OLD=1')
     master(B.import_textures())
     instances()
     holes()

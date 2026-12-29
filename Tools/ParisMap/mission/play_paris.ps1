@@ -15,7 +15,13 @@ param(
 	[string]$DrawnExtra = '',
 	# The sound system runs on both sides, and every change of the battle music goes into both logs.
 	# Nothing is heard: -deterministicaudio keeps the games away from the speakers.
-	[switch]$Sound
+	[switch]$Sound,
+	# The guest leaves this often and comes back, each time after four more houses are wholly down on its screen (URuinFallProbe).
+	# That probe runs on the guest only: on the host it would shoot at the ruins and end the match. The guest then has no test of its own,
+	# because the test of a guest who came back ends its game.
+	[ValidateRange(0,2)][int]$GuestLeaves = 0,
+	[string]$HostExtra = '',
+	[string]$GuestExtra = ''
 )
 $ErrorActionPreference = 'Stop'
 $Root = 'D:\UE5Projects\RTS_Survival'
@@ -39,12 +45,16 @@ $FreeGB = [int]((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB)
 if (-not $Owner -and $FreeGB -lt $NeededGB) { Write-Output "Only $FreeGB GB of memory to give, $NeededGB needed: not started"; exit 75 }
 $Directory = Join-Path $Root "Saved\Paris\mission\play\$(Get-Date -Format 'MMdd_HHmmss')_$Case"
 New-Item -ItemType Directory -Force -Path $Directory | Out-Null
-if ($Case -eq 'Long') { $Minutes = 58 }
+if ($Case -eq 'Long') { $Minutes = 84 }
 if ($Case -eq 'Nest') { $Minutes = 26 }
 if ($Case -eq 'NestTimes') { $Minutes = 32 }
 if ($Case -eq 'Swallow') { $Minutes = 40 }
 if ($Case -eq 'Artery') { $Minutes = 45 }
-if ($Case -ne 'Play') { $Shared += "-RTSParisTest=$Case" }
+$HostOnly = @(); $GuestOnly = @()
+if ($GuestLeaves) { $HostOnly += "-RTSParisTest=$Case"; $GuestOnly += '-RTSRuinFall=Match', "-RTSRuinFallLeaves=$GuestLeaves" }
+elseif ($Case -ne 'Play') { $Shared += "-RTSParisTest=$Case" }
+if ($HostExtra) { $HostOnly += $HostExtra }
+if ($GuestExtra) { $GuestOnly += $GuestExtra }
 if ($Map -eq 'test') { $Shared += '-RTSParisTestMap' }
 if (-not $Draw) { $Shared += '-nullrhi' }
 if ($Extra) { $Shared += $Extra }
@@ -80,19 +90,25 @@ function Test-Log([string]$Side, [string]$Pattern) {
 }
 $Stop = 'match start refused|Fatal error|Assertion failed|Unhandled Exception'
 $Games = @()
+$HasLeft = $false
 $Deadline = [datetime]::UtcNow.AddMinutes($Minutes)
 try {
-	$Games += Start-ParisGame 'host' @('-BerlinHost', '-WinX=0')
+	$Games += Start-ParisGame 'host' (@('-BerlinHost', '-WinX=0') + $HostOnly)
 	while (-not (Test-Log 'host' "BERLIN_READY run=$Run")) {
 		if ($Games[0].HasExited -or [datetime]::UtcNow -gt $Deadline) { throw "The lobby did not open. See $Directory" }
 		Start-Sleep -Milliseconds 500
 	}
-	$Games += Start-ParisGame 'guest' (@('-BerlinGuest', '-WinX=1290') + $(if ($Owner) { '-nosound' } else { @() }))
+	$Games += Start-ParisGame 'guest' (@('-BerlinGuest', '-WinX=1290') + $(if ($Owner) { '-nosound' } else { @() }) + $GuestOnly)
 	while ([datetime]::UtcNow -lt $Deadline -and ($Games | Where-Object { -not $_.HasExited })) {
-		if ((Test-Log 'host' $Stop) -or (Test-Log 'guest' $Stop)) { Start-Sleep -Seconds 6; break }
+		if (-not $HasLeft -and $GuestLeaves) { $HasLeft = Test-Log 'guest' 'RUINFALL LEAVES' }
+		# From then on nothing on the guest's side ends the match: a return may fail, and after 180 s the host takes over its units and plays on.
+		if ($HasLeft) { if ($Games[0].HasExited -or (Test-Log 'host' 'Fatal error|Assertion failed|Unhandled Exception')) { Start-Sleep -Seconds 6; break } }
+		elseif ((Test-Log 'host' $Stop) -or (Test-Log 'guest' $Stop)) { Start-Sleep -Seconds 6; break }
+		# Written from outside when a test match no longer moves (Saved/Paris/mission/stall_watch.py).
+		if (Test-Path -LiteralPath "$Directory\stall.flag") { Write-Output "STALLED: $(Get-Content -LiteralPath "$Directory\stall.flag")"; break }
 		if ($Blind -and $Case -eq 'Play' -and ($Games | Where-Object { $_.HasExited })) { break }
 		# A game needs minutes to close by itself; the verdicts are all that was wanted.
-		if ($Case -ne 'Play' -and (Test-Log 'host' 'RTS_PARIS_TEST RESULT') -and (Test-Log 'guest' 'RTS_PARIS_TEST RESULT')) { Start-Sleep -Seconds $(if ($Draw) { 50 } else { 12 }); break }
+		if ($Case -ne 'Play' -and (Test-Log 'host' 'RTS_PARIS_TEST RESULT') -and ($GuestLeaves -or (Test-Log 'guest' 'RTS_PARIS_TEST RESULT'))) { Start-Sleep -Seconds $(if ($Draw) { 50 } else { 12 }); break }
 		Start-Sleep -Seconds 1
 	}
 } finally {
@@ -104,6 +120,6 @@ if ($Case -eq 'Play') { exit 0 }
 $Lines = Select-String -Path "$Directory\*.log" -Pattern 'RTS_PARIS_TEST|RTS_PARIS_LONG|RTS_PARIS killed|match start refused|Fatal error|Assertion failed|Coop Paris:' |
 	ForEach-Object { "$($_.Filename): $($_.Line -replace '^\[[^\]]*\]\[[^\]]*\]')" }
 $Lines | Select-Object -First 400 | ForEach-Object { Write-Output $_ }
-$Passed = (Test-Log 'host' 'RTS_PARIS_TEST RESULT PASS') -and (Test-Log 'guest' 'RTS_PARIS_TEST RESULT PASS')
+$Passed = (Test-Log 'host' 'RTS_PARIS_TEST RESULT PASS') -and ($GuestLeaves -or (Test-Log 'guest' 'RTS_PARIS_TEST RESULT PASS'))
 Write-Output "RESULT $(if ($Passed) { 'PASS' } else { 'FAIL' }) $Directory"
 exit $(if ($Passed) { 0 } else { 1 })

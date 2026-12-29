@@ -125,15 +125,17 @@ bool FCoopParisYardPlacesTest::RunTest(const FString&)
 		{
 			continue;
 		}
-		TestTrue(Name + TEXT(": its type"), Class->GetDefaultObject<ABuildingExpansion>()->GetBuildingExpansionType() == Place.Type);
 		const int32 InOrder = BuildOrder.Find(Place.Type);
 		TestTrue(Name + TEXT(": the planner wants it, in this order"), InOrder > LastInOrder);
 		LastInOrder = InOrder;
-		FRegexMatcher Recipe(FRegexPattern(FString::Printf(TEXT("TEXT\\(\"%s\"\\),\\s*(\\d+),\\s*([\\d.]+)f"), Place.Asset)), Planner);
+		FRegexMatcher Recipe(FRegexPattern(FString::Printf(TEXT("EBxp::(\\w+),\\s*TEXT\\(\"%s\"\\),\\s*(\\d+),\\s*([\\d.]+)f"), Place.Asset)), Planner);
 		if (TestTrue(Name + TEXT(": the planner has a recipe"), Recipe.FindNext()))
 		{
-			TestEqual(Name + TEXT(": price of the planner"), Place.Cost, FCString::Atoi(*Recipe.GetCaptureGroup(1)));
-			TestEqual(Name + TEXT(": time of the planner"), Place.Seconds, FCString::Atof(*Recipe.GetCaptureGroup(2)));
+			// The Blueprint sets its type only in BeginPlay, so the recipe is asked.
+			TestEqual(Name + TEXT(": type of the planner"), StaticEnum<EBxp>()->GetNameStringByValue(static_cast<int64>(Place.Type)),
+			          Recipe.GetCaptureGroup(1));
+			TestEqual(Name + TEXT(": price of the planner"), Place.Cost, FCString::Atoi(*Recipe.GetCaptureGroup(2)));
+			TestEqual(Name + TEXT(": time of the planner"), Place.Seconds, FCString::Atof(*Recipe.GetCaptureGroup(3)));
 		}
 	}
 	return true;

@@ -16,8 +16,9 @@ namespace CoopParisCuesPrivate
 		TEXT("/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/DataAssets/DA_CoopParis_Cues.DA_CoopParis_Cues");
 
 	constexpr bool Once = true;
+	constexpr bool Patient = true;
 
-	// Priorities and pauses of Tools/ParisMap/cinema/lines.json. Columns: first line, variants, priority, pause, once.
+	// Priorities and pauses of Tools/ParisMap/cinema/lines.json. Columns: first line, variants, priority, pause, once, patient.
 	constexpr FCoopParisLineGroup Groups[] = {
 		{1, 1, 2, 0, Once},
 		{2, 2, 2, 30}, {4, 2, 2, 30}, {6, 2, 2, 30},
@@ -30,7 +31,9 @@ namespace CoopParisCuesPrivate
 		{36, 1, 1, 0, Once}, {37, 1, 1, 0, Once}, {38, 1, 1, 0, Once},
 		{39, 2, 1}, {41, 2, 1}, {43, 2, 1},
 		{45, 2, 1}, {47, 2, 1}, {49, 2, 1},
-		{51, 1, 2, 0, Once}, {52, 1, 2, 0, Once},
+		{51, 1, 2, 0, Once},
+		// FCoopParisRootAdvice decides how often. In a fight others speak all the time, and without it the units die.
+		{52, 1, 2, 0, not Once, Patient},
 		{53, 2, 2, 120}, {55, 2, 2, 120}, {57, 2, 2, 120},
 		{59, 1, 1, 0, Once}, {60, 1, 3, 0, Once}, {61, 1, 3, 0, Once}, {62, 1, 3, 0, Once}, {63, 1, 4, 0, Once},
 		{64, 2, 2}, {66, 2, 2}, {68, 2, 2},

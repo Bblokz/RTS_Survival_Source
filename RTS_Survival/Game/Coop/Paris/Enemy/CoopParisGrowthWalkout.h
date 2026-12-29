@@ -10,7 +10,10 @@ class UCoopParisCrownKeeper;
 class UPurpleDeathGrowthSubsystem;
 struct FCoopParisEnemyPlaces;
 
-/** @brief Sends Soviet units that stand idle in Purple Death growth out of it, except those that fight for a crown. */
+/**
+ * @brief Sends Soviet units out of Purple Death growth: those that stand idle in it, and every vehicle that it would soon take,
+ * also one that fights for a crown. The crown keeper sends that one back when it has arrived outside.
+ */
 struct FCoopParisGrowthWalkout
 {
 	/**
@@ -22,6 +25,9 @@ struct FCoopParisGrowthWalkout
 	 */
 	void Step(const ACoopParisEnemyController& Controller, const UCoopParisCrownKeeper& Keeper, uint8 Nests,
 	          const FCoopParisEnemyPlaces& Places);
+
+	/** @return Whether the growth has gone so far with this unit that it must drive out now, whatever it was doing. */
+	static bool GetIsNearlyTaken(const AActor& Unit);
 
 private:
 	bool TryWalkOut(AActor& Unit, const UPurpleDeathGrowthSubsystem& Growth, uint8 Nests,

@@ -61,6 +61,9 @@ def place():
     pc.without_graphics()
     pc.open_map()
     before = census()
+    sys.path.insert(0, pc.ROOT + "Source/Tools/ParisMap/light3")
+    import light_apply                                       # "Violet dusk": the placement makes my fires new and removes the three shaft lights, so B is put on again
+    dusk = light_apply.live()
     json.dump(others(), open(NOTE.replace("applied_", "others_"), "w"))
     r = atmo_place.run()
     now = census()
@@ -68,8 +71,13 @@ def place():
         raise RuntimeError("other actors changed: %d -> %d" % (before["other"], now["other"]))
     if now["mine"] != sum(r["count"].values()) or now["hosts"] != now["spots"] or len(now["hosts"]) != len(r["fires"]) + sum(s["bound"] for s in r["smoke"]):
         raise RuntimeError("placement is not complete: %s" % now)
-    if len(r["fires"]) != len(atmo_place.FIRES) or len(r["smoke"]) != 65:
-        raise RuntimeError("PARATMO STOP: %d fires and %d smokes instead of %d and 65" % (len(r["fires"]), len(r["smoke"]), len(atmo_place.FIRES)))
+    if len(r["fires"]) != len(atmo_place.FIRES) or len(r["smoke"]) != atmo_place.smokes_wanted():
+        raise RuntimeError("PARATMO STOP: %d fires and %d smokes instead of %d and %d" % (len(r["fires"]), len(r["smoke"]), len(atmo_place.FIRES), atmo_place.smokes_wanted()))
+    if dusk:
+        light_apply.apply()
+        if light_apply.faults():
+            raise RuntimeError("PARATMO STOP: the light B is not complete: %s" % light_apply.faults())
+        now = census()
     json.dump(now, open(NOTE, "w"), indent=1)
     say("notes", r["report"] or "none")
     say("placed", now)

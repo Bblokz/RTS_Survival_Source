@@ -20,6 +20,9 @@ struct FCoopParisNestRow
 	int64 BurstAt = 0;
 	UPROPERTY()
 	uint8 HealthPercent = CoopParis::UnknownPercent;
+	// Standing root spines, which protect the nest; none while the growth is not dangerous.
+	UPROPERTY()
+	uint8 Roots = 0;
 
 	bool operator==(const FCoopParisNestRow&) const = default;
 };

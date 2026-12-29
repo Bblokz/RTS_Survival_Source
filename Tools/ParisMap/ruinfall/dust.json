@@ -1,0 +1,14 @@
+{
+ "crack_puff": {
+  "system": "NS_ParisRuinDust_Crack",
+  "scale": 1.0
+ },
+ "fall_veil": {
+  "system": "NS_ParisRuinDust_Veil",
+  "scale": 1.0
+ },
+ "impact_cloud": {
+  "system": "NS_ParisRuinDust_Bank",
+  "scale": 1.0
+ }
+}

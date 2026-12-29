@@ -358,19 +358,32 @@ void FCoopParisSpeech::StepNestWarnings(const FCoopParisSnapshot& Snapshot)
 	}
 }
 
+void FCoopParisSpeech::StepRootAdvice(const FCoopParisSpeechFacts& Facts)
+{
+	const FCoopParisSnapshot& Snapshot = *Facts.Snapshot;
+	const uint8 Fighters = M_RootAdvice.Step(M_Now, Snapshot.Nests, Facts.NestHitters);
+	if (Fighters != 0)
+	{
+		Speak(ECoopParisLine::NestHowTo, Fighters);
+	}
+	const auto GetIsDead = [](const FCoopParisNestRow& Nest) { return Nest.Phase == ECoopParisNestPhase::Dead; };
+	const uint8 Untold = M_RootAdvice.GetUntold();
+	if (Untold != 0 && GetIsDue(Facts.TurnOverAt, CoopParisSpeechPrivate::HowToDelaySeconds)
+		&& not MakeArrayView(Snapshot.Nests).ContainsByPredicate(GetIsDead))
+	{
+		Speak(ECoopParisLine::NestHowTo, Untold);
+		M_RootAdvice.NoteTold(Untold, M_Now);
+	}
+}
+
 void FCoopParisSpeech::StepGrowth(const FCoopParisSpeechFacts& Facts)
 {
 	using namespace CoopParisSpeechPrivate;
-	const auto GetIsDead = [](const FCoopParisNestRow& Nest) { return Nest.Phase == ECoopParisNestPhase::Dead; };
 	if (GetIsDue(Facts.TurnOverAt, DecisionDelaySeconds) && Facts.Snapshot->Phase == ECoopParisPhase::Crowns)
 	{
 		Speak(ECoopParisLine::TurnDecision);
 	}
-	if (GetIsDue(Facts.TurnOverAt, HowToDelaySeconds)
-		&& not MakeArrayView(Facts.Snapshot->Nests).ContainsByPredicate(GetIsDead))
-	{
-		Speak(ECoopParisLine::NestHowTo);
-	}
+	StepRootAdvice(Facts);
 	if (Facts.bHasLostInfantryToGrowth)
 	{
 		Speak(ECoopParisLine::FirstInfantryLost);

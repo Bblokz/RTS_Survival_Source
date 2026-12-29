@@ -47,7 +47,7 @@ tags = [(str(t), a.get_actor_label()) for a in pc.all_actors() for t in a.tags i
 hosts, spots = {t[9:] for t, _ in tags if t.startswith("SpotHost_")}, {t[7:] for t, _ in tags if t.startswith("SpotOf_")}
 fires = [a for a in pc.all_actors() if a.get_actor_label().startswith("PAR_ATMO_Fire_")]
 want = {"PARATMO_" + f["key"] for f in r["fires"]} | {"PARATMO_" + s["name"] for s in r["smoke"] if s["bound"]}
-say("new houses", "ok" if len(mine()) == sum(r["count"].values()) and hosts == spots == want and len(r["fires"]) == 14 and len(r["smoke"]) == 65 and all(a.get_attach_parent_actor() for a in fires) else "FAIL",
+say("new houses", "ok" if len(mine()) == sum(r["count"].values()) and hosts == spots == want and len(r["fires"]) == 14 and len(r["smoke"]) == atmo_place.smokes_wanted() and all(a.get_attach_parent_actor() for a in fires) else "FAIL",
     "actors", len(mine()), r["count"], "removed", r["removed"], "hosts", len(hosts), "bound", sorted(h for h in hosts if "Smoke" in h))
 say("notes", r["report"] or "none")
 for s in r["smoke"] + [dict(name=f["key"], by=f["host"], x=f["flames"][0][0], y=f["flames"][0][1], z=f["flames"][0][2]) for f in r["fires"]]:

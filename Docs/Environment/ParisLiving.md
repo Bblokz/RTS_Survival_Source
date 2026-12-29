@@ -77,7 +77,8 @@ More moving parts, birds and sound, so that every usual view has something in mo
 - **Own stork** (`SM_PAR_LIV2_StorkFlight`, made by `ParisLiving2/generate_paris_stork.py`, imported by step `stork` of `living2_build.py`): the shared stork has straight
   wings 3.2 m wide, and its beat only goes up and down, which our camera cannot see. This one is 2.3 m wide, folds the hand on each upstroke (4 beats, then 3.6 s glide).
 - **Lamps and cables:** never in a ruined court (walls of 2 m on three of four sides within 16 m), at the kerb where there is room, 1.3 and 1.25 times as big.
-  Real rays check that the sun reaches them and that the camera sees foot and top; the 2 m height grid alone misses thin walls.
+  Real rays check that the sun reaches them and that the camera sees foot and top; the 2 m height grid alone misses thin walls. Pennant lines and parachutes must be seen by the camera from side to side.
+- **Soviet base:** ground pieces stay out of the places where the enemy builds (`SOVIET_YARDS`), and birds fly over or past the finished buildings (`yard_heights.json`).
 - **Trap:** a material set on `BirdInstances` of a flock Blueprint's default object looks right in the editor but was not in the saved file: the engine drops the materials of a component without a mesh. Set `static_mesh` first.
   `living2_build.py` (`dress`) now reads the saved file back.
 - **Falling houses:** a `CITY_` house that dies sinks, but the host tag removes its pieces only 8 s later. `ParisMap/tie_to_houses.py` attaches the pieces
@@ -87,6 +88,8 @@ More moving parts, birds and sound, so that every usual view has something in mo
 - **Fog of war:** a see-through material must be drawn in the pass "Before DOF", otherwise it shines through never-seen ground.
   `fogproof_build.py` makes such copies of the street litter and of the barrel fire, and the placement puts them on the
   `PAR_LIVING_Litter` and `PAR_LIVING_FireBarrel` actors. After a new terrain build, place this set again.
+- The blown paper in `NS_PAR_LIV2_StreetLitter` is old grey-beige newspaper and its ash flakes are dark (`litter_colour.py`, 26 Dec 21:57);
+  Berlin's white paper shone in the dusk light. `fogproof_build.py` sets the same colours when it makes the copy again.
 
 Build: `living2_build.py` and `fogproof_build.py` through `run_headless.sh`. Try on a copy: `round.sh`, or `place_real.sh rehearse`.
 Real map: `place_real.sh map-is-free`; it replaces only `PAR_LIV2_*` and makes a backup first. Pictures: `both_shots.sh`.

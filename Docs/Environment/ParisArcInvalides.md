@@ -33,8 +33,10 @@ in, so an instance was not possible). Vertex colour: R soot, G lost facing, B du
 2. Models: run `gen_arc.py` and `gen_invalides.py` in
    `D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/ParisArcInvalides/` with Blender, then
    `validate_arcinvalides.py`. `preview.py` renders game-camera pictures.
+   After the Invalides props: `blender -b SM_Paris_Inv_Props.blend --python statue_uv.py -- <FBX folder> --save`. It lays the picture flat on
+   every triangle of the columns and statues; without it the picture is drawn out up to 2 to 1.
 3. Import: `run_locked.py ue <owner> --debuggame -- sh Source/Tools/ParisMap/arcinvalides/pai_ue.sh <log>`. Part runs:
-   `PAI_STEPS=materials`, `metals`, `meshes` or `blueprints`; one mesh: `PAI_ONLY=ArcDeTriomphe`. Saves fail (error 32)
+   `PAI_STEPS=materials`, `metals`, `meshes` or `blueprints`; some meshes: `PAI_ONLY=ArcDeTriomphe,Inv_Statue` (parts of names). Saves fail (error 32)
    while another editor has the mesh loaded: check for `PAI RESULT OK` and run it again.
 4. Test: `run_locked.py gpu <owner> --debuggame -- sh .../pai_test.sh <log>` (pictures, navigation, holes, zero health).
    Without pictures, in the `ue` lane: add `PAI_PICS=0 PAI_ARGS=-nullrhi`.

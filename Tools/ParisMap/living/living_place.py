@@ -142,6 +142,11 @@ def blocked(x, y, z, radius, height=250.0):
 
 
 # ---- spawning -----------------------------------------------------------------------------------------------------------
+def can_fall(host):
+    """Only what can fall takes its pieces along. The landmarks never die (living2/landmark_health.py); Tower, bridges, quays and the houses at the map edge have no health."""
+    return isinstance(host, unreal.DestructableEnvActor) and not host.get_actor_label().startswith(("PAR_ARCINV_", "PAR_LANDMARKS_"))
+
+
 def spawn(kind, x, y, z, yaw=0.0, host=None, pitch=0.0, roll=0.0, why="", near=None):
     if kind not in CLASSES:
         CLASSES[kind] = unreal.EditorAssetLibrary.load_blueprint_class(HOME + kind)
@@ -153,7 +158,7 @@ def spawn(kind, x, y, z, yaw=0.0, host=None, pitch=0.0, roll=0.0, why="", near=N
     actor.set_actor_location_and_rotation(location, rotation, False, True)
     actor.set_actor_label("%s%s_%02d" % (PREFIX, kind, n))
     actor.set_folder_path(FOLDER)
-    if host is not None:
+    if host is not None and can_fall(host):
         key = "%s%s_%02d" % (KEY, kind, n)
         host.set_editor_property("tags", list(host.get_editor_property("tags")) + ["SpotHost_" + key])
         actor.set_editor_property("tags", ["SpotOf_" + key])

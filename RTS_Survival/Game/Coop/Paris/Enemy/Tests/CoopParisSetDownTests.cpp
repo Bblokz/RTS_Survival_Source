@@ -5,6 +5,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RTS_Survival/Game/Coop/Paris/Enemy/CoopParisSetDown.h"
 
+#include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
+
 namespace CoopParisSetDownTestsPrivate
 {
 	constexpr auto Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;

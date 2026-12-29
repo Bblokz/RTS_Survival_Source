@@ -131,7 +131,7 @@ At 0% the break film plays, so there is no line for it.
 | 49 | `Paris_NestOpen_Tower_A` | Second or third nest bursts at Tower (the first one has the film). | A nest has opened behind the Tower! | same | 3.9 | 1 | per nest |
 | 50 | `Paris_NestOpen_Tower_B` | Second or third nest bursts at Tower (the first one has the film). | It is out! Behind ze Tower, und it is spreading! | It is out! Behind the Tower, and it is spreading! | 4.9 | 1 | per nest |
 | 51 | `Paris_Turn_Decision` | Turn film over or skipped (+3 s). | If we stop, Harvest takes the crowns back. If we go on, more of it wakes up. We go on, und we kill it. | If we stop, Harvest takes the crowns back. If we go on, more of it wakes up. We go on, and we kill it. | 9.5 | 2 | once |
-| 52 | `Paris_Nest_HowTo` | 20 s after the turn film, no nest killed yet. | Shells und fire push it back. Shoot your way to ze shaft, und kill the nest inside. | Shells and fire push it back. Shoot your way to the shaft, and kill the nest inside. | 7.2 | 2 | once |
+| 52 | `Paris_Nest_HowTo` | 20 s after the turn film, no nest killed yet; and when a player's units hurt a nest with two or more roots, to that player: once per nest, again after 25 s if no root fell. | Shells und fire push it back. If ze nest has roots, cut them first, then kill it. | Shells and fire push it back. If the nest has roots, cut them first, then kill it. | 7.2 | 2, first among these, waits up to 30 s | 25 s, at most 4 per player |
 | 53 | `Paris_GrowthNear_Arc_A` | Growth front within 15 m of the Arc de Triomphe circle, crown not swallowed. | The growth is close to ze Arc. Stop it, or we lose the crown. | The growth is close to the Arc. Stop it, or we lose the crown. | 6.2 | 2 | 120 s |
 | 54 | `Paris_GrowthNear_Arc_B` | Growth front within 15 m of the Arc de Triomphe circle, crown not swallowed. | The growth is coming up to the Arc, Kommandant. | same | 4.6 | 2 | 120 s |
 | 55 | `Paris_GrowthNear_Invalides_A` | Growth front within 15 m of the Les Invalides circle, crown not swallowed. | The growth is close to Les Invalides. Stop it, or we lose the crown. | same | 6.2 | 2 | 120 s |
@@ -229,6 +229,8 @@ The design already lists the unburned city, the quarantine, the fall of the Towe
 6. The Burrowers in the metro are French and German survivors who have been down there for thirty years. They ate the rats, their
    door is stuck, and they heard something breathing under the Tower.
 7. There is a west road out of the city that Harvest uses to leave.
+8. A nest can have roots that protect it. Line 52 (`Paris_Nest_HowTo`) was changed for this on 26 December; it used to say "Shoot
+   your way to the shaft, and kill the nest inside".
 
 ## Recording sheet
 
@@ -311,7 +313,7 @@ Nothing was recorded. Folder for the finished files: `AAAGerMissions/Paris/`, on
 |   | `Paris_NestOpen_Tower_A` | urgent | A nest has opened behind the Tower! |
 |   | `Paris_NestOpen_Tower_B` | urgent | It is out! Behind ze Tower, und it is spreading! |
 |   | `Paris_Turn_Decision` | decided | If we stop, Harvest takes the crowns back. If we go on, more of it wakes up. We go on, und we kill it. |
-|   | `Paris_Nest_HowTo` | plain | Shells und fire push it back. Shoot your way to ze shaft, und kill the nest inside. |
+|   | `Paris_Nest_HowTo` | plain (**changed 26 Dec, not approved yet**) | Shells und fire push it back. If ze nest has roots, cut them first, then kill it. |
 |   | `Paris_GrowthNear_Arc_A` | plain | The growth is close to ze Arc. Stop it, or we lose the crown. |
 |   | `Paris_GrowthNear_Arc_B` | plain | The growth is coming up to the Arc, Kommandant. |
 |   | `Paris_GrowthNear_Invalides_A` | plain | The growth is close to Les Invalides. Stop it, or we lose the crown. |

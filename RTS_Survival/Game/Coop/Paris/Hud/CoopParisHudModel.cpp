@@ -128,7 +128,11 @@ namespace CoopParisHudModelPrivate
 		{
 			return Authored;
 		}
-		const FText HowTo = LOCTEXT("NestHowTo", "Shoot your way to the shaft. Explosions and fire push the growth back.");
+		FText HowTo = LOCTEXT("NestHowTo", "Shoot your way to the shaft. Explosions and fire push the growth back.");
+		if (Nest.Roots > 0)
+		{
+			HowTo = AddLine(HowTo, FText::Format(LOCTEXT("NestRoots", "Its roots protect it. Cut them first: {0} left"), Nest.Roots));
+		}
 		const FText Health = FText::Format(LOCTEXT("NestHealth", "Nest: {0}%"), Nest.HealthPercent);
 		return {FText::Format(LOCTEXT("NestAlive", "Kill the nest at {0}"), Place),
 			Nest.HealthPercent == CoopParis::UnknownPercent ? HowTo : AddLine(HowTo, Health)};

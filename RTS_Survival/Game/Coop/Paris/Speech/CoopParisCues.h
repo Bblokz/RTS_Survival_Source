@@ -81,6 +81,8 @@ struct FCoopParisLineGroup
 	// Shortest pause before the group speaks again; zero means none.
 	uint16 PauseSeconds = 0;
 	bool bIsOnce = false;
+	// Goes before the others of its priority and waits longer for its turn, but cuts nobody off.
+	bool bIsPatient = false;
 };
 
 namespace CoopParisCues

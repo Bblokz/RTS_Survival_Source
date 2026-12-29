@@ -34,6 +34,8 @@ struct FCoopParisEnemyView
 	int32 NestsOpened = 0;
 	// Players that hold fewer than two crowns are left some air.
 	int32 PlayerCrowns = 0;
+	// The players have held two crowns before: the race for the hold is on.
+	bool bHasHoldFallen = false;
 };
 
 /** @brief The Soviet player of Coop_Paris: a Harvest base that keeps the three crowns garrisoned and takes them back. */
@@ -70,6 +72,15 @@ public:
 
 	/** @return How many fresh units may come now. None after the headquarters is lost or while the army is full. */
 	int32 GetFreePlaces() const;
+
+	/**
+	 * @brief The answer to a crown that is spared: a raid on the base of the player who holds it, so that the other one is
+	 * free to win a crown back.
+	 * @return False when nobody left; a usual raid on that base is under way or due then, or no unit is free.
+	 */
+	bool TrySendRaidInstead(ECoopParisCrown Spared);
+
+	const FCoopParisRaids& GetRaids() const { return M_Raids; }
 
 	/** For the callback of the spawner. */
 	void OnRaiderCalledIn(int32 Bank, AActor& Unit);

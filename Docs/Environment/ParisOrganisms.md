@@ -30,6 +30,11 @@ Vertex colour: R swell weight, G vessel, B occlusion, A growth order (0 root, 1 
 the second shape in metres. Unreal stores V as 1 - v and its Y is Blender's -Y; the material turns both back.
 Instanced growth: custom data 0 = `GrowIn` (give it 1), custom data 1 = `Wither`. The small pieces share one texture.
 
+**Wet copies (Paris):** `M_PD_OrganismWet` is `M_PD_Organism` with the surface of `Functions/MF_PD_Skin`; `MI_PD_<body>Wet` are copies of the
+instances. Same parameters. Bone is asked for by the instance (`BoneFromAlpha` 1), because a mask texture without alpha reads as 1 and turns
+the whole body white. `BeatGlow` (0 = off) lets the beat run
+along the vessels as light: 0.6 on the root cords. When `MF_PD_Skin` is built again its input and output nodes must stay, or every material that calls it loses its wires.
+
 ## Collision and sockets
 Convex hulls on the bodies, artery pieces, stump, weak spot and boil. None on flaps, plates, bud and small pieces. Hulls
 do not follow `Morph` or the beat. The navmesh effect is the actor's choice.

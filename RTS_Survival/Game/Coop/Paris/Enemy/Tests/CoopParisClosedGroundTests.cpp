@@ -63,14 +63,60 @@ namespace CoopParisClosedGroundTestsPrivate
 		return SkirmishSiteChecks::IsSiteClear(World, Site, Half, {});
 	}
 
+	/** @return Whether two upright boxes overlap, seen from above. */
+	bool GetOverlaps(const FTransform& Site, const FVector2D& Half, const UBoxComponent& Part)
+	{
+		const FVector Extent = Part.GetScaledBoxExtent();
+		const FVector Sides[] = {Site.GetUnitAxis(EAxis::X), Site.GetUnitAxis(EAxis::Y), Part.GetComponentTransform().GetUnitAxis(EAxis::X),
+		                         Part.GetComponentTransform().GetUnitAxis(EAxis::Y)};
+		const FVector Between = Part.GetComponentLocation() - Site.GetLocation();
+		for (const FVector& Axis : Sides)
+		{
+			const double Reach = Half.X * FMath::Abs(Sides[0] | Axis) + Half.Y * FMath::Abs(Sides[1] | Axis)
+				+ Extent.X * FMath::Abs(Sides[2] | Axis) + Extent.Y * FMath::Abs(Sides[3] | Axis);
+			if (FMath::Abs(Between | Axis) >= Reach)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** @return Whether a building with this footprint stands on ground that a house closes, asked of the houses themselves. */
 	bool GetIsOnHouse(const FBaseWorld& World, const FTransform& Site, const FVector2D& Half)
 	{
-		constexpr double Tall = 2000.0;
-		const FCollisionShape Shape = FCollisionShape::MakeBox(FVector(Half, Tall));
-		FCollisionObjectQueryParams Destructible;
-		Destructible.AddObjectTypesToQuery(ECC_Destructible);
-		return World.World->OverlapAnyTestByObjectType(Site.GetLocation(), Site.GetRotation(), Destructible, Shape);
+		// Not a query of the world: most house meshes answer none before the match begins. RTS.ParisMap.BaseYard asks the real map.
+		for (const ADestructableEnvActor* const House : World.Actors)
+		{
+			TInlineComponentArray<UBoxComponent*> Parts(House);
+			for (const UBoxComponent* const Part : Parts)
+			{
+				const TSubclassOf<UNavAreaBase> Area = Part->GetDesiredAreaClass();
+				if (Area && Area->IsChildOf<UNavArea_Null>() && GetOverlaps(Site, Half, *Part))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** @brief Swaps a block for two halves, as URuinSectionComponent::SplitNavigation makes one for each section. */
+	void AddHalves(UWorld& World, const UBoxComponent& Old, TArray<UBoxComponent*>& OutHalves)
+	{
+		const FVector Extent = Old.GetUnscaledBoxExtent();
+		for (const double Side : {-0.5, 0.5})
+		{
+			UBoxComponent* const Half = NewObject<UBoxComponent>(Old.GetOwner(), NAME_None, RF_Transient);
+			Half->SetBoxExtent(Extent * FVector(0.5, 1.0, 1.0), false);
+			Half->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Half->SetCanEverAffectNavigation(true);
+			Half->bDynamicObstacle = true;
+			Half->SetAreaClassOverride(UNavArea_Null::StaticClass());
+			Half->SetWorldTransform(FTransform(FVector(Extent.X * Side, 0.0, 0.0)) * Old.GetComponentTransform());
+			Half->RegisterComponentWithWorld(&World);
+			OutHalves.Add(Half);
+		}
 	}
 
 	FTransform GetDropFieldSite(const FPlace& Place)
@@ -156,6 +202,52 @@ bool FCoopParisClosedGroundTest::RunTest(const FString&)
 		TestTrue(FString(Sizes[Index].Name) + TEXT(": the base keeps sites"), After.Free > 0);
 	}
 	AddInfo(FString::Printf(TEXT("all sizes: %d free sites before, %d now"), FreeBefore, FreeAfter));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisClosedGroundSectionsTest, "RTS.Coop.Paris.Enemy.ClosedGroundOfSections", CoopParisClosedGroundTestsPrivate::Flags)
+bool FCoopParisClosedGroundSectionsTest::RunTest(const FString&)
+{
+	using namespace CoopParisClosedGroundTestsPrivate;
+	const FBaseWorld World;
+	FCoopParisClosedGround Ground;
+	Ground.Start(*World.World);
+	const int32 All = Ground.GetCount();
+	Ground.Step();
+	TestEqual(TEXT("nothing changes while nothing falls"), Ground.GetCount(), All);
+	const TInlineComponentArray<UBoxComponent*> Parts(World.Actors[0]);
+	TArray<UBoxComponent*> Halves;
+	int32 Blocks = 0;
+	for (UBoxComponent* const Old : Parts)
+	{
+		if (not Old->bDynamicObstacle || not Old->CanEverAffectNavigation())
+		{
+			continue;
+		}
+		++Blocks;
+		AddHalves(*World.World, *Old, Halves);
+		Old->DestroyComponent();
+	}
+	if (not TestTrue(TEXT("the first house has a block"), Blocks > 0))
+	{
+		return false;
+	}
+	const FVector2D Small(20.0, 20.0);
+	const FTransform Place(Halves[0]->GetComponentLocation());
+	Ground.Step();
+	TestEqual(TEXT("the first fall gives no ground back"), Ground.GetCount(), All);
+	Halves[0]->DestroyComponent();
+	Ground.Step();
+	TestFalse(TEXT("no site on a house that has lost one section"), GetIsClear(*World.World, Place, Small));
+	for (UBoxComponent* const Half : Halves)
+	{
+		if (IsValid(Half))
+		{
+			Half->DestroyComponent();
+		}
+	}
+	Ground.Step();
+	TestEqual(TEXT("the ground is free after the last section"), Ground.GetCount(), All - Blocks);
 	return true;
 }
 

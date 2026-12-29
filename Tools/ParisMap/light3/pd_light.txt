@@ -1,0 +1,10 @@
+0.2 exec PARLIGHT_START
+0.3 danger 1
+0.4 exec RTS.PurpleDevour.KeepNests
+0.4 exec RTS.PurpleDevour.KeepVehicles
+90 nest Nest_Arc 16200 -2700 9000 150
+90.1 exec PARLIGHT_NEST
+150 spine 1 17700 -2700
+150 spine 2 14200 -3700
+150 spine 3 17900 -1400
+152.8 exec PARLIGHT_SPINES

@@ -74,7 +74,7 @@ namespace CoopParisMatchTestPrivate
 	{
 		constexpr double Long = 420.0;
 		constexpr double Normal = 150.0;
-		constexpr double WholeMatch = 3000.0;
+		constexpr double WholeMatch = 4500.0;
 		// The units first have to drive there and find it.
 		constexpr double NestFight = 900.0;
 		constexpr double NestTimes = 1300.0;
@@ -368,6 +368,10 @@ void UCoopParisMatchTest::Tick(const float DeltaTime)
 		M_Bots.Step(*GetWorld(), *M_Director, DeltaTime);
 		const FCoopParisMap& Map = M_Director->GetMap();
 		M_GroundWatch.Step(*GetWorld(), CoopParisSovietUnits::GetGate(Map.SovietBase, Map.GetCrownLocation(ECoopParisCrown::Tower)), Now);
+	}
+	if (Step == ECoopParisTestStep::PlayLong && GetIsHost() && not M_Director->GetFilms()->GetHoldsScreens())
+	{
+		HelpToTheEnd(Now);
 	}
 	if (Step == ECoopParisTestStep::TimeNest && GetIsHost() && not M_Director->GetFilms()->GetHoldsScreens())
 	{
@@ -703,6 +707,45 @@ void UCoopParisMatchTest::KillArteries() const
 	{
 		Growth->KillGrowth(CoopParis::ArteryId(CoopParis::CrownAt(Index)));
 	}
+}
+
+void UCoopParisMatchTest::HelpToTheEnd(const double Now)
+{
+	static const bool bShowsEnd = FParse::Param(FCommandLine::Get(), TEXT("RTSParisShowsEnd"));
+	const FCoopParisSnapshot& Snapshot = GetSnapshot();
+	if (not bShowsEnd || Snapshot.Result != ECoopParisResult::Running)
+	{
+		return;
+	}
+	const double Seconds = Now - M_StepSeconds;
+	if (Snapshot.Phase == ECoopParisPhase::Crowns)
+	{
+		HelpAgainstHold(Seconds);
+	}
+	if (not bM_HasHelpedHeart && M_Help.GetHelpsAgainstHeart(Seconds) && Snapshot.Phase == ECoopParisPhase::MotherNest)
+	{
+		bM_HasHelpedHeart = true;
+		UE_LOG(LogCoopParisTest, Display, TEXT("RTS_PARIS_TEST HELPED heart=%d arteries=%d after=%.0f"), Snapshot.HeartPercent, Snapshot.LivingArteries, Seconds);
+		KillArteries();
+		GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>()->KillGrowth(CoopParis::HeartId());
+	}
+}
+
+void UCoopParisMatchTest::HelpAgainstHold(const double Seconds)
+{
+	const float Ceiling = M_Help.GetHoldCeiling(Seconds);
+	const float Hold = GetSnapshot().Hold;
+	const bool bIsNewStep = Ceiling < M_LastCeiling;
+	M_LastCeiling = Ceiling;
+	if (not bIsNewStep || Hold <= Ceiling)
+	{
+		return;
+	}
+	// A point more than needed, so that rounding never leaves the nest asleep.
+	constexpr double Spare = 1.0;
+	UE_LOG(LogCoopParisTest, Display, TEXT("RTS_PARIS_TEST HELPED hold=%.3f to=%.2f after=%.0f"), Hold, Ceiling, Seconds);
+	FCoopParisHost* const Host = M_Director->GetHost();
+	Host->DrainHold((Hold - Ceiling) * Host->GetRules().GetTuning().Hold + Spare);
 }
 
 void UCoopParisMatchTest::DestroyGuestHeadquarters() const

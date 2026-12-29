@@ -75,6 +75,11 @@ bool FCoopParisHudStageTextTest::RunTest(const FString&)
 	Snapshot.Nests[1].HealthPercent = 80;
 	TestTrue(TEXT("Known health"),
 		Make(ECoopParisStage::NestSecond, Snapshot).Description.ToString().EndsWith(TEXT("Nest: 80%")));
+	TestFalse(TEXT("A nest without roots does not name them"),
+		Make(ECoopParisStage::NestSecond, Snapshot).Description.ToString().Contains(TEXT("roots")));
+	Snapshot.Nests[1].Roots = 3;
+	TestTrue(TEXT("Standing roots"),
+		Make(ECoopParisStage::NestSecond, Snapshot).Description.ToString().Contains(TEXT("Cut them first: 3 left")));
 	Snapshot.Nests[0] = {ECoopParisNestPhase::Dead, ECoopParisCrown::Tower, 0, 0};
 	TestEqual(TEXT("Dead"), Make(ECoopParisStage::NestFirst, Snapshot).Description.ToString(), FString(TEXT("The Tower is clear.")));
 	Snapshot.Metro = ECoopParisMetroState::Opening;
@@ -211,6 +216,44 @@ bool FCoopParisHudCrownNewsTest::RunTest(const FString&)
 	Snapshot.Swallowed = 0;
 	Snapshot.PlayerFlags = Arc | Tower;
 	TestEqual(TEXT("Taken back"), static_cast<int32>(News.GetLost(Snapshot, 4000)), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisHudRootsLineTest, "RTS.Coop.Paris.Hud.RootsLineWaits", CoopParisHudTests::Flags)
+bool FCoopParisHudRootsLineTest::RunTest(const FString&)
+{
+	using namespace CoopParisHudTests;
+	constexpr uint16 Roots = 52;
+	constexpr bool Speaking = true;
+	// The cold mortar's warning speaks from 0 to 14 s; it does not come from this queue.
+	FCoopParisCueQueue Queue;
+	Queue.Receive({MakeCue(2, 1, 1000), MakeCue(Roots, 2, 2000)}, 2000, 1, Speaking);
+	TestFalse(TEXT("The mortar's warning is not cut off"), Queue.Take(2000, Speaking, false).IsSet());
+	TestFalse(TEXT("Nor later"), Queue.Take(13900, Speaking, false).IsSet());
+	TestEqual(TEXT("Then the roots, which waited 12 s"), static_cast<int32>(Queue.Take(14000, false, false).Get(0)), 52);
+	Queue.Receive({MakeCue(Roots, 3, 27000)}, 27000, 1, false);
+	TestFalse(TEXT("No reminder right after it"), Queue.Take(27000, false, false).IsSet());
+	Queue.Receive({MakeCue(Roots, 4, 40000)}, 40000, 1, false);
+	TestEqual(TEXT("A later one is heard"), static_cast<int32>(Queue.Take(40000, false, false).Get(0)), 52);
+
+	FCoopParisCueQueue Order;
+	Order.Receive({MakeCue(2, 1, 0), MakeCue(39, 2, 0), MakeCue(Roots, 3, 0)}, 0, 1, Speaking);
+	TestEqual(TEXT("Urgent ones first"), static_cast<int32>(Order.Take(100, false, false).Get(0)), 39);
+	TestEqual(TEXT("Then the roots"), static_cast<int32>(Order.Take(200, false, false).Get(0)), 52);
+	TestEqual(TEXT("Then the ordinary ones"), static_cast<int32>(Order.Take(300, false, false).Get(0)), 2);
+
+	FCoopParisCueQueue Twice;
+	Twice.Receive({MakeCue(Roots, 1, 0)}, 0, 1, Speaking);
+	Twice.Receive({MakeCue(Roots, 2, 25000)}, 25000, 1, Speaking);
+	TestEqual(TEXT("Its reminder renews it"), static_cast<int32>(Twice.Take(50000, false, false).Get(0)), 52);
+	TestFalse(TEXT("And is not said again"), Twice.Take(50100, false, false).IsSet());
+
+	FCoopParisCueQueue Late;
+	Late.Receive({MakeCue(Roots, 1, 0), MakeCue(Roots, 2, 0)}, 0, 1, Speaking);
+	TestFalse(TEXT("Too late after 30 s"), Late.Take(30100, false, false).IsSet());
+	Late.Receive({MakeCue(Roots, 3, 31000)}, 31000, 1, Speaking);
+	Late.Forget(Roots);
+	TestFalse(TEXT("Left out once no nest has roots"), Late.Take(32000, false, false).IsSet());
 	return true;
 }
 

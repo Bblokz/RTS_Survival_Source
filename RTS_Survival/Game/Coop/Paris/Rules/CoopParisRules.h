@@ -17,6 +17,10 @@ struct FCoopParisTuning
 	int64 WarningMs = 30000;
 	// Nests never burst closer together than this, however fast the hold falls.
 	int64 SpacingMs = 60000;
+	// Off by default. Points per second for two crowns when one of them only counts because its nest has been open too long.
+	bool bDrainsBesideOldNest = false;
+	int64 OldNestMs = 240000;
+	double LossBesideOldNest = 0.5;
 };
 
 /** What the host sees at one moment. Masks hold a bit per ECoopParisCrown. */
@@ -105,6 +109,10 @@ public:
 
 private:
 	void StepHold(const FCoopParisFacts& Facts, int64 PassedMs);
+	/** @return Points per second for the crowns of the players now. */
+	double FindLoss(const FCoopParisFacts& Facts) const;
+	/** @return Overgrown crowns whose nest has lived so long that the players would wait for ever. */
+	uint8 GetCrownsOfOldNests(int64 Now) const;
 	void StepNests(const FCoopParisFacts& Facts, TArray<FCoopParisOrder>& OutOrders);
 	void ScheduleNests(int64 Now);
 	void Warn(FCoopParisNest& Nest, TArray<FCoopParisOrder>& OutOrders);

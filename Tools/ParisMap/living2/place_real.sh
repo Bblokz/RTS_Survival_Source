@@ -1,5 +1,5 @@
 #!/bin/bash
-# place_real.sh map-is-free   ONE command: puts the second living set on the real Coop_Paris, saves it, reads it back fresh and checks it.
+# place_real.sh map-is-free <md5 of the agreed file>   ONE command: puts the second living set on the real Coop_Paris, saves it, reads it back fresh and checks it.
 # ONLY after the orchestrator wrote "the map is free for you"; without the word map-is-free it does nothing.
 # Safe to run again: it replaces only PAR_LIV2_ actors. The map is backed up in Saved/Paris/map_backups/ first.
 # place_real.sh rehearse [ue|gpu]   (ue = without the graphics card, the default) the same steps on a private copy (TMP_Paris_rehearsal, deleted at the end); the real map is only read.
@@ -8,7 +8,9 @@
 R=D:/UE5Projects/RTS_Survival; S=$R/Source/Tools/ParisMap/living2; O=$R/Saved/Paris/living2/logs; mkdir -p $O
 REAL=$R/Content/RTS_Survival/Maps/COOP/Coop_Paris.umap
 case "$1" in
-  map-is-free) W=real; KIND=map; FILE=$REAL; export LIV2_MAP=/Game/RTS_Survival/Maps/COOP/Coop_Paris;;
+  map-is-free) export LIV2_MD5=$(echo "$2" | tr A-Z a-z); [ ${#LIV2_MD5} = 32 ] || { echo "STOP: give the md5 of the agreed map file: place_real.sh map-is-free <md5>"; exit 1; }
+     [ "$(md5sum "$REAL" | cut -c1-32)" = "$LIV2_MD5" ] || { echo "STOP: Coop_Paris has another md5: $(md5sum "$REAL" | cut -c1-32)"; exit 1; }
+     W=real; KIND=map; FILE=$REAL; export LIV2_MAP=/Game/RTS_Survival/Maps/COOP/Coop_Paris;;
   rehearse) W=rehearse; KIND=${2:-ue}; FILE=$R/Content/RTS_Survival/Blueprints/Environment/Paris/Living2/TMP_Paris_rehearsal.umap
      export LIV2_MAP=/Game/RTS_Survival/Blueprints/Environment/Paris/Living2/TMP_Paris_rehearsal; cp "${LIV2_FROM:-$REAL}" "$FILE" || exit 1; L2=$R/Saved/Paris/living2; KEEP=$L2/before_rehearsal; mkdir -p $KEEP
      LISTS="placed2.json survey.json heights.f32 heights_who.i32 others_before.json air_before_save.json air_after_load.json"      # a trial must not replace the lists of the real map

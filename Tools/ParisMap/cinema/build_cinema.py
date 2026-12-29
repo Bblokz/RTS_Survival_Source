@@ -113,6 +113,11 @@ def film_tables(shots, lines):
     return out
 
 
+def mark(row):
+    """Words that changed after the owner last saw them; take "changed" out of lines.json once they are approved."""
+    return f" (**{row['changed']}**)" if row.get("changed") else ""
+
+
 def line_tables(lines):
     out = {"films": ["| Id | Line | Speaker (portrait) | Film | Spoken text | Subtitle | s |", "|---|---|---|---|---|---|---|"]}
     for row in lines["filmLines"]:
@@ -129,7 +134,7 @@ def line_tables(lines):
         left = [row for row in left if row not in rows]
         table = ["| Id | Line | Trigger | Spoken text | Subtitle | s | Prio | Repeat |", "|---|---|---|---|---|---|---|---|"]
         for row in rows:
-            repeat = "once" if row["oncePerMatch"] else (f"{row['cooldownSeconds']} s" if row["cooldownSeconds"] else "per nest")
+            repeat = "once" if row["oncePerMatch"] else (f"{row['cooldownSeconds']} s" if row["cooldownSeconds"] else "-" if row["group"] == "Paris_Surge" else "per nest")
             who = "" if row["speaker"] == "Advisor" else f"**{row['speaker']}.** "
             to = "" if row["audience"] == "both" else f" *Heard by: {row['audience']}.*"
             clean = english(row)
@@ -142,7 +147,7 @@ def line_tables(lines):
         rows = [row for row in lines["filmLines"] + lines["entries"] if row["speaker"] == speaker]
         sheet += [f"### {speaker}: {len(rows)} lines, about {sum(row['seconds'] for row in rows) / 60:.1f} minutes", "",
                   "| Done | File | Tone | Text to record |", "|---|---|---|---|"]
-        sheet += [f"| {'x' if row['recorded'] else ' '} | `{row['name']}` | {row['tone'] or 'plain'} | {cell(row['spoken'])} |" for row in rows] + [""]
+        sheet += [f"| {'x' if row['recorded'] else ' '} | `{row['name']}` | {row['tone'] or 'plain'}{mark(row)} | {cell(row['spoken'])} |" for row in rows] + [""]
     out["sheet"] = sheet
     return {key: "\n".join(value).strip() for key, value in out.items()}
 

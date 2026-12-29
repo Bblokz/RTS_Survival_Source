@@ -250,6 +250,42 @@ bool FCoopParisDefeatTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisOldNestTest, "RTS.Coop.Paris.Rules.OldNest", CoopParisRulesTestsPrivate::Flags)
+
+bool FCoopParisOldNestTest::RunTest(const FString& Parameters)
+{
+	using namespace CoopParisRulesTestsPrivate;
+	for (const bool bIsOn : {false, true})
+	{
+		FCoopParisTuning Tuning;
+		Tuning.bDrainsBesideOldNest = bIsOn;
+		FMatch Match;
+		Match.Rules = FCoopParisRules(Tuning);
+		Match.Run(0.25);
+		Match.Facts.PlayerFlags = Arc | Invalides;
+		// Down to 75 percent, and through the warning.
+		Match.Run(231.0);
+		const FCoopParisNest& Nest = Match.Rules.GetNest(0);
+		TestEqual(TEXT("The first nest is open"), Nest.Phase, ECoopParisNestPhase::Alive);
+		Match.Facts.Swallowed = CoopParis::Bit(Nest.Crown);
+		Match.Run(200.0);
+		TestEqual(TEXT("One crown is not enough"), Match.Rules.GetLoss(), 0.0);
+		Match.Run(60.0);
+		TestEqual(TEXT("The way out opens only when it is on"), Match.Rules.GetLoss(), bIsOn ? 0.5 : 0.0);
+		Match.Facts.PlayerFlags = Arc | Invalides | Tower;
+		Match.Run(1.0);
+		TestEqual(TEXT("Two free crowns count in full"), Match.Rules.GetLoss(), 1.0);
+		Match.Facts.PlayerFlags = CoopParis::Bit(Nest.Crown);
+		Match.Run(1.0);
+		TestEqual(TEXT("The overgrown crown alone is not enough"), Match.Rules.GetLoss(), 0.0);
+		Match.Facts.PlayerFlags = Arc | Invalides;
+		Match.Facts.DeadNests = CoopParis::Bit(Nest.Crown);
+		Match.Run(1.0);
+		TestEqual(TEXT("A dead nest frees nothing before its growth is gone"), Match.Rules.GetLoss(), 0.0);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisSeatsTest, "RTS.Coop.Paris.Rules.GrowthSeat", CoopParisRulesTestsPrivate::Flags)
 
 bool FCoopParisSeatsTest::RunTest(const FString& Parameters)

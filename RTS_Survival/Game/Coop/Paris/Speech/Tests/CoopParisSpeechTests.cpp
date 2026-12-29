@@ -197,6 +197,56 @@ bool FCoopParisSpeechHelpTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisSpeechRootsTest, "RTS.Coop.Paris.Speech.RootAdvice", CoopParisSpeechTests::Flags)
+bool FCoopParisSpeechRootsTest::RunTest(const FString&)
+{
+	constexpr uint16 Advice = 52;
+	constexpr uint8 South = 1;
+	constexpr uint8 North = 2;
+	CoopParisSpeechTests::FMatch Match;
+	// The players whom the advice reaches when these units shoot that nest.
+	const auto Shoot = [&Match](const int32 Row, const uint8 Hitters, const int64 Seconds)
+	{
+		Match.Facts.NestHitters[Row] = Hitters;
+		Match.StepAfter(Seconds);
+		Match.Facts.NestHitters[Row] = 0;
+		const FCoopParisSpokenCue* const Cue = Match.Last.FindByPredicate([](const FCoopParisSpokenCue& Line) { return Line.Cue == Advice; });
+		return Cue ? static_cast<int32>(Cue->Audience) : 0;
+	};
+	for (FCoopParisNestRow& Nest : Match.Snapshot.Nests)
+	{
+		Nest.Phase = ECoopParisNestPhase::Alive;
+		Nest.Roots = 4;
+	}
+	Match.StepAfter(1);
+	TestEqual(TEXT("Nobody shoots"), Shoot(0, 0, 1), 0);
+	TestEqual(TEXT("Only the player who shoots hears it"), Shoot(0, South, 1), 1);
+	TestEqual(TEXT("Quiet within 25 s"), Shoot(0, South, 24), 0);
+	TestEqual(TEXT("Again when no root fell"), Shoot(0, South, 1), 1);
+	TestEqual(TEXT("Never a third time at one nest"), Shoot(0, South, 60), 0);
+	TestEqual(TEXT("The other player hears it at the first hit"), Shoot(0, North, 1), 2);
+	Match.Snapshot.Nests[0].Roots = 3;
+	TestEqual(TEXT("Silent once a root fell"), Shoot(0, North, 60), 0);
+	Match.Snapshot.Nests[1].Roots = 1;
+	TestEqual(TEXT("One root is no reason"), Shoot(1, South, 60), 0);
+	Match.Snapshot.Nests[1].Roots = 4;
+	TestEqual(TEXT("The next nest"), Shoot(1, South, 60), 1);
+	TestEqual(TEXT("The fourth time"), Shoot(1, South, 60), 1);
+	TestEqual(TEXT("No fifth time"), Shoot(2, South, 60), 0);
+	TestEqual(TEXT("The other player still hears it"), Shoot(2, North, 60), 2);
+
+	CoopParisSpeechTests::FMatch Quiet;
+	Quiet.Facts.TurnOverAt = Quiet.Facts.Now;
+	Quiet.StepAfter(19);
+	TestTrue(TEXT("Without a fight 20 s after the film"), Quiet.StepAfter(1).Contains(Advice));
+	TestFalse(TEXT("Only once"), Quiet.StepAfter(60).Contains(Advice));
+	Quiet.Snapshot.Nests[0].Roots = 4;
+	Quiet.Facts.NestHitters[0] = CoopParis::BothPlayers;
+	TestTrue(TEXT("Both shoot"), Quiet.StepAfter(1).Contains(Advice));
+	TestEqual(TEXT("One line for both"), static_cast<int32>(Quiet.Last.Last().Audience), 3);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisSpeechMetroTest, "RTS.Coop.Paris.Speech.Metro", CoopParisSpeechTests::Flags)
 bool FCoopParisSpeechMetroTest::RunTest(const FString&)
 {

@@ -7,16 +7,23 @@
 
 #include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
 
+#include "Components/BoxComponent.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "FileHelpers.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "NavFilters/NavigationQueryFilter.h"
+#include "NavigationData.h"
+#include "NavigationSystem.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishConstructionComponent.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishSiteChecks.h"
+#include "RTS_Survival/Game/Coop/Paris/CoopParisTypes.h"
 #include "RTS_Survival/Game/Coop/Paris/Enemy/CoopParisClosedGround.h"
+#include "RTS_Survival/Game/Coop/Paris/Enemy/CoopParisYardClearing.h"
 #include "RTS_Survival/Resources/Resource.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 
 /**
  * The fixed places of the Soviet base on the finished map. Give the map with -ParisYardMap=/Game/...; use a copy, because the
@@ -32,6 +39,7 @@ namespace CoopParisYardMapTestPrivate
 	constexpr double FieldMarginCm = 450.0;
 	constexpr double ApronCm = 400.0;
 	constexpr double HarvestReachCm = 6500.0;
+	constexpr double NavigationBoxHalfHeightCm = 300.0;
 
 	struct FFootprint
 	{
@@ -57,12 +65,12 @@ namespace CoopParisYardMapTestPrivate
 		}
 	};
 
-	/** @return Where the planner put these in every match so far. */
+	/** @return Where the planner may put these when the fixed places are closed: seen in a match, and by the offline model. */
 	TArray<FFootprint> GetPlannerBuildings()
 	{
 		const TTuple<EBxp, FVector2D, double> Recorded[] = {
-			{EBxp::BTX_RusBarracks, FVector2D(9838.0, -29401.0), 0.0}, {EBxp::BTX_RusBarracks, FVector2D(9838.0, -28201.0), 0.0},
-			{EBxp::BTX_RusFactory, FVector2D(5851.0, -27726.0), -90.0}, {EBxp::BTX_RusRepairPost, FVector2D(7956.0, -26472.0), -90.0},
+			{EBxp::BTX_RusBarracks, FVector2D(7514.3, -31348.9), 0.0}, {EBxp::BTX_RusBarracks, FVector2D(7514.3, -32548.9), 0.0},
+			{EBxp::BTX_RusRepairPost, FVector2D(7956.0, -26472.0), -90.0},
 			{EBxp::BTX_RusRepairPost, FVector2D(7956.0, -30528.0), 90.0}};
 		TArray<FFootprint> Buildings;
 		for (const auto& [Type, Location, Yaw] : Recorded)
@@ -76,6 +84,87 @@ namespace CoopParisYardMapTestPrivate
 			Building.Place = FTransform(Actor.GetRotation(), Actor.TransformPosition(FVector(Offset, 0.0)));
 		}
 		return Buildings;
+	}
+
+	/**
+	 * @brief Ground of the unpacked headquarters. Its Blueprint sets walls and box only in play, so a match writes them into its
+	 * log ("RTS_PARIS yard: headquarters") and yard_map.sh hands them over.
+	 * @param Switch Names the four world coordinates: smallest and largest X, smallest and largest Y, with slashes between.
+	 * @param Usual Used without the switch.
+	 */
+	FFootprint ReadGround(const TCHAR* const Switch, const FBox2D& Usual)
+	{
+		constexpr int32 Coordinates = 4;
+		FString Text;
+		TArray<FString> Numbers;
+		FParse::Value(FCommandLine::Get(), Switch, Text);
+		Text.ParseIntoArray(Numbers, TEXT("/"));
+		const FBox2D Ground = Numbers.Num() == Coordinates
+			? FBox2D(FVector2D(FCString::Atod(*Numbers[0]), FCString::Atod(*Numbers[2])), FVector2D(FCString::Atod(*Numbers[1]), FCString::Atod(*Numbers[3])))
+			: Usual;
+		return {TEXT("Headquarters"), FTransform(FVector(Ground.GetCenter(), 0.0)), Ground.GetExtent()};
+	}
+
+	FFootprint GetHeadquarters()
+	{
+		return ReadGround(TEXT("ParisHeadquartersWalls="), FBox2D(FVector2D(7620.0, -30000.0), FVector2D(8780.0, -27000.0)));
+	}
+
+	/**
+	 * @brief The headquarters truck where the match puts it, in the box that it lays round itself when it unpacks. That box closes
+	 * ground for the navigation only; in a match it once kept the factory from ever rising.
+	 * @return Null without the Blueprint.
+	 */
+	ANomadicVehicle* SpawnHeadquarters(UWorld& World)
+	{
+		const TCHAR* const Path = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/RusHQ/Rus_HQ_Truck.Rus_HQ_Truck_C");
+		UClass* const Class = LoadClass<ANomadicVehicle>(nullptr, Path);
+		FActorSpawnParameters Parameters;
+		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Parameters.ObjectFlags = RF_Transient;
+		ANomadicVehicle* const Truck = Class
+			? World.SpawnActor<ANomadicVehicle>(Class, FVector(8500.0, -28500.0, 0.0), FRotator(0.0, 90.0, 0.0), Parameters) : nullptr;
+		if (not Truck)
+		{
+			return nullptr;
+		}
+		// It reached over the place of the factory in a match.
+		const FFootprint Closed = ReadGround(TEXT("ParisHeadquartersBox="), FBox2D(FVector2D(7000.0, -30000.0), FVector2D(10000.0, -27000.0)));
+		UBoxComponent* const Box = NewObject<UBoxComponent>(Truck);
+		Box->SetBoxExtent(FVector(Closed.HalfExtent, NavigationBoxHalfHeightCm));
+		Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		Box->SetCanEverAffectNavigation(true);
+		Box->bDynamicObstacle = true;
+		Box->SetWorldLocation(Closed.Place.GetLocation());
+		Box->RegisterComponent();
+		return Truck;
+	}
+
+	/** @brief Every place beside the real truck: its walls stay apart, and its box refuses no building. */
+	void CheckHeadquarters(FAutomationTestBase& Test, UWorld& World, const TArray<FFootprint>& Fixed)
+	{
+		const FFootprint Walls = GetHeadquarters();
+		for (const FFootprint& Building : Fixed)
+		{
+			Test.TestFalse(Building.Name + TEXT(": apart from the headquarters"), Building.Overlaps(Walls, SpacingCm));
+		}
+		const ANomadicVehicle* const Truck = SpawnHeadquarters(World);
+		if (not Test.TestNotNull(TEXT("the headquarters truck"), Truck))
+		{
+			return;
+		}
+		int32 InBox = 0;
+		for (const FCoopParisYardPlace& Place : FCoopParisBaseYard::GetPlaces())
+		{
+			const TOptional<FCoopParisYardSite> Site = FCoopParisBaseYard::FindSite(World, Place);
+			const FCoopParisYardHindrance Hindrance = Site.IsSet() ? FCoopParisYardClearing::Find(World, *Site, nullptr) : FCoopParisYardHindrance();
+			Test.TestTrue(FString::Printf(TEXT("%s: free beside the headquarters (%s)"), Place.Asset, *Hindrance.Names),
+			              Site.IsSet() && Hindrance.GetIsFree());
+			InBox += Site.IsSet() && not SkirmishSiteChecks::IsSiteClear(World, Site->Footprint, Site->HalfExtent, {Site->Ground.Get()}) ? 1 : 0;
+		}
+		Test.TestTrue(TEXT("the box of the headquarters lies on a place, as in a match"), InBox > 0);
 	}
 
 	/** @brief Ground that a harvester reaches from the refinery with all buildings standing, in squares of one metre. */
@@ -170,6 +259,11 @@ namespace CoopParisYardMapTestPrivate
 		}
 		UWorld* const World = GEditor->GetEditorWorldContext().World();
 		World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
+		// The editor throws the saved navigation away on loading and builds it again; this waits for it.
+		if (UNavigationSystemV1* const Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World))
+		{
+			Navigation->Build();
+		}
 		return World;
 	}
 
@@ -198,40 +292,138 @@ namespace CoopParisYardMapTestPrivate
 		const FVector Centre = Building.Place.GetLocation().GetAbs();
 		Test.TestTrue(Building.Name + TEXT(": inside the playable ground"),
 		              Centre.X + Extent.X < PlayableHalfX && Centre.Y + Extent.Y < PlayableHalfY);
-		Test.TestTrue(Building.Name + TEXT(": free ground at its exit"), SkirmishSiteChecks::HasNavigableApron(
-			World, Site.Footprint, FVector(0.0, Building.HalfExtent.Y + ApronCm, 0.0)));
+		// The gate of the factory is at the front, that of the others on the right side.
+		const FVector Exit = Building.Name.Contains(TEXT("Factory")) ? FVector(Building.HalfExtent.X + ApronCm, 0.0, 0.0)
+			: FVector(0.0, Building.HalfExtent.Y + ApronCm, 0.0);
+		Test.TestTrue(Building.Name + TEXT(": free ground at its exit"), SkirmishSiteChecks::HasNavigableApron(World, Site.Footprint, Exit));
+	}
+
+	/** @brief The site of a barracks or the factory passes the same checks, so that the planner can take it. */
+	void CheckPlannerSite(FAutomationTestBase& Test, UWorld& World, const FFootprint& Building)
+	{
+		FHitResult Ground;
+		if (not Test.TestTrue(Building.Name + TEXT(": there is ground"), SkirmishSiteChecks::TraceGround(World, Building.Place.GetLocation(), Ground)))
+		{
+			return;
+		}
+		FCoopParisYardSite Site;
+		Site.Footprint = FTransform(Building.Place.GetRotation(), Ground.Location);
+		Site.HalfExtent = Building.HalfExtent;
+		Site.Ground = Ground.GetActor();
+		Test.TestTrue(Building.Name + TEXT(": free ground for the planner"),
+		              SkirmishSiteChecks::IsSiteClear(World, Site.Footprint, Site.HalfExtent, {Site.Ground.Get()}));
+		Test.TestTrue(Building.Name + TEXT(": level ground for the planner"),
+		              SkirmishSiteChecks::CanSeatBuilding(World, Site.Footprint, Site.HalfExtent));
 	}
 
 	/** @brief From the refinery's dock to the fields, to every other building and out of the base, with all of them standing. */
+	const AActor* FindTagged(UWorld& World, const FName Tag)
+	{
+		for (TActorIterator<AActor> It(&World); It; ++It)
+		{
+			if (It->ActorHasTag(Tag))
+			{
+				return *It;
+			}
+		}
+		return nullptr;
+	}
+
+	/** @return Length of the road in metres, or unset when there is none all the way. */
+	TOptional<double> MeasureRoad(const UNavigationSystemV1& System, const ANavigationData& Nav, const FVector& From, const FVector& To)
+	{
+		// As far beside the goal as the orders of a raid allow, on whatever height the ground has there.
+		constexpr double GoalExtentCm = 3000.0;
+		constexpr int32 MostNodes = 65535;
+		FNavLocation Start;
+		FNavLocation End;
+		const FSharedConstNavQueryFilter Usual = Nav.GetDefaultQueryFilter();
+		if (not Usual.IsValid() || not System.ProjectPointToNavigation(From, Start, FVector(GoalExtentCm), &Nav)
+			|| not System.ProjectPointToNavigation(To, End, FVector(GoalExtentCm), &Nav))
+		{
+			return {};
+		}
+		const FSharedNavQueryFilter Filter = Usual->GetCopy();
+		Filter->SetMaxSearchNodes(MostNodes);
+		FPathFindingQuery Query(nullptr, Nav, Start.Location, End.Location, Filter);
+		Query.SetAllowPartialPaths(false);
+		const FPathFindingResult Road = Nav.FindPath(Nav.GetConfig(), Query);
+		constexpr double CmPerMetre = 100.0;
+		return Road.IsSuccessful() && Road.Path.IsValid() && not Road.IsPartial()
+			? TOptional<double>(Road.Path->GetLength() / CmPerMetre) : TOptional<double>();
+	}
+
+	/** @brief The streets between the ruins: every raid and counterattack needs a road all the way, on foot and with tanks. */
+	void CheckRoads(FAutomationTestBase& Test, UWorld& World)
+	{
+		const FVector Avenue(9300.0, -22000.0, 0.0);
+		TArray<TPair<FString, const AActor*>> Goals = {
+			{TEXT("base south"), FindTagged(World, CoopParis::StartTag(1))}, {TEXT("base north"), FindTagged(World, CoopParis::StartTag(2))}};
+		for (int32 Index = 0; Index < CoopParis::CrownCount; ++Index)
+		{
+			Goals.Add({CoopParis::Name(CoopParis::CrownAt(Index)), FindTagged(World, CoopParis::CrownTag(CoopParis::CrownAt(Index)))});
+		}
+		const UNavigationSystemV1* const System = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+		int32 Checked = 0;
+		for (TActorIterator<ANavigationData> It(&World); System && It; ++It)
+		{
+			const FName Agent = It->GetConfig().Name;
+			if (Agent != TEXT("Character") && Agent != TEXT("LightTank") && Agent != TEXT("MediumTank"))
+			{
+				continue;
+			}
+			++Checked;
+			for (const TPair<FString, const AActor*>& Goal : Goals)
+			{
+				const TOptional<double> Metres = IsValid(Goal.Value) ? MeasureRoad(*System, **It, Avenue, Goal.Value->GetActorLocation()) : TOptional<double>();
+				Test.TestTrue(FString::Printf(TEXT("%s: a road to %s"), *Agent.ToString(), *Goal.Key), Metres.IsSet());
+				Test.AddInfo(FString::Printf(TEXT("%s to %s: %.0f m"), *Agent.ToString(), *Goal.Key, Metres.Get(-1.0)));
+			}
+		}
+		constexpr int32 Agents = 3;
+		Test.TestEqual(TEXT("foot, light and medium tanks were checked"), Checked, Agents);
+	}
+
 	void CheckWays(FAutomationTestBase& Test, UWorld& World, const TArray<FFootprint>& All, const FTransform& Refinery,
 	               const TArray<FVector>& Fields)
 	{
 		TArray<FFootprint> Solid = All;
 		// Harvesters drive over the slab of the refinery; its house and crane are solid (x -754..3498, y -1008..1158).
-		FFootprint& House = Solid[0];
+		FFootprint& House = *Solid.FindByPredicate([](const FFootprint& One) { return One.Name.Contains(TEXT("SovietRefinery")); });
 		House.Place = FTransform(Refinery.GetRotation(), Refinery.TransformPosition(FVector(1372.0, 75.0, 0.0)));
 		House.HalfExtent = FVector2D(2126.0, 1083.0);
-		FFootprint& Headquarters = Solid.AddDefaulted_GetRef();
-		Headquarters.Place = FTransform(FVector(8200.0, -28500.0, 0.0));
-		Headquarters.HalfExtent = FVector2D(580.0, 1500.0);
+		Solid.Add(GetHeadquarters());
 		FTankGround Ground(World, Solid);
 		Test.TestTrue(TEXT("the navigation of the map is there"), Ground.GetOpenCount() > 0);
 		Ground.Flood(Refinery.TransformPosition(FVector(2375.0, 1935.0, 0.0)));
-		int32 Reached = 0;
+		int32 Served = 0;
 		for (const FVector& Field : Fields)
 		{
-			const bool bIsServed = FVector::Dist2D(Field, Refinery.GetLocation()) < HarvestReachCm;
-			Reached += bIsServed && Ground.GetIsReached(Field, 700.0) ? 1 : 0;
+			if (FVector::Dist2D(Field, Refinery.GetLocation()) >= HarvestReachCm)
+			{
+				continue;
+			}
+			++Served;
+			Test.TestTrue(FString::Printf(TEXT("a harvester's way between the dock and the field at %.0f, %.0f"), Field.X, Field.Y),
+			              Ground.GetIsReached(Field, 700.0));
 		}
 		constexpr int32 LeastFields = 3;
-		Test.AddInfo(FString::Printf(TEXT("%d open squares; a harvester reaches %d fields from the dock"), Ground.GetOpenCount(), Reached));
-		Test.TestTrue(TEXT("a harvester's way from the dock to its fields"), Reached >= LeastFields);
-		Test.TestTrue(TEXT("a way out of the base"), Ground.GetIsReached(FVector(8500.0, -20500.0, 0.0), 1000.0));
-		for (int32 Index = 1; Index < All.Num(); ++Index)
+		Test.AddInfo(FString::Printf(TEXT("%d open squares; %d fields within reach of the refinery"), Ground.GetOpenCount(), Served));
+		Test.TestTrue(TEXT("the refinery has fields"), Served >= LeastFields);
+		Test.TestTrue(TEXT("the avenue north is open"), Ground.GetIsReached(FVector(9300.0, -22000.0, 0.0), 300.0));
+		Test.TestTrue(TEXT("a way to the starting units"), Ground.GetIsReached(FVector(7800.0, -24600.0, 0.0), 300.0));
+		Test.TestTrue(TEXT("a way to the point of the retreat"), Ground.GetIsReached(FVector(8000.0, -33800.0, 0.0), 300.0));
+		for (int32 Index = 0; Index < All.Num(); ++Index)
 		{
+			if (All[Index].Name.Contains(TEXT("SovietRefinery")))
+			{
+				continue;
+			}
 			const FVector Apron = All[Index].Place.TransformPosition(FVector(0.0, All[Index].HalfExtent.Y + ApronCm, 0.0));
 			const FVector Front = All[Index].Place.TransformPosition(FVector(All[Index].HalfExtent.X + ApronCm, 0.0, 0.0));
-			Test.TestTrue(All[Index].Name + TEXT(": a way to it"), Ground.GetIsReached(Apron, 300.0) || Ground.GetIsReached(Front, 300.0));
+			// Units leave a barracks and the factory at the front.
+			const bool bTrains = All[Index].Name.Contains(TEXT("Barracks")) || All[Index].Name.Contains(TEXT("Factory"));
+			Test.TestTrue(All[Index].Name + TEXT(": a way to it"), Ground.GetIsReached(bTrains ? Front : Apron, 300.0));
 		}
 	}
 }
@@ -271,6 +463,13 @@ bool FCoopParisYardMapTest::RunTest(const FString&)
 	}
 	const int32 Fixed = All.Num();
 	All.Append(GetPlannerBuildings());
+	for (const FFootprint& Building : TArray<FFootprint>(All).FilterByPredicate([](const FFootprint& One)
+	{
+		return One.Name.Contains(TEXT("BTX_RusBarracks"));
+	}))
+	{
+		CheckPlannerSite(*this, *World, Building);
+	}
 	for (int32 First = 0; First < Fixed; ++First)
 	{
 		for (int32 Second = First + 1; Second < All.Num(); ++Second)
@@ -279,6 +478,9 @@ bool FCoopParisYardMapTest::RunTest(const FString&)
 		}
 	}
 	CheckWays(*this, *World, All, Refinery, Fields);
+	CheckRoads(*this, *World);
+	// Last: the truck stays in the open map.
+	CheckHeadquarters(*this, *World, TArray<FFootprint>(All.GetData(), Fixed));
 	return true;
 }
 

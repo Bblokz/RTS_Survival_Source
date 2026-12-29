@@ -2,6 +2,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+// Before the mission manager: its headers use engine types without including them.
+#include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Game/Coop/Missions/Stages/CoopMissionStage.h"
 #include "RTS_Survival/Game/Coop/Paris/CoopParisTypes.h"

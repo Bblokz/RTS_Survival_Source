@@ -2,6 +2,8 @@
 
 #include "CoopParisStandWatch.h"
 
+#include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
+
 #if RTS_WITH_MAP_TESTS
 
 #include "EngineUtils.h"
@@ -11,6 +13,7 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -35,8 +38,40 @@ void FCoopParisStandWatch::Step(const UWorld& World, const double Seconds)
 		if (not It->IsA<ANomadicVehicle>())
 		{
 			Look(**It, Seconds);
+			LookAtSoviet(**It, It->GetActiveCommandID(), Seconds);
 		}
 	}
+	for (TActorIterator<ASquadUnit> It(&World); It; ++It)
+	{
+		LookAtSoviet(**It, It->GetActiveCommand(), Seconds);
+	}
+}
+
+void FCoopParisStandWatch::LookAtSoviet(AActor& Unit, const EAbilityID Command, const double Seconds)
+{
+	constexpr double StandsStillCm = 100.0;
+	constexpr double LongSeconds = 45.0;
+	if (FRTSPlayers::GetOwningPlayerOfActor(&Unit) != FRTSMatchSlots::Soviet || not RTSFunctionLibrary::RTSIsValid(&Unit))
+	{
+		return;
+	}
+	const FVector Place = Unit.GetActorLocation();
+	FStand& Stand = M_SovietStands.FindOrAdd(&Unit);
+	if (Command == EAbilityID::IdIdle || Stand.Since <= 0.0 || FVector::Dist2D(Place, Stand.Place) > StandsStillCm)
+	{
+		Stand = {Unit.GetName(), Place, nullptr, 0.f, Seconds, false};
+		return;
+	}
+	if (Stand.bIsLogged || Seconds - Stand.Since < LongSeconds)
+	{
+		return;
+	}
+	Stand.bIsLogged = true;
+	const ASquadUnit* const Soldier = Cast<ASquadUnit>(&Unit);
+	const AActor* const Squad = IsValid(Soldier) ? Soldier->GetSquadControllerChecked().Get() : nullptr;
+	UE_LOG(LogCoopParisStand, Display, TEXT("RTS_PARIS_SOVIET_STILL t=%.0f %s of %s still=%.0f at=(%.0f,%.0f,%.0f) command=%s"), Seconds,
+	       *Stand.Name, *GetNameSafe(Squad), Seconds - Stand.Since, Place.X, Place.Y, Place.Z,
+	       *StaticEnum<EAbilityID>()->GetNameStringByValue(static_cast<int64>(Command)));
 }
 
 void FCoopParisStandWatch::Look(AActor& Unit, const double Seconds)

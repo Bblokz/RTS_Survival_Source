@@ -10,6 +10,7 @@
 #include "RTS_Survival/Game/Coop/Paris/Enemy/CoopParisCrownKeeper.h"
 #include "RTS_Survival/Game/Coop/Paris/Enemy/CoopParisEnemyController.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 
 namespace CoopParisEnemyPlanTestsPrivate
@@ -133,6 +134,40 @@ bool FCoopParisEnemyTargetTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisEnemySparedTest, "RTS.Coop.Paris.Enemy.SparedCrown", CoopParisEnemyPlanTestsPrivate::Flags)
+bool FCoopParisEnemySparedTest::RunTest(const FString&)
+{
+	using namespace CoopParisEnemyPlanTestsPrivate;
+	const FCoopParisEnemyPlaces Places = MakePlaces();
+	const int32 None[CoopParis::CrownCount] = {};
+	FCoopParisEnemyView View;
+	View.SovietFlags = Tower | Arc;
+	View.PlayerFlags = Invalides;
+	TestFalse(TEXT("nothing is spared before the hold falls"), FCoopParisEnemyPlan::GetSparedCrown(View).IsSet());
+	TestTrue(TEXT("so the first crown is attacked"), FCoopParisEnemyPlan::PickTarget(View, 0, None, Places) == ECoopParisCrown::Invalides);
+
+	View.bHasHoldFallen = true;
+	TestTrue(TEXT("the last crown is spared"), FCoopParisEnemyPlan::GetSparedCrown(View) == ECoopParisCrown::Invalides);
+	TestFalse(TEXT("and no target is left"), FCoopParisEnemyPlan::PickTarget(View, 0, None, Places).IsSet());
+	View.SovietFlags = Arc;
+	TestTrue(TEXT("a crown of nobody is still taken"), FCoopParisEnemyPlan::PickTarget(View, 0, None, Places) == ECoopParisCrown::Tower);
+
+	View.SovietFlags = Tower;
+	View.PlayerFlags = Arc | Invalides;
+	TestFalse(TEXT("two crowns: none is spared"), FCoopParisEnemyPlan::GetSparedCrown(View).IsSet());
+	TestTrue(TEXT("two crowns: one is attacked"), FCoopParisEnemyPlan::PickTarget(View, 0, None, Places).IsSet());
+	View.Swallowed = Invalides;
+	TestTrue(TEXT("an overgrown crown does not count"), FCoopParisEnemyPlan::GetSparedCrown(View) == ECoopParisCrown::Arc);
+	View.Swallowed = Arc | Invalides;
+	TestFalse(TEXT("no crown that counts: nothing to spare"), FCoopParisEnemyPlan::GetSparedCrown(View).IsSet());
+
+	TestEqual(TEXT("the holder of the Invalides gets the raid"), FCoopParisRaids::GetExtraBank(ECoopParisCrown::Invalides, 1), 0);
+	TestEqual(TEXT("the holder of the Arc gets the raid"), FCoopParisRaids::GetExtraBank(ECoopParisCrown::Arc, 0), 1);
+	TestNotEqual(TEXT("for the Tower both take turns"), FCoopParisRaids::GetExtraBank(ECoopParisCrown::Tower, 0),
+	             FCoopParisRaids::GetExtraBank(ECoopParisCrown::Tower, 1));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisEnemyPlacesTest, "RTS.Coop.Paris.Enemy.Places", CoopParisEnemyPlanTestsPrivate::Flags)
 bool FCoopParisEnemyPlacesTest::RunTest(const FString&)
 {
@@ -168,6 +203,74 @@ bool FCoopParisEnemyRetreatTest::RunTest(const FString&)
 	TestFalse(TEXT("a unit on its way stays"), FCoopParisRetreat::GetMustRemove(20000.0, 10.0));
 	TestTrue(TEXT("one that arrived goes"), FCoopParisRetreat::GetMustRemove(500.0, 1.0));
 	TestTrue(TEXT("one that got stuck goes too"), FCoopParisRetreat::GetMustRemove(20000.0, 600.0));
+	return true;
+}
+
+namespace CoopParisEnemyPlanTestsPrivate
+{
+	template <typename RowType>
+	void AddRows(const UClass& Spawner, const FName List, const EAllUnitType Type, TArray<FTrainingOption>& OutOptions)
+	{
+		const FArrayProperty* const Property = FindFProperty<FArrayProperty>(&Spawner, List);
+		if (Property == nullptr)
+		{
+			return;
+		}
+		for (const RowType& Row : *Property->ContainerPtrToValuePtr<TArray<RowType>>(Spawner.GetDefaultObject()))
+		{
+			if (Row.UnitClass.IsNull() || not FPackageName::DoesPackageExist(Row.UnitClass.GetLongPackageName()))
+			{
+				continue;
+			}
+			if constexpr (std::is_same_v<RowType, FSquadTrainingOptionSetup>)
+			{
+				OutOptions.Add(FTrainingOption(Type, static_cast<uint8>(Row.SquadSubtype)));
+			}
+			else
+			{
+				OutOptions.Add(FTrainingOption(Type, static_cast<uint8>(Row.TankSubtype)));
+			}
+		}
+	}
+
+	/** Everything the plan may send, for groups larger than any difficulty makes them. */
+	TArray<FTrainingOption> ListPlannedUnits()
+	{
+		constexpr int32 LargestGroup = 24;
+		TArray<FTrainingOption> Planned;
+		for (int32 Index = 0; Index < LargestGroup; ++Index)
+		{
+			Planned.AddUnique(FCoopParisEnemyPlan::GetAttackOption(Index));
+			for (int32 Crown = 0; Crown < CoopParis::CrownCount; ++Crown)
+			{
+				Planned.AddUnique(FCoopParisEnemyPlan::GetGarrisonOption(CoopParis::CrownAt(Crown), Index));
+			}
+		}
+		return Planned;
+	}
+}
+
+// A unit without a row in the spawner is left out of the match with one line in the log.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopParisEnemyUnitsExistTest, "RTS.Coop.Paris.Enemy.UnitsExist", CoopParisEnemyPlanTestsPrivate::Flags)
+bool FCoopParisEnemyUnitsExistTest::RunTest(const FString&)
+{
+	using namespace CoopParisEnemyPlanTestsPrivate;
+	const UClass* const Spawner = LoadClass<ARTSAsyncSpawner>(
+		nullptr, TEXT("/Game/RTS_Survival/Blueprints/Player/RTS_BP_RTSAsyncSpawner.RTS_BP_RTSAsyncSpawner_C"));
+	if (not TestNotNull(TEXT("the spawner"), Spawner))
+	{
+		return false;
+	}
+	TArray<FTrainingOption> Known;
+	AddRows<FSquadTrainingOptionSetup>(*Spawner, TEXT("SetupRusSquads"), EAllUnitType::UNType_Squad, Known);
+	for (const FName List : {TEXT("SetupLightRusVehicles"), TEXT("SetupMediumRusVehicles"), TEXT("SetupHeavyRusVehicles")})
+	{
+		AddRows<FTankTrainingOptionSetup>(*Spawner, List, EAllUnitType::UNType_Tank, Known);
+	}
+	for (const FTrainingOption& Unit : ListPlannedUnits())
+	{
+		TestTrue(*(TEXT("the spawner can make ") + Unit.GetTrainingName()), Known.Contains(Unit));
+	}
 	return true;
 }
 

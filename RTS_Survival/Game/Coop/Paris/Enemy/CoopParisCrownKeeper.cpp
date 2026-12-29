@@ -156,7 +156,7 @@ void UCoopParisCrownKeeper::Step(const FCoopParisEnemyView& View, const FCoopPar
 	{
 		ForgetDead(Garrison);
 	}
-	ReleaseSwallowed(View.Swallowed);
+	ReleaseGarrisons(View);
 	StepGroups(View, Pace);
 	if (GetNow() >= M_NextCircleCheck)
 	{
@@ -171,15 +171,45 @@ void UCoopParisCrownKeeper::Step(const FCoopParisEnemyView& View, const FCoopPar
 	ReinforceGarrisons(View, Pace);
 }
 
-void UCoopParisCrownKeeper::ReleaseSwallowed(const uint8 Swallowed)
+void UCoopParisCrownKeeper::ReleaseGarrisons(const FCoopParisEnemyView& View)
 {
 	for (int32 Index = 0; Index < CoopParis::CrownCount; ++Index)
 	{
-		if ((Swallowed & CoopParis::Bit(CoopParis::CrownAt(Index))) != 0)
+		const ECoopParisCrown Crown = CoopParis::CrownAt(Index);
+		if ((View.Swallowed & CoopParis::Bit(Crown)) != 0)
 		{
 			ReleaseAll(M_Garrisons[Index]);
+			continue;
+		}
+		// The view can be a moment older than the flag that a group has just taken.
+		const bool bIsLost = (View.PlayerFlags & CoopParis::Bit(Crown)) != 0 && M_Crowns[Index].IsValid()
+			&& M_Crowns[Index]->GetOwningPlayer() != GetPlayer();
+		if (bIsLost && not M_Garrisons[Index].IsEmpty())
+		{
+			LeaveCrown(Crown);
 		}
 	}
+}
+
+void UCoopParisCrownKeeper::LeaveCrown(const ECoopParisCrown Crown)
+{
+	using namespace CoopParisCrownKeeperPrivate;
+	FUnits& Garrison = M_Garrisons[static_cast<int32>(Crown)];
+	const TArray<FVector> Places = FCoopParisEnemyPlan::ListAssemblies(Crown, M_Nests, M_Places);
+	int32 Leaving = 0;
+	for (const TWeakObjectPtr<AActor>& Unit : Garrison)
+	{
+		for (int32 Index = 0; Unit.IsValid() && Index < FMath::Min(Places.Num(), MostAssemblyChecks); ++Index)
+		{
+			if (SkirmishUnitOrders::IssueMove(*Unit, Places[Index], AssemblyExtentCm) == ESkirmishOrderResult::Issued)
+			{
+				++Leaving;
+				break;
+			}
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("RTS_PARIS garrison of %s released units=%d leaving=%d"), CoopParis::Name(Crown), Garrison.Num(), Leaving);
+	ReleaseAll(Garrison);
 }
 
 void UCoopParisCrownKeeper::StepGroups(const FCoopParisEnemyView& View, const FCoopParisEnemyPace& Pace)
@@ -276,7 +306,7 @@ void UCoopParisCrownKeeper::TryCounterattack(const FCoopParisEnemyView& View, co
 	const TOptional<ECoopParisCrown> Target = FCoopParisEnemyPlan::PickTarget(View, Busy, M_Attacks, M_Places);
 	if (not Target.IsSet())
 	{
-		M_NextCounterattack = GetNow() + Pace.CounterattackSeconds * AnswerShare;
+		AnswerWithoutTarget(View, Pace);
 		return;
 	}
 	TArray<AActor*> Units;
@@ -298,6 +328,14 @@ void UCoopParisCrownKeeper::TryCounterattack(const FCoopParisEnemyView& View, co
 	}
 	StartGroup(Target.GetValue(), View.Nests, Units, FMath::Min(Pace.GroupSize - Units.Num(), FreePlaces));
 	M_NextCounterattack = GetNow() + Pace.CounterattackSeconds;
+}
+
+void UCoopParisCrownKeeper::AnswerWithoutTarget(const FCoopParisEnemyView& View, const FCoopParisEnemyPace& Pace)
+{
+	ACoopParisEnemyController* const Controller = Cast<ACoopParisEnemyController>(GetOwner());
+	const TOptional<ECoopParisCrown> Spared = FCoopParisEnemyPlan::GetSparedCrown(View);
+	const bool bHasRaided = Spared.IsSet() && IsValid(Controller) && Controller->TrySendRaidInstead(Spared.GetValue());
+	M_NextCounterattack = GetNow() + Pace.CounterattackSeconds * (bHasRaided ? 1.0 : CoopParisCrownKeeperPrivate::AnswerShare);
 }
 
 void UCoopParisCrownKeeper::StartGroup(const ECoopParisCrown Target, const uint8 Nests, const TArray<AActor*>& Units,

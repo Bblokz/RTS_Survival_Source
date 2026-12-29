@@ -68,7 +68,7 @@ The metro station is found by its class, `AParisMetroStation`. The player starts
   it with its first picture and stops it at the result.
 - **Camera limit** north and south: `Camera` in `DA_CoopParis`. The camera refuses every move while it is outside its limit, so
   `KeepCameraInside` brings it back after a jump (minimap click). Films are left alone.
-- **Health of nests and mother nest**: `PurpleDeathGrowthSettings` in `DefaultGame.ini`, in Panzer IV hits.
+- **Health of nests and mother nest**, spines, swallowing: `DA_ParisNestTuning`, see [ParisNestTuning.md](ParisNestTuning.md).
 - An attack order on a target its side cannot see leaves the unit waiting where it stands. Move there first.
 - The Soviet plan is observed once a second (`ObserveEnemyMs`); its counters mean seconds.
 

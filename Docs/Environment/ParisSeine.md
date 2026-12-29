@@ -29,6 +29,8 @@ Materials: `MI_PSeine_*` are instances of `M_BerlinBrewery_Glaze`; vertex colour
 1. `Source/Tools/ParisMap/seine/seine_line.py` is the only description of the river line, strip and stairs. The kit layout, the sludge sheets and the terrain agent's nav boxes read it.
 2. Models: `ps_bridges.py`, `ps_kit.py`, `gen_textures.py` in `CustomMapItems/Environment/ParisSeine/`. Run `sh run_blender.sh ps_kit.py --export` (add `--render` for pictures).
 3. Import: `ue_import.py`. For a few assets only, set `PS_ONLY=name,name`: it first checks that no other editor holds the files, and compares each mesh with the old one. It checks size and hull count of every mesh against Blender's `meshes.json` and prints `OK` or `MISMATCH`.
+   `L.TRUE_SCALE = True` in `ps_kit.py` and `ps_bridges.py` keeps every picture at one scale in both directions; `ps_lib.py` without it stays as Warsaw uses it.
+   Hull of the excursion boat: the painted side lies on the unrolled hull, so the name shows once a side.
 4. Place: `place_kit.py` through `Saved/Paris/seine/place.py`. Without the editor, `python place_kit.py` prints counts and the distance of every loose thing from the lane.
 5. Check: `session.sh` runs import, placement on an unsaved `Coop_Paris`, nav build, `req/nav_check.py` and `req/shots.py` in one lock slot.
    Without the graphics card: `CH=paris-seine-nav RHI=-nullrhi`, with `no_viewport.py` as the first request and without `shots.py`.

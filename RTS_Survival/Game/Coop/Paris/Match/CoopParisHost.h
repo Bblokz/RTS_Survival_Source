@@ -69,6 +69,13 @@ private:
 		TOptional<FVector> Location;
 	};
 
+	// Health of a nest at the last look; it tells when somebody hurt it.
+	struct FNestWatch
+	{
+		float Health = 0.f;
+		float Most = 0.f;
+	};
+
 	bool GetHasParts() const;
 	bool StartArrival(int64 Now);
 	void StepArrival(FRTSMatchStart& Match, int64 Now);
@@ -98,8 +105,12 @@ private:
 	void Publish(int64 Now);
 	void PublishSurge(int64 Now);
 	uint8 GetGrowthPercent(FName Id) const;
+	/** @return How many living root spines feed this nest. */
+	uint8 CountRoots(FName NestId) const;
 	bool GetHasHazmatInfantry() const;
 	void FillGrowthFacts(FCoopParisSpeechFacts& Facts) const;
+	/** @return The player whose units hurt this nest since the last call, as a mask; 0 for nobody and for the Soviets. */
+	uint8 TakeNestHitter(ECoopParisCrown Crown);
 	void Speak(int64 Now);
 	void Stop(const FString& Reason);
 
@@ -114,6 +125,7 @@ private:
 	TSharedPtr<FCoopArrivalDirector> M_Arrival;
 	TWeakObjectPtr<ACoopParisEnemyController> M_Enemy;
 	FHeadquartersWatch M_Headquarters[2];
+	FNestWatch M_NestWatches[CoopParis::CrownCount];
 	FDelegateHandle M_KilledHandle;
 	FDelegateHandle M_SpawnedHandle;
 

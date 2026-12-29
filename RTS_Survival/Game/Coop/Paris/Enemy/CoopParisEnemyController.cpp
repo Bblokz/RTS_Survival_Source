@@ -180,6 +180,11 @@ void ACoopParisEnemyController::SetArmyLimit(const int32 MostUnits)
 	}
 }
 
+bool ACoopParisEnemyController::TrySendRaidInstead(const ECoopParisCrown Spared)
+{
+	return M_Raids.TrySendExtra(*this, M_Pace, M_Places, Spared);
+}
+
 void ACoopParisEnemyController::OnRaiderCalledIn(const int32 Bank, AActor& Unit)
 {
 	M_Raids.AddUnit(*this, Bank, Unit);

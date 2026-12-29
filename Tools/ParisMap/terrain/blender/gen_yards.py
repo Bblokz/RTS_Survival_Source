@@ -36,19 +36,17 @@ class Sheet:
         ca, sa = math.cos(a), math.sin(a)
 
         reach = max(max(abs(p[1] - cy) for p in pts) * uv_scale, 1e-6)
-        squeeze = min(0.55, 0.036 / reach)                                                  # the whole stone fits into the band: clamping smeared big slabs into stripes at two edges
+        uv_scale *= min(0.75, 0.036 / reach)                                                 # the whole stone fits into the band, shrunk in both directions
 
         def uv(p):
             x, y = (p[0] - cx) * uv_scale, (p[1] - cy) * uv_scale
-            if skirt and p[2] < cz - 0.7 * skirt:                                              # the foot of a side face: down the wall means along the texture, not one stretched line
-                x, y = x + 0.4 * skirt * uv_scale, y * 0.9
-            v = (x * sa + y * ca) * squeeze
-            return u0 + x * ca - y * sa, (min(0.99, max(0.91, v0 + 0.02 + v)) if squeeze == 0.55 else 0.952 + v)
+            v = max(-0.041, min(0.037, x * sa + y * ca))
+            return u0 + x * ca - y * sa, 0.952 + v
 
-        def face(ps, tones):
+        def face(ps, tones, uvs=None):
             f = self.bm.faces.new([self.bm.verts.new((p[0] - px, -(p[1] - py), p[2] - pz)) for p in reversed(ps)])
-            for loop, p, t in zip(f.loops, reversed(ps), reversed(tones)):
-                loop[self.uv].uv = uv(p)
+            for loop, p, t, w in zip(f.loops, reversed(ps), reversed(tones), reversed(uvs or [uv(p) for p in ps])):
+                loop[self.uv].uv = w
                 loop[self.col] = (min(1.0, max(0.0, t[0])), 0.0, min(1.0, max(0.0, t[1])), 1.0)
         n, rim = len(pts), (tone[0] + edge[0], tone[1] + edge[1])
         if inner is None:
@@ -63,7 +61,9 @@ class Sheet:
             face(ring, stain)
         for k in range(n if skirt else 0):
             a, b = pts[k], pts[(k + 1) % n]
-            face([(a[0], a[1], a[2] - skirt), (b[0], b[1], b[2] - skirt), b, a], [(0.9, 0.3)] * 2 + [rim] * 2)
+            ln, h = math.hypot(b[0] - a[0], b[1] - a[1]) * uv_scale, skirt * uv_scale                # a side face lies flat in the band too
+            face([(a[0], a[1], a[2] - skirt), (b[0], b[1], b[2] - skirt), b, a], [(0.9, 0.3)] * 2 + [rim] * 2,
+                 [(u0, 0.952), (u0 + ln, 0.952), (u0 + ln, 0.952 + h), (u0, 0.952 + h)])
 
     def done(self):
         bmesh.ops.triangulate(self.bm, faces=self.bm.faces)

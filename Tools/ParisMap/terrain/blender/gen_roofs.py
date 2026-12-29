@@ -1,4 +1,4 @@
-"""Fallen zinc mansard pieces for closed courts and the ruined blocks outside, built from the Haussmann kit's own parts (parislib.py is imported, never changed).
+"""Fallen zinc mansard pieces for closed courts and the ruined blocks outside, built from the Haussmann kit's own parts (parislook.py is imported, never changed).
     Blender5.0.exe -b --factory-startup --python gen_roofs.py     -> Saved/Paris/terrain/roofs/FBX/*.FBX, roofs.blend, roofs.json
 Metres while building; finish() turns the front (-Y) to +X.  Import: paris_roofs_import.py.  Only seen, no collision."""
 import json
@@ -11,7 +11,7 @@ from mathutils import Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, "D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/ParisHaussmann")
-import parislib as P  # noqa: E402
+import parislook as P  # noqa: E402   (true-scale UVs, soft shade in the corners)
 
 OUT = "D:/UE5Projects/RTS_Survival/Saved/Paris/terrain/roofs"
 os.makedirs(OUT + "/FBX", exist_ok=True)

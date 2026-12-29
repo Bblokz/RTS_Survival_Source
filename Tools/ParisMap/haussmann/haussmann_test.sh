@@ -9,6 +9,6 @@ LOG=$R/Saved/Paris/haussmann/test/$1.log
 PID=$!; W=0
 while kill -0 $PID 2>/dev/null; do
   sleep 5; W=$((W+5))
-  if [ $W -ge ${2:-700} ]; then echo "timeout, killing own editor"; taskkill //F //PID $(cat /proc/$PID/winpid) 2>/dev/null; break; fi
+  if [ $W -ge ${2:-700} ]; then echo "timeout, killing own editor"; taskkill /F /PID $(cat /proc/$PID/winpid) 2>/dev/null; break; fi
 done
 echo "$1 ended after ${W}s"

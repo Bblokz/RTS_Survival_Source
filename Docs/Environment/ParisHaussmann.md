@@ -18,19 +18,35 @@ Assets: `/Game/RTS_Survival/Blueprints/Environment/Paris/Haussmann/`
   of fighting ground; use low pieces (under 8.5 m) on the near side.
 
 ## How it works
-- One mesh, one Blueprint, two material slots, 0.5k to 6.6k triangles, LODs above 900 triangles, Nanite off.
+- One mesh, one Blueprint, two material slots, 0.5k to 6.6k triangles, Nanite off. LODs of houses and heaps are made in Blender by
+  leaving parts out (`parislook.make_lods`); only the skirts use Unreal's reduction, because it bends pictures over the atlas bands.
 - `BP_ParisHaus_Base` is a copy of `BP_BerlinRuin_Base`. Only the two heap classes in its `SpawnDeathHeaps` graph differ.
-- All wall surfaces share one 2048 picture with horizontal bands: iron, wood, room, zinc, ashlar (`paris_atlas.py`). The mesh UVs
+- All wall surfaces share one 2048 picture with horizontal bands: iron, wood, room, zinc, ashlar (`paris_atlas.py`); the broken half of the iron band is the picture of cut wall tops. The mesh UVs
   are folded into the band they need, so a balcony or a zinc roof costs no extra material slot.
-- `M_ParisRuin` is the Berlin graph with Paris textures. The Berlin master has fixed textures, so an instance could not
-  swap them. Shader cost is equal to Berlin (292 / 423 / 286 pixel instructions for wall / holes / rubble).
+- UVs have true scale on every face (`parislook.py`): 1 unit = 4 m, no face stretched more than 1.4 to 1. `break_uv` and `break_colour`
+  do the same for faces that a break exposes.
+- Vertex colour: R soot, G lost facing, B dust, **A how open the spot is** (baked in Blender; 1 = open, 0 = closed in). Rooms, reveals and
+  walls under balconies get dark through A. A mesh without vertex colours reads 1.
+- **Third UV layer `BigUV`** (index 2): every outer wall of the houses has its own place in `T_ParisRelief_Big` (4 cm a pixel): soot over windows, damp foot,
+  lost facing, 1 to 4 m tone, shadow under ledges. Vertex alpha 0 means "read this picture"; every other face has 0.1 or more. Keep the
+  layer and the alpha when you cut or export a piece. `look_big.py` paints it, `big_layout.json` holds the places.
+- `M_ParisRuinRelief` (and `_WallHoles`) is the material of all Paris stone: `MI_ParisRuin_*`, `MI_ParisStone_*` (Arc, Invalides) and the stone of
+  `MI_ParisLmk_*`. Normals, joints, roughness and cavities come from `T_ParisRelief_*` / `T_ParisStoneRelief_*`, made from the same heights as the colours.
+- `M_ParisRuin` and `M_ParisRuin_WallHoles` are the old flat masters. **Warsaw's houses hang on them: do not change or save them.** A Paris
+  instance copied for Warsaw would hang on the relief master instead.
+- Purple Death coat: static switch in the relief master, `MF_PurpleDeathCoat`, driven by custom primitive data 5 (world Z + 100000), 6 amount,
+  7 dryness, 35 yaw. Without a value it costs one branch and reads no picture. Slots 0-4 and 8-34 are tint, soot and shell holes.
 
 ## Rebuilding
-Close every editor that has a map with these ruins open first, or the saves fail (the script lists what was not saved).
-1. Model: `D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/ParisHaussmann/` `sh go.sh gen` (pictures: `sh go.sh sheet NAME F1,F2`).
-2. Textures: `Source/Tools/ParisMap/haussmann/paris_textures_gen.py`, then `haussmann_material_build.py` with `MAT_MODE=textures`.
+Running Paris games and editors hold the files, and an import over held files fails: `ruinlook/held_files.ps1` counts them. `ruinlook/look_live.sh` does steps 2 to 4 in one
+go with that check, a full backup and a table before and after; run it with `run_locked.py build` (no Development game beside it).
+1. Model: `D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/ParisHaussmann/` `sh go.sh gen`; after a change to an outer wall `sh go.sh big`, which also paints `T_ParisRelief_Big` (pictures: `sh go.sh sheet NAME F1,F2`).
+2. Textures: `Source/Tools/ParisMap/ruinlook/look_textures.py` and `look_stone_textures.py`, then `look_material_build.py` (test copies in
+   `Haussmann/_Look`; `LOOK_STEPS=live,liveothers` for the real ones). The old `haussmann_material_build.py` refuses to run without `MAT_OLD=1`.
+   Quick look without Unreal: `ruinlook/cpu.sh`. Before and after on the map, nothing saved: `ruinlook/look_pair.sh`.
 3. Import and Blueprints: `haussmann_kit_build.py`, then `haussmann_verify.py` (loads everything from disk and writes the ready file).
-4. Tests: `haussmann_test.sh holes|death|death2|death3|street`. They run the Berlin tests on this kit.
+4. After an import: `ruinlook/mesh_table.py` compares bounds, slots, hulls and sockets with the table made before it.
+5. Tests: `haussmann_test.sh holes|death|death2|death3|street`. They run the Berlin tests on this kit.
 
 Start each through `run_locked.py`; the exact line is at the top of every script.
 

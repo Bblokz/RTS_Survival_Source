@@ -12,6 +12,7 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyDirectControlComponent/EnemyDirectControlComponent.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathDevour.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 
 namespace CoopParisGrowthWalkoutPrivate
@@ -21,6 +22,8 @@ namespace CoopParisGrowthWalkoutPrivate
 	constexpr int32 MostOrdersPerStep = 6;
 	constexpr int32 MostPlacesPerUnit = 4;
 	constexpr double PlaceExtentCm = 600.0;
+	// From 0.6 on the growth slows a vehicle down, so it has to set out before.
+	constexpr float LeavesAtClockShare = 0.4f;
 
 	/** Units that march in a formation or drive back to repair; an order from here would confuse both. */
 	TSet<const AActor*> ListUnitsWithOtherOrders(const ACoopParisEnemyController& Controller)
@@ -67,8 +70,14 @@ void FCoopParisGrowthWalkout::Step(const ACoopParisEnemyController& Controller, 
 		}
 	}
 	TArray<AActor*> Standing;
+	TArray<AActor*> NearlyTaken;
 	for (AActor* const Unit : CoopParisSovietUnits::ListMobile(Controller, Controller.GetControlledPlayer()))
 	{
+		if (GetIsNearlyTaken(*Unit) && SkirmishUnitOrders::GetIsCombatUnit(*Unit) && not M_RestUntil.Contains(Unit))
+		{
+			NearlyTaken.Add(Unit);
+			continue;
+		}
 		if (SkirmishUnitOrders::GetIsCombatUnit(*Unit) && CoopParisSovietUnits::GetIsIdle(*Unit)
 			&& not M_RestUntil.Contains(Unit) && not Keeper.GetIsFightingForCrown(*Unit)
 			&& Growth->IsCovered(SkirmishUnitOrders::GetUnitLocation(*Unit)))
@@ -76,12 +85,24 @@ void FCoopParisGrowthWalkout::Step(const ACoopParisEnemyController& Controller, 
 			Standing.Add(Unit);
 		}
 	}
+	int32 Orders = 0;
+	for (AActor* const Unit : NearlyTaken)
+	{
+		if (Orders >= MostOrdersPerStep)
+		{
+			return;
+		}
+		++Orders;
+		const bool bWalksOut = TryWalkOut(*Unit, *Growth, Nests, Places);
+		M_RestUntil.Add(Unit, Now + RestSeconds);
+		UE_LOG(LogTemp, Display, TEXT("RTS_PARIS walk_out %s share=%.2f ordered=%d"), *Unit->GetName(),
+		       FPurpleDeathDevour::GetClockShare(*Unit), bWalksOut ? 1 : 0);
+	}
 	if (Standing.IsEmpty())
 	{
 		return;
 	}
 	const TSet<const AActor*> Others = ListUnitsWithOtherOrders(Controller);
-	int32 Orders = 0;
 	for (AActor* const Unit : Standing)
 	{
 		if (Orders >= MostOrdersPerStep)
@@ -96,6 +117,11 @@ void FCoopParisGrowthWalkout::Step(const ACoopParisEnemyController& Controller, 
 		TryWalkOut(*Unit, *Growth, Nests, Places);
 		M_RestUntil.Add(Unit, Now + RestSeconds);
 	}
+}
+
+bool FCoopParisGrowthWalkout::GetIsNearlyTaken(const AActor& Unit)
+{
+	return FPurpleDeathDevour::GetClockShare(Unit) >= CoopParisGrowthWalkoutPrivate::LeavesAtClockShare;
 }
 
 bool FCoopParisGrowthWalkout::TryWalkOut(AActor& Unit, const UPurpleDeathGrowthSubsystem& Growth, const uint8 Nests,

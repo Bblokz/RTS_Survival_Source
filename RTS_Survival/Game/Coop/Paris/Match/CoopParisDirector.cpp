@@ -5,6 +5,7 @@
 #include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
 
 #include "Components/BoxComponent.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/Camera/CameraPawn.h"
 
@@ -32,6 +33,8 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopArrival.h"
+
+CSV_DEFINE_CATEGORY(CoopParis, true);
 
 namespace CoopParisDirectorPrivate
 {
@@ -125,6 +128,7 @@ bool UCoopParisDirector::GetIsValidStatus() const
 
 void UCoopParisDirector::Tick(const float DeltaTime)
 {
+	CSV_SCOPED_TIMING_STAT(CoopParis, Director);
 	Super::Tick(DeltaTime);
 	if (not bM_IsParisMatch || not GetIsValidStatus())
 	{
@@ -181,6 +185,8 @@ bool UCoopParisDirector::TryStartView(FRTSMatchStart& Match)
 	UPurpleDeathGrowthSubsystem* const Growth = GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
 	if (IsValid(Growth))
 	{
+		// On both PCs: the guest runs the clocks of the swallowed vehicles itself.
+		Growth->SetTuning(M_Data->NestTuning);
 		M_GrowthLink.Start(*Growth, *M_Status);
 	}
 	if (Match.bHost)

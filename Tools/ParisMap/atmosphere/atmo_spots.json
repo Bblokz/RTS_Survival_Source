@@ -1274,28 +1274,6 @@
    }
   },
   {
-   "name": "Smoke_Shell_14",
-   "kind": "Shell",
-   "scale": 1.16,
-   "at": [
-    4587.620220472866,
-    -33721.912681288275,
-    133.2
-   ],
-   "bound": false,
-   "host": {
-    "mesh": "SM_ParisHaus_F3_Facade20",
-    "back": false,
-    "at": [
-     4596.3,
-     -33587.4,
-     3.6
-    ],
-    "yaw": 52.5,
-    "scale": 1.0
-   }
-  },
-  {
    "name": "Smoke_Shell_15",
    "kind": "Shell",
    "scale": 0.96,

@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/Game/Coop/Paris/Match/CoopParisSnapshot.h"
 #include "RTS_Survival/Game/Coop/Paris/Speech/CoopParisCues.h"
+#include "RTS_Survival/Game/Coop/Paris/Speech/CoopParisRootAdvice.h"
 
 /** What the host knows beyond the snapshot when it picks the next line. Masks as in FCoopParisSnapshot. */
 struct FCoopParisSpeechFacts
@@ -29,6 +30,8 @@ struct FCoopParisSpeechFacts
 	bool bHasLivingBurrowers = false;
 	// Players who, since the last step, sent a medium or heavy vehicle where only the cracked Concorde bridge leads.
 	uint8 ConcordeOrders = 0;
+	// Per nest row, the players whose units hurt that nest since the last step.
+	uint8 NestHitters[CoopParis::CrownCount] = {};
 };
 
 struct FCoopParisSpokenCue
@@ -80,6 +83,8 @@ private:
 	void StepNests(const FCoopParisSnapshot& Snapshot);
 	void StepNestWarnings(const FCoopParisSnapshot& Snapshot);
 	void StepGrowth(const FCoopParisSpeechFacts& Facts);
+	/** Says that the roots come first: once some time after the film, and to whoever shoots a rooted nest. */
+	void StepRootAdvice(const FCoopParisSpeechFacts& Facts);
 	void StepMetro(const FCoopParisSpeechFacts& Facts);
 	void StepMetroCalls(const FCoopParisSpeechFacts& Facts);
 	void StepMetroDoor(const FCoopParisSnapshot& Snapshot);
@@ -106,5 +111,6 @@ private:
 	// Nests whose warning has been spoken, a bit per row.
 	uint8 M_WarnedNests = 0;
 	uint8 M_LastArteries = 0;
+	FCoopParisRootAdvice M_RootAdvice;
 	bool bM_HasLast = false;
 };

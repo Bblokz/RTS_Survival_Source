@@ -40,6 +40,13 @@ def check(world, save_to=None):
         special = EXCEPTIONS.get(n); special = special if special and math.dist(special["at"], (p.x, p.y, p.z)) < 10.0 else None
         keys = [str(t)[7:] for t in a.get_editor_property("tags") if str(t).startswith("SpotOf_PARLIV")]; host = hosts.get(keys[0]) if keys else None
         if keys and host is None: why.append("its house is gone")
+        if keys and host is not None and not P.can_fall(host): why.append("tied to %s, which cannot fall" % host.get_actor_label())
+        if not keys and kind in L.WALL:                                     # no tags: what is it fixed to?
+            found = [h[1] for h in L.behind(kind, p.x, p.y, p.z, a.get_actor_rotation().yaw, size)[0]]; host = max(set(found), key=found.count) if found else None
+            if host is None:
+                iron = iron or tower_points(); near = min([math.dist(t, (p.x, p.y, p.z)) for t in iron] or [9999.0])
+                if near <= 130.0: host = next(x for x in actors if x.get_actor_label().startswith("PAR_TOWER_Stump"))
+            if host is not None and P.can_fall(host): why.append("%s can fall, but the piece is not tied to it" % host.get_actor_label())
         on_tower = kind in TOWER or (host is not None and host.get_actor_label().startswith("PAR_TOWER_Stump"))
         if on_tower:
             iron = iron or tower_points(); gap = min([math.dist(t, (p.x, p.y, p.z)) for t in iron] or [9999.0])
@@ -50,7 +57,7 @@ def check(world, save_to=None):
             if special and len(hits) >= special.get("hits", 99): need = len(hits); allowed.append((n, special["why"]))
             if len(hits) < need: why.append("wall behind %d of %d points, the others (side, [cm from the piece, what]): %s" % (len(hits), len(across), miss))
             if hits and host is not None and not any(h[1] == host for h in hits): why.append("the wall behind it is %s, not %s" % (hits[0][1].get_actor_label(), host.get_actor_label()))
-            if host is None and not keys: why.append("belongs to no house")
+            if host is None and not keys: why.append("is fixed to nothing")
             if host is not None and not host.get_actor_label().startswith(L.HOUSE): why.append("hangs on %s, not on a house" % host.get_actor_label())
         elif kind == "SludgeBubbles":                                       # the sludge has no collision: its own triangles
             sludge = P.world_triangles("_Sludge_") if sludge is None else sludge; tops = [z for _a, tris in sludge for z in P.heights_at(tris, p.x, p.y)]

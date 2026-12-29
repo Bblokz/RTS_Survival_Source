@@ -21,6 +21,7 @@ for actor in mine.values():
             assert part.get_editor_property("asset").get_name() == "TMP_" + name
             count[name] = count.get(name, 0) + 1
 unreal.log_warning("PARATMO torn smoke %s" % count)
+# TMP_ParisAtmo is a copy of round 7, before Smoke_Shell_14 was taken out (26 Dec): 32 Shell there, 31 in atmo_spots.json
 assert count == {"NS_ParisAtmo_Smoulder_Shell": 32, "NS_ParisAtmo_Smoulder_Heavy": 6, "NS_ParisAtmo_Smoulder_Wisp": 27}
 unreal.log_warning("PARATMO saved Open %s" % unreal.EditorLoadingAndSavingUtils.save_map(world, FOLDER + "TMP_ParisAtmoOpen"))
 unreal.log_warning("PARATMO DONE")

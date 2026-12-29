@@ -6,6 +6,7 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
 #include "UObject/WeakObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 

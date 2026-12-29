@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
 
+#include "Components/SlateWrapperTypes.h"
 #include "CoopParisMap.h"
 #include "CoopParisStatus.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
@@ -33,6 +34,16 @@ DEFINE_LOG_CATEGORY_STATIC(LogCoopParis, Log, All);
 
 namespace CoopParisHostPrivate
 {
+	/** @return Whether this is a test match with the nests as they were before the spines, to compare the balance. */
+	bool GetWantsOldNests()
+	{
+#if UE_BUILD_SHIPPING
+		return false;
+#else
+		return FParse::Param(FCommandLine::Get(), TEXT("ParisOldNests"));
+#endif
+	}
+
 	constexpr int64 ObserveMs = 250;
 	// The Soviet plan counts in seconds.
 	constexpr int64 ObserveEnemyMs = 1000;
@@ -95,6 +106,10 @@ namespace CoopParisHostPrivate
 		Tuning.Thresholds[2] = Data.Hold.ThirdNest;
 		Tuning.WarningMs = static_cast<int64>(Data.Hold.NestWarningSeconds * CoopParis::MsPerSecond);
 		Tuning.SpacingMs = static_cast<int64>(Data.Hold.SecondsBetweenNests * CoopParis::MsPerSecond);
+		// The parameter turns it on for a test match without a change of the data asset.
+		Tuning.bDrainsBesideOldNest = Data.Hold.bDrainsBesideOldNest || FParse::Param(FCommandLine::Get(), TEXT("ParisOldNestDrain"));
+		Tuning.OldNestMs = static_cast<int64>(Data.Hold.OldNestSeconds * CoopParis::MsPerSecond);
+		Tuning.LossBesideOldNest = Data.Hold.LossBesideOldNest;
 		return Tuning;
 	}
 
@@ -431,6 +446,7 @@ void FCoopParisHost::ObserveEnemy(const int64 Now)
 	View.Swallowed = M_Snapshot.Swallowed;
 	View.NestsOpened = M_NestsOpened;
 	View.PlayerCrowns = FCoopParisRules::CountCrowns(M_Snapshot.GetCountedCrowns());
+	View.bHasHoldFallen = M_Snapshot.Hold < 1.f;
 	for (const FCoopParisNestRow& Nest : M_Snapshot.Nests)
 	{
 		const bool bIsDanger = Nest.Phase == ECoopParisNestPhase::Warned || Nest.Phase == ECoopParisNestPhase::Alive;
@@ -508,6 +524,9 @@ void FCoopParisHost::Execute(const FCoopParisOrder& Order, const int64 Now)
 
 void FCoopParisHost::WarnNest(const ECoopParisCrown Crown) const
 {
+	// Spines, eaten ruins and swallowed vehicles, for this map only. The guest gets it with the state of the growth.
+	M_Parts.Growth->SetDangerous(not CoopParisHostPrivate::GetWantsOldNests());
+	UE_LOG(LogCoopParis, Display, TEXT("RTS_PARIS warn_nest %s dangerous=%d"), CoopParis::Name(Crown), M_Parts.Growth->GetIsDangerous() ? 1 : 0);
 	M_Parts.Growth->WarnNest(CoopParis::NestId(Crown), M_Parts.Map->GetNest(Crown), M_Parts.Data->Hold.NestWarningSeconds);
 }
 
@@ -640,6 +659,7 @@ void FCoopParisHost::Publish(const int64 Now)
 		Row.Crown = Nest.Crown;
 		Row.BurstAt = Nest.BurstAt;
 		Row.HealthPercent = GetGrowthPercent(CoopParis::NestId(Nest.Crown));
+		Row.Roots = Nest.Phase == ECoopParisNestPhase::Alive ? CountRoots(CoopParis::NestId(Nest.Crown)) : 0;
 	}
 	M_Snapshot.LivingArteries = M_Rules.GetLivingArteries();
 	M_Snapshot.bIsHeartExposed = M_Rules.GetIsHeartExposed();
@@ -695,11 +715,42 @@ void FCoopParisHost::FillGrowthFacts(FCoopParisSpeechFacts& Facts) const
 	Facts.bHasRetreatLeftMap = M_Enemy.IsValid() && M_Enemy->GetRetreatedUnits() > 0;
 }
 
+uint8 FCoopParisHost::TakeNestHitter(const ECoopParisCrown Crown)
+{
+	FNestWatch& Watch = M_NestWatches[static_cast<int32>(Crown)];
+	const FPurpleDeathBody* const Body = M_Parts.Growth->FindBody(CoopParis::NestId(Crown));
+	const APurpleDeathTarget* const Target = Body ? Body->Target.Get() : nullptr;
+	if (not IsValid(Target))
+	{
+		Watch = FNestWatch();
+		return 0;
+	}
+	const FNestWatch Before = Watch;
+	Watch = {Target->GetHealth(), Target->GetMaxHealth()};
+	// A root that dies takes health too, but then the maximum changes with it.
+	const bool bIsHurt = Watch.Most == Before.Most && Watch.Health < Before.Health;
+	const int32 Attacker = Target->GetLastAttacker();
+	const bool bIsPlayer = Attacker == FRTSMatchSlots::Host || Attacker == FRTSMatchSlots::Guest;
+	return bIsHurt && bIsPlayer ? CoopParis::PlayerBit(static_cast<uint8>(Attacker)) : 0;
+}
+
 uint8 FCoopParisHost::GetGrowthPercent(const FName Id) const
 {
 	const float Share = M_Parts.Growth->GetHealthShare(Id);
 	const int32 Percent = FMath::CeilToInt32(Share * CoopParisHostPrivate::Percent);
 	return Share < 0.f ? CoopParis::UnknownPercent : static_cast<uint8>(FMath::Clamp(Percent, 0, 100));
+}
+
+uint8 FCoopParisHost::CountRoots(const FName NestId) const
+{
+	const UPurpleDeathGrowthSubsystem& Growth = *M_Parts.Growth;
+	uint8 Count = 0;
+	for (const FPurpleDeathSpine& Spine : Growth.GetSpines().GetAll())
+	{
+		const bool bIsStanding = Spine.bIsRoot && not Spine.GetIsDying();
+		Count += bIsStanding && Growth.FindBodyOfSource(Spine.Source) == NestId ? 1 : 0;
+	}
+	return Count;
 }
 
 void FCoopParisHost::PublishSurge(const int64 Now)
@@ -725,6 +776,12 @@ void FCoopParisHost::Speak(const int64 Now)
 	Facts.bHasLivingBurrowers = M_Metro.GetHasLivingBurrowers();
 	Facts.ConcordeOrders = M_BridgeWatch.Look(*M_Parts.World, M_Parts.Map->Bridges, Now);
 	FillGrowthFacts(Facts);
+	for (int32 Row = 0; Row < CoopParis::CrownCount; ++Row)
+	{
+		// The rows of nests that sleep have no crown yet.
+		const FCoopParisNestRow& Nest = M_Snapshot.Nests[Row];
+		Facts.NestHitters[Row] = Nest.Phase == ECoopParisNestPhase::Alive ? TakeNestHitter(Nest.Crown) : 0;
+	}
 	for (const uint8 Player : {FRTSMatchSlots::Host, FRTSMatchSlots::Guest})
 	{
 		// Nobody speaks during a film, and the news can be taken only once: it waits.

@@ -136,7 +136,7 @@ def main():
             lost.append(("fire", i, a, f))
     for i, s in enumerate(placed["smoke"]):
         a, b = host_of(s, s["x"], s["y"])
-        row = dict(name="Smoke_%s_%02d" % (s["kind"], i), kind=s["kind"], scale=s["scale"], at=[s["x"], s["y"], s["z"]], bound=False)
+        row = dict(name=s.get("name") or "Smoke_%s_%02d" % (s["kind"], i), kind=s["kind"], scale=s["scale"], at=[s["x"], s["y"], s["z"]], bound=False)
         if b:
             moved += math.dist([a[k] for k in "xyz"], [b[k] for k in "xyz"]) > 1.0
             row.update(host=pose(b), at=along(a, b, row["at"]))

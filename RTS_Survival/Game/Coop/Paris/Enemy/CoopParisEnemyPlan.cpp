@@ -107,7 +107,7 @@ FTrainingOption FCoopParisEnemyPlan::GetGarrisonOption(const ECoopParisCrown Cro
 		MakeSquad(ESquadSubtype::Squad_Rus_Mosin), MakeSquad(ESquadSubtype::Squad_Rus_Zis_76MM),
 		MakeTank(ETankSubtype::Tank_T34_76), MakeSquad(ESquadSubtype::Squad_Rus_Okhotnik),
 		MakeTank(ETankSubtype::Tank_T70), MakeTank(ETankSubtype::Tank_T34_85),
-		MakeSquad(ESquadSubtype::Squad_Rus_Zis_57MM), MakeSquad(ESquadSubtype::Squad_Rus_Mosin)};
+		MakeSquad(ESquadSubtype::Squad_Rus_53K_45MM), MakeSquad(ESquadSubtype::Squad_Rus_Mosin)};
 	return Kinds[Index % UE_ARRAY_COUNT(Kinds)];
 }
 
@@ -133,15 +133,30 @@ bool FCoopParisEnemyPlan::GetIsNearNest(const FVector& Location, const uint8 Nes
 	return false;
 }
 
+TOptional<ECoopParisCrown> FCoopParisEnemyPlan::GetSparedCrown(const FCoopParisEnemyView& View)
+{
+	const uint8 Counted = View.PlayerFlags & ~View.Swallowed;
+	for (int32 Index = 0; View.bHasHoldFallen && Index < CoopParis::CrownCount; ++Index)
+	{
+		const ECoopParisCrown Crown = CoopParis::CrownAt(Index);
+		if (Counted == CoopParis::Bit(Crown))
+		{
+			return Crown;
+		}
+	}
+	return {};
+}
+
 TOptional<ECoopParisCrown> FCoopParisEnemyPlan::PickTarget(const FCoopParisEnemyView& View, const uint8 Busy,
 	const TConstArrayView<int32> Attacks, const FCoopParisEnemyPlaces& Places)
 {
+	const TOptional<ECoopParisCrown> Spared = GetSparedCrown(View);
 	TOptional<ECoopParisCrown> Best;
 	TTuple<bool, int32, double> BestRank;
 	for (int32 Index = 0; Index < CoopParis::CrownCount; ++Index)
 	{
 		const ECoopParisCrown Crown = CoopParis::CrownAt(Index);
-		if (((View.SovietFlags | View.Swallowed | Busy) & CoopParis::Bit(Crown)) != 0)
+		if (((View.SovietFlags | View.Swallowed | Busy) & CoopParis::Bit(Crown)) != 0 || Spared == Crown)
 		{
 			continue;
 		}

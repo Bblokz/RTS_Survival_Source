@@ -84,6 +84,10 @@ with all three. If the players hold two or more crowns 75% of the time from 6:30
 the average loss is about 0.94 per second. 800 points then take about 14 minutes, with roughly 3.5 minutes between the
 nests.
 
+**The last crown is spared.** Once the hold has begun to fall, the Soviets do not counterattack the only counted crown of
+the players. A raid goes to the base of the player who holds it instead, so the other player can win a crown back. When a
+Soviet crown falls, the rest of its garrison leaves and joins the next attack.
+
 ## 5. The map
 
 ### Size and shape

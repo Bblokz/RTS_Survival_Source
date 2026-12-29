@@ -56,11 +56,32 @@ void FCoopParisRules::Step(const FCoopParisFacts& Facts, TArray<FCoopParisOrder>
 	StepHeart(Facts, OutOrders);
 }
 
+double FCoopParisRules::FindLoss(const FCoopParisFacts& Facts) const
+{
+	using namespace CoopParisRulesPrivate;
+	const int32 Crowns = CountCrowns(M_Counted);
+	if (Crowns >= TwoCrowns)
+	{
+		return Crowns > TwoCrowns ? M_Tuning.LossOfThree : M_Tuning.LossOfTwo;
+	}
+	const uint8 Old = M_Tuning.bDrainsBesideOldNest ? GetCrownsOfOldNests(Facts.Now) & Facts.PlayerFlags : 0;
+	return CountCrowns(M_Counted | Old) >= TwoCrowns ? M_Tuning.LossBesideOldNest : 0.0;
+}
+
+uint8 FCoopParisRules::GetCrownsOfOldNests(const int64 Now) const
+{
+	uint8 Crowns = 0;
+	for (const FCoopParisNest& Nest : M_Nests)
+	{
+		const bool bIsOld = Nest.Phase == ECoopParisNestPhase::Alive && Now - Nest.BurstAt >= M_Tuning.OldNestMs;
+		Crowns |= bIsOld ? CoopParis::Bit(Nest.Crown) : 0;
+	}
+	return Crowns;
+}
+
 void FCoopParisRules::StepHold(const FCoopParisFacts& Facts, const int64 PassedMs)
 {
-	const int32 Crowns = CountCrowns(M_Counted);
-	const double LossOfMany = Crowns > CoopParisRulesPrivate::TwoCrowns ? M_Tuning.LossOfThree : M_Tuning.LossOfTwo;
-	M_Loss = Crowns < CoopParisRulesPrivate::TwoCrowns ? 0.0 : LossOfMany;
+	M_Loss = FindLoss(Facts);
 	if (not Facts.bIsFilmRunning)
 	{
 		for (int32 Index = 0; Index < CoopParis::CrownCount; ++Index)

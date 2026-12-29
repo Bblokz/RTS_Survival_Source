@@ -288,6 +288,11 @@ def from_spots(spots, found):
 
 
 # ---- editor ----------------------------------------------------------------------------------------------------------------
+def smokes_wanted():
+    """How many smokes the list has: the checks after placing count against it."""
+    return len(json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/atmo_spots.json"))["smoke"])
+
+
 def run(area=None):
     import unreal
     sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)

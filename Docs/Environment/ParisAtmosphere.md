@@ -31,7 +31,7 @@ Knobs for the whole map: `MPC_ParisAtmosphere` (`RuinSmoke`, `FireSmoke`, `Groun
 ## Change something
 
 - **Put it on the map:** `bash Source/Tools/ParisMap/atmosphere/apply_to_map.sh`: backup, place, navmesh, save, fresh load, count. The last line is PASS or FAIL. With the word `rehearse` it does the same on a private copy.
-- **What is placed:** `atmo_spots.json` holds every fire and smoke with the house it needs (model, place, turn; never the label). Move one by hand there.
+- **What is placed:** `atmo_spots.json` holds every fire and smoke with the house it needs (model, place, turn; never the label). Move one by hand there. If a house leaves the map, take its entries out, or the next run stops. The checks count against this list.
 - The rules of the first choice (`FIRES`, `SMOKE_TARGET`, `SMOKE_APART` in `atmo_place.py`) only serve `atmo_preview.py` and `atmo_replan.py` now.
 - Where the ground fog lies: `fields()` in `atmo_fog_gen.py`. Then `python atmo_fog_gen.py` and `atmo_build.py` with `only=fog`. Its look: `FOG_CODE`, `FOG_OPACITY` and the knobs in `atmo_build.py`.
 - How open the ground fog is between the ruins: `FOG_COURT` in `atmo_build.py`, then `only=fogmat`. To compare first: `only=fogtry` builds `TMP_` versions, `run_new_places.sh` takes the pictures.
@@ -63,3 +63,21 @@ Paris has no dust devils: `ExcludedMaps` in the section `RTSAmbientFxSettings` o
 
 Do not save `Coop_Paris` from a commandlet. The load starts a navmesh rebuild that never runs there, and the map is saved without navmesh.
 Use a normal editor and save only when the navmesh is ready.
+
+## Light: "Violet dusk"
+
+The owner chose it on 26 December 2026 from three designs. Tools: `Source/Tools/ParisMap/light3/`. All numbers: design `B` in `light_plan.py`; A and C stay there only as a record.
+
+- **Sun:** 12 degrees over the ground, amber, with long shadows. **Sky light:** violet; it fills the shade so that units in it can be seen. It must never change while a match runs.
+- **Haze:** `MI_ParisLight_Haze_Dusk`, a post-process material of the map's volume, drawn before the fog of war. It is not engine fog. It starts 95 m from the camera, lies in the river bed and is heavier round the Tower.
+- **Sky dome** (`SKIRT_Sky`): `MI_ParisLight_Sky_Dusk`. **Cloud shade:** `MI_ParisLight_Clouds_Dusk`, the light function of the sun.
+- **Shaft glow:** `PAR_ATMO_Omen_Tower`, `_Arc`, `_Invalides`: a hint before a nest opens. It must stay weaker than an open nest.
+- **Fire lights:** 1.6 times as strong (tag `LightDusk` on the actor, so it is never done twice). Smoke and fog colours: `MPC_ParisAtmosphere`.
+- **Growth:** its shine is made for a sun below 14 degrees. Change the angle of the sun only together with the growth materials.
+- The minimap takes its light from the scene and is about half as bright as before. Accepted.
+
+Change it: numbers in `light_plan.py`, then `run_cmdlet.sh <full path>/light_build.py light_build final` for the materials, then `go_live_dusk.sh rehearse`, then `go_live_dusk.sh map-is-free <md5>` for the map.
+Pictures: `run_light_shots.sh` (plans: `light_plan`, `light_check_plan` for the whole map). Can units be seen: `light_read.py`; for enemies with their red circle `light_read_enemy.py`. Cost: `run_light_cost.sh` on a quiet PC.
+A build that makes the map new keeps this light: `step_light()` in `terrain/paris_map_build.py` calls `light_apply.apply()` at its end. `apply_to_map.sh` also puts it on again when the map had it before.
+Dry check of both, nothing is saved: `run_cmdlet.sh <full path>/step_light_check.py step_light_check`.
+On the map since 26 December, 20:39. The old map is in `Saved/Paris/map_backups/`, the old smoke and fog colours in `Saved/Paris/light3/MPC_ParisAtmosphere_before.uasset`.

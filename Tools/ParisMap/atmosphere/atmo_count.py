@@ -1,4 +1,4 @@
-"""Reads Coop_Paris fresh and saves nothing: how many actors, and do my 139 stand where atmo_spots.json wants them?   bash run_cmdlet.sh <this file> count [expected number]"""
+"""Reads Coop_Paris fresh and saves nothing: how many actors, and do all of mine stand where atmo_spots.json wants them?   bash run_cmdlet.sh <this file> count [expected number]"""
 import json
 import math
 import sys

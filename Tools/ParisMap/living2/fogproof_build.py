@@ -4,8 +4,11 @@
 
 The fog of war is drawn in the pass "After DOF". A see-through material with that same pass is drawn on top of it. The copies use "Before DOF", like the
 smoke of paris-atmosphere. The shared Berlin systems and materials are only read. living2_place.py puts the copies on the PAR_LIVING_ actors."""
+import sys
 import traceback
 import unreal
+sys.path.insert(0, "D:/UE5Projects/RTS_Survival/Source/Tools/ParisMap/living2")
+import litter_colour      # the dark Paris paper, see there
 HOME = "/Game/RTS_Survival/Blueprints/Environment/Paris/Living2"
 SYSTEMS = {HOME + "/NS_PAR_LIV2_StreetLitter": "/Game/RTS_Survival/Blueprints/Environment/Berlin/Ambient/Litter/NS_BerlinStreetLitter_B",
            HOME + "/NS_PAR_LIV2_BarrelFire": "/Game/RTS_Survival/Blueprints/Environment/Paris/Terrain/NS_Paris_BarrelFire"}      # terrain's fire without the smoke column, which stands on the map
@@ -54,6 +57,7 @@ def main():
             if m is None or not m.get_path_name().startswith("/Game/"): log("  left alone (switched-off template emitter)", r.get_path_name()[-60:], m and m.get_name()); continue
             n = under_fog(m)
             if n != m: r.modify(); r.set_editor_property("material", n)
+        if path == litter_colour.PARIS: litter_colour.colour(path)
         save(path)
         for r in renderers(path):
             try: m = r.get_editor_property("material")

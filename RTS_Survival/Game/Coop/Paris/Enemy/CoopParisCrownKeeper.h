@@ -47,6 +47,8 @@ public:
 	bool GetIsFightingForCrown(const AActor& Unit) const;
 
 	int32 GetCounterattackCount() const { return M_Counterattacks; }
+	/** @return The groups on their way to a crown. The long test match follows them. */
+	const TArray<FCoopParisCaptureGroup>& GetGroups() const { return M_Groups; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -60,13 +62,18 @@ private:
 	void OnGarrisonUnitReady(TOptional<ECoopParisCrown> Crown, AActor& Unit);
 	void OnGroupUnitReady(int32 GroupId, AActor& Unit);
 
-	void ReleaseSwallowed(uint8 Swallowed);
+	/** @brief A garrison ends with its crown: under growth it just goes back to the pool, after a lost fight it leaves first. */
+	void ReleaseGarrisons(const FCoopParisEnemyView& View);
+	/** @brief Sends the last units of a lost garrison to a gathering place near the crown. They fight again in the next group. */
+	void LeaveCrown(ECoopParisCrown Crown);
 	void StepGroups(const FCoopParisEnemyView& View, const FCoopParisEnemyPace& Pace);
 	/** @return Whether the group is done and must be forgotten. */
 	bool TryFinishGroup(FCoopParisCaptureGroup& Group, const FCoopParisEnemyPace& Pace);
 	/** Sends the group on to its crown once it is complete, has waited long enough or a nest woke beside it. */
 	void StepGathering(FCoopParisCaptureGroup& Group, uint8 Nests) const;
 	void TryCounterattack(const FCoopParisEnemyView& View, const FCoopParisEnemyPace& Pace);
+	/** @brief Nothing can be taken back now: a raid goes instead when a crown was spared. Sets the time of the next try. */
+	void AnswerWithoutTarget(const FCoopParisEnemyView& View, const FCoopParisEnemyPace& Pace);
 	void StartGroup(ECoopParisCrown Target, uint8 Nests, const TArray<AActor*>& Units, int32 CalledIn);
 	/** Fills a group up with fresh units, a tank first: the base alone rarely has a real group to spare. */
 	void CallInForGroup(FCoopParisCaptureGroup& Group, int32 Units);

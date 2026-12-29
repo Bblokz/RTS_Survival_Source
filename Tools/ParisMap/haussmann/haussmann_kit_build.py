@@ -1,7 +1,7 @@
 """Paris Haussmann ruin kit: import the meshes and build every Blueprint. Idempotent; never deletes a Blueprint.
 
   python ../run_locked.py ue paris-haussmann --debuggame -- sh haussmann_cmd.sh haussmann_kit_build.py kit -nullrhi [KIT_STEPS=meshes,base,heaps,ruins,table]
-Source: D:/Blender/.../Environment/ParisHaussmann (generate_haussmann.py: FBX/, build_info.json).
+Source: D:/Blender/.../Environment/ParisHaussmann (generate_haussmann.py: FBX/, FBX/LOD/, build_info.json).
 Destination /Game/RTS_Survival/Blueprints/Environment/Paris/Haussmann/: Meshes (SM_ParisHaus_*), Footprints (SM_ParisFoot_*),
 Debris, Cover (BP_ParisHeap_*), Blueprints (BP_ParisHaus_Base + one BP_ParisHaus_* per ruin).
 The Blueprint work is the Berlin builder's (ruin_blueprints_build.py, cover_build.py, heap_cover_build.py): imported, pointed at
@@ -20,6 +20,8 @@ sys.path.insert(0, P + 'Source/Tools/BerlinMap/ruinkit')
 import cover_build as cb  # noqa: E402
 import heap_cover_build as hb  # noqa: E402
 import ruin_blueprints_build as B  # noqa: E402
+sys.path.insert(0, P + 'Source/Tools/ParisMap/ruinlook')
+import look_meshes  # noqa: E402
 
 EAL = unreal.EditorAssetLibrary
 MODEL = 'D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/ParisHaussmann/'
@@ -75,7 +77,7 @@ def import_fbx(names):
 
 
 def reduce_lods(mesh, tris):
-    """Triangle reduction in place of hand-made LODs: rails and trims go first. Under 2,000 triangles one level is enough."""
+    """Skirts only. Ruins and heaps have LODs from Blender (look_meshes.put_lods): the reduction bends pictures over the bands of the atlas."""
     steps = [(1.0, 1.0)] + ([(0.45, 0.35), (0.2, 0.16)] if tris > 2000 else [(0.5, 0.25)] if tris > 900 else [])
     opt = unreal.StaticMeshReductionOptions()
     opt.set_editor_property('auto_compute_lod_screen_size', False)
@@ -97,7 +99,7 @@ def finish_mesh(name):
         kind = {'foot': 'Rubble_Foot', 'debris': 'Wall_Holes'}.get(st['type']) or ('Wall' if slot.endswith('Wall') else 'Rubble')
         mesh.set_material(i, unreal.load_asset(MATS + kind))
     mesh.set_editor_property('light_map_coordinate_index', 1)
-    lods = reduce_lods(mesh, st['tris']) if st['type'] != 'debris' else [st['tris']]
+    lods = reduce_lods(mesh, st['tris']) if st['type'] == 'foot' else look_meshes.put_lods(mesh, name) if st['type'] != 'debris' else [st['tris']]
     hulls = len(B.hull_boxes(mesh))
     if st['type'] in ('ruin', 'heap') and hulls != st['hulls']:
         raise RuntimeError('%s: %d hulls arrived, Blender made %d' % (name, hulls, st['hulls']))

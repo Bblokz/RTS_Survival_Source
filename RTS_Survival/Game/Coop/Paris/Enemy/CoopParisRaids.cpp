@@ -14,12 +14,12 @@
 
 namespace CoopParisRaidsPrivate
 {
-	constexpr int32 Banks = 2;
 	constexpr double CheckSeconds = 5.0;
 	// Long enough to walk to a base and fight there.
 	constexpr double RaidLifeSeconds = 300.0;
 	constexpr double TargetExtentCm = 3000.0;
-	constexpr double ArrivedCm = 4000.0;
+	// Two raids never meet at one base.
+	constexpr double ApartSeconds = 90.0;
 
 	const TCHAR* GetBankName(const int32 Bank)
 	{
@@ -60,11 +60,36 @@ void FCoopParisRaids::Step(ACoopParisEnemyController& Controller, const FCoopPar
 			continue;
 		}
 		M_NextRaid[Bank] += Pace.RaidSeconds;
-		Send(Controller, Places, Bank, Pace.RaidSize);
+		(void)Send(Controller, Places, Bank, Pace.RaidSize);
 	}
 }
 
-void FCoopParisRaids::Send(ACoopParisEnemyController& Controller, const FCoopParisEnemyPlaces& Places, const int32 Bank,
+int32 FCoopParisRaids::GetExtraBank(const ECoopParisCrown Spared, const int32 ExtraRaids)
+{
+	if (Spared == ECoopParisCrown::Tower)
+	{
+		return ExtraRaids % Banks;
+	}
+	return Spared == ECoopParisCrown::Invalides ? 0 : 1;
+}
+
+bool FCoopParisRaids::TrySendExtra(ACoopParisEnemyController& Controller, const FCoopParisEnemyPace& Pace,
+                                   const FCoopParisEnemyPlaces& Places, const ECoopParisCrown Spared)
+{
+	using namespace CoopParisRaidsPrivate;
+	const int32 Bank = GetExtraBank(Spared, M_ExtraRaids);
+	const double Now = Controller.GetWorld()->GetTimeSeconds();
+	const bool bIsAlone = Now - M_LastRaid[Bank] >= ApartSeconds && M_NextRaid[Bank] - Now >= ApartSeconds;
+	if (not bM_IsRunning || not bIsAlone || Send(Controller, Places, Bank, FMath::Min(Pace.GroupSize, Pace.RaidSize)) <= 0)
+	{
+		return false;
+	}
+	++M_ExtraRaids;
+	UE_LOG(LogTemp, Display, TEXT("RTS_PARIS extra_raid %d on %s, spared crown %s"), M_ExtraRaids, GetBankName(Bank), CoopParis::Name(Spared));
+	return true;
+}
+
+int32 FCoopParisRaids::Send(ACoopParisEnemyController& Controller, const FCoopParisEnemyPlaces& Places, const int32 Bank,
                            const int32 Units)
 {
 	const int32 FreePlaces = Controller.GetFreePlaces();
@@ -75,6 +100,7 @@ void FCoopParisRaids::Send(ACoopParisEnemyController& Controller, const FCoopPar
 		AddUnit(Controller, Bank, *Unit);
 	}
 	const int32 CalledIn = FMath::Min(Units - Spare.Num(), FreePlaces);
+	M_LastRaid[Bank] = Controller.GetWorld()->GetTimeSeconds();
 	UE_LOG(LogTemp, Display, TEXT("RTS_PARIS raid on %s units=%d called_in=%d"), CoopParisRaidsPrivate::GetBankName(Bank),
 	       Spare.Num() + CalledIn, CalledIn);
 	const FVector Gate = CoopParisSovietUnits::GetGate(Places.Base, M_Targets[Bank]);
@@ -90,6 +116,7 @@ void FCoopParisRaids::Send(ACoopParisEnemyController& Controller, const FCoopPar
 			                             }
 		                             });
 	}
+	return Spare.Num() + CalledIn;
 }
 
 void FCoopParisRaids::AddUnit(ACoopParisEnemyController& Controller, const int32 Bank, AActor& Unit)
@@ -127,6 +154,16 @@ void FCoopParisRaids::KeepGoing(ACoopParisEnemyController& Controller, const int
 			SkirmishUnitOrders::IssueAttackMove(*Unit, M_Targets[Bank], TargetExtentCm);
 		}
 	}
+}
+
+TArray<TWeakObjectPtr<AActor>> FCoopParisRaids::GetRaiders(const int32 Bank) const
+{
+	TArray<TWeakObjectPtr<AActor>> Units;
+	for (const FRaider& Raider : M_Raiders[Bank])
+	{
+		Units.Add(Raider.Unit);
+	}
+	return Units;
 }
 
 void FCoopParisRaids::Dismiss()

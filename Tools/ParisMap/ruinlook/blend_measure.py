@@ -18,6 +18,11 @@ for ob in bpy.data.objects:
     tp = np.empty(n, 'i'); me.loop_triangles.foreach_get('polygon_index', tp)
     uv = np.empty(len(me.loops) * 2, 'f'); me.uv_layers['UVMap'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2) * 4
     a, r, s = stretch(co[tv].reshape(-1, 3, 3).astype('d'), uv[tl].reshape(-1, 3, 2).astype('d'))
+    if 'kind' not in me.attributes:                            # other packages: by material
+        mi = np.empty(len(me.polygons), 'i'); me.polygons.foreach_get('material_index', mi)
+        g = np.array([me.materials[m].name for m in mi[tp]])
+        out[ob.name] = dict(all=table(a, r, np.full(n, 'all'))[0][1:], kinds=table(a, r, g))
+        continue
     k = np.empty(len(me.polygons), 'i'); me.attributes['kind'].data.foreach_get('value', k)
     c = np.empty(len(me.polygons), 'i'); me.attributes['cls'].data.foreach_get('value', c)
     g = np.array(['%s/%d' % (NAMES.get(x, x), y) for x, y in zip(k[tp], c[tp])])

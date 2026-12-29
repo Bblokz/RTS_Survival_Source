@@ -52,7 +52,10 @@ def free_gb():
 
 
 def lock_file(path):
-    handle = open(path, "a+")
+    try:
+        handle = open(path, "a+")
+    except OSError:  # Windows is just deleting this file for another job: counts as held, the next try sees it gone
+        return None
     try:
         handle.seek(1000000)
         msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -316,9 +319,11 @@ def main():
         take_ticket(CONFIG, owner)
         wait_until(lambda: is_first(CONFIG), deadline, lambda: "earlier %s jobs; slots held by %s" % (CONFIG, holders()))
         if kind == "build":
-            wait_until(lambda: try_lock("build", owner), deadline, lambda: "the build slot, held by " + owner_of("build"))
+            # The build slot last: a build that still waits for its own editors must not keep the other configuration from building.
             for slot in slots:
                 wait_until(lambda: try_lock(slot, owner), deadline, lambda: "%s editors to close: %s" % (CONFIG, owner_of(slot)))
+            wait_until(lambda: free_gb() > NEED_GB[kind] and try_lock("build", owner), deadline,
+                       lambda: "the build slot, held by %s, or memory (%.0f GB free)" % (owner_of("build"), free_gb()))
         else:
             wait_until(lambda: not old_build_waits() and any(try_lock(slot, owner) for slot in slots), deadline,
                        lambda: "a %s slot, held by %s" % (CONFIG, holders()))

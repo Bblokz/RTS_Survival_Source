@@ -108,6 +108,11 @@ void UCoopParisHud::ShowVoice(const FCoopParisHudFrame& Frame)
 	}
 	const bool bIsSpeaking = M_Voice.GetIsSpeaking();
 	M_Queue.Receive(*Frame.Cues, Frame.Now, M_LocalPlayer, bIsSpeaking);
+	const auto GetHasRoots = [](const FCoopParisNestRow& Nest) { return Nest.Roots > 0; };
+	if (not MakeArrayView(Frame.Snapshot->Nests).ContainsByPredicate(GetHasRoots))
+	{
+		M_Queue.Forget(static_cast<uint16>(ECoopParisLine::NestHowTo));
+	}
 	const TOptional<uint16> Cue = M_Queue.Take(Frame.Now, bIsSpeaking, Frame.bIsFilmOnScreen);
 	if (Cue.IsSet())
 	{
@@ -280,7 +285,11 @@ void UCoopParisHud::ShowResult(const FCoopParisSnapshot& Snapshot)
 		M_HudVisibility = Main->GetVisibility();
 		Main->SetVisibility(ESlateVisibility::Collapsed);
 	}
-	M_Overlay->ShowResult(CoopParisHudModel::MakeResultText(Snapshot), Snapshot.Result == ECoopParisResult::Victory);
+	const FCoopParisStageText Text = CoopParisHudModel::MakeResultText(Snapshot);
+	M_Overlay->ShowResult(Text, Snapshot.Result == ECoopParisResult::Victory);
+	UE_LOG(LogTemp, Display, TEXT("RTS_PARIS end_screen player=%d host=%d result=%d title=\"%s\" reason=\"%s\" on_screen=%d"),
+	       M_LocalPlayer, GetWorld()->GetNetMode() != NM_Client, static_cast<int32>(Snapshot.Result), *Text.Title.ToString(),
+	       *Text.Description.ToString(), M_Overlay->IsInViewport() && M_Overlay->IsVisible());
 }
 
 void UCoopParisHud::Clear()

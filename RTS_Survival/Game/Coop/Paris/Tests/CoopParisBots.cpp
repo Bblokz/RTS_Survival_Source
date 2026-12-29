@@ -16,6 +16,8 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
+#include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathDevour.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathTarget.h"
 #include "RTS_Survival/Game/Coop/Paris/Match/CoopParisDirector.h"
 #include "RTS_Survival/Game/Coop/Paris/Match/CoopParisMap.h"
@@ -28,6 +30,7 @@
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -56,6 +59,37 @@ namespace CoopParisBotsPrivate
 	constexpr int32 LargestArmy = 30;
 	// The golden angle spreads units round a place without two of them on one spot.
 	constexpr double SpreadDegrees = 137.5;
+
+	/**
+	 * @brief The root spines of a nest make it stronger, so a player shoots them before the nest.
+	 * @param From The root nearest to this place comes first.
+	 * @return Null when no root stands that this player can see.
+	 */
+	APurpleDeathTarget* FindRootOf(const UWorld& World, const APurpleDeathTarget& Nest, const FVector& From, const uint8 Player)
+	{
+		// Roots stand 9 to 20 m from their nest, and their target stands on the same spot.
+		constexpr double ReachCm = 2500.0;
+		constexpr double SameSpotCm = 100.0;
+		const UPurpleDeathGrowthSubsystem* const Growth = World.GetSubsystem<UPurpleDeathGrowthSubsystem>();
+		APurpleDeathTarget* Nearest = nullptr;
+		for (TActorIterator<APurpleDeathTarget> It(&World); IsValid(Growth) && It; ++It)
+		{
+			const FVector Place = It->GetActorLocation();
+			// A root can be of either standing kind, so the class does not tell it from another spine.
+			const bool bIsRoot = It->GetHealthShare() > 0.f && FVector::Dist2D(Place, Nest.GetActorLocation()) < ReachCm
+				&& Growth->GetSpines().GetAll().ContainsByPredicate([&Place](const FPurpleDeathSpine& Spine)
+				{
+					return Spine.bIsRoot && not Spine.GetIsDying() && FVector::Dist2D(Spine.Location, Place) < SameSpotCm;
+				});
+			const bool bIsNearer = Nearest == nullptr
+				|| FVector::DistSquared2D(Place, From) < FVector::DistSquared2D(Nearest->GetActorLocation(), From);
+			if (bIsRoot && bIsNearer && RTSFunctionLibrary::RTSIsVisibleTarget(*It, Player))
+			{
+				Nearest = *It;
+			}
+		}
+		return Nearest;
+	}
 
 	/** @brief What a group is busy attacking, and whether something stands in its line of sight. */
 	struct FHeldBy
@@ -105,14 +139,20 @@ namespace CoopParisBotsPrivate
 		}
 	}
 
-	FTrainingOption GetRecruit(const int32 Index)
+	FTrainingOption GetRecruit(const int32 Index, const bool bIsMechanic, const bool bIsTank)
 	{
+		if (bIsMechanic)
+		{
+			return FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(ESquadSubtype::Squad_Ger_Scavengers));
+		}
 		const FTrainingOption Kinds[] = {
 			FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(ESquadSubtype::Squad_Ger_JagerTruppKar98k)),
 			FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzIV_H)),
 			FTrainingOption(EAllUnitType::UNType_Squad, static_cast<uint8>(ESquadSubtype::Squad_Ger_SturmPionieren)),
 			FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_PzIII_J))};
-		return Kinds[Index % UE_ARRAY_COUNT(Kinds)];
+		// Every second kind is a tank.
+		const int32 Kind = bIsTank ? 2 * Index + 1 : Index;
+		return Kinds[Kind % UE_ARRAY_COUNT(Kinds)];
 	}
 
 	FVector Spread(const FVector& Place, const double RadiusCm, const int32 Index)
@@ -133,6 +173,15 @@ namespace CoopParisBotsPrivate
 		const FVector Outwards = (SkirmishUnitOrders::GetUnitLocation(Unit) - Place).GetSafeNormal2D();
 		const double Yaw = FanDegrees * (Index % FanSteps - FanSteps / 2);
 		return Place + FRotator(0.0, Yaw, 0.0).RotateVector(Outwards) * StandCm;
+	}
+
+	/** @brief The walkable ground nearest to a place: a player sees where that is, and an order to closed ground is refused. */
+	FVector FindOpenGround(const AActor& Unit, const FVector& Place)
+	{
+		const FVector Extent(2500.0, 2500.0, 1400.0);
+		const UNavigationSystemV1* const Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Unit.GetWorld());
+		FNavLocation Spot;
+		return IsValid(Navigation) && Navigation->ProjectPointToNavigation(Place, Spot, Extent) ? Spot.Location : Place;
 	}
 
 	bool GetIsFighter(const AActor& Unit)
@@ -165,7 +214,11 @@ void FCoopParisBots::Step(UWorld& World, const UCoopParisDirector& Director, con
 	WatchCrowns(Snapshot, DeltaTime);
 	WatchMatch(World, Director);
 	M_StandWatch.Step(World, M_Seconds);
+	M_AttackWatch.Step(World, Director, M_Seconds);
+	M_RaidWatch.Step(World, M_Seconds);
+	M_FactoryWatch.Step(World, M_Seconds);
 	M_GunStates.Step(World, M_Seconds);
+	M_BlindAttack.Step(World, M_Seconds);
 	if (M_Seconds < M_NextCommand)
 	{
 		return;
@@ -234,7 +287,7 @@ void FCoopParisBots::EnlistUnits(const UWorld& World, const uint8 Player)
 			It.RemoveCurrent();
 		}
 	}
-	const auto Enlist = [&Side, Player](AActor* const Unit, const bool bIsSquad)
+	const auto Enlist = [this, &Side, Player](AActor* const Unit, const bool bIsSquad)
 	{
 		if (not RTSFunctionLibrary::RTSIsValid(Unit) || FRTSPlayers::GetOwningPlayerOfActor(Unit) != Player
 			|| Side.Units.Contains(Unit) || not CoopParisBotsPrivate::GetIsFighter(*Unit))
@@ -245,9 +298,17 @@ void FCoopParisBots::EnlistUnits(const UWorld& World, const uint8 Player)
 		FSoldierJob Job;
 		Job.Job = Side.Units.Num() % OneGuardIn == 0 ? EJob::Guard : EJob::Strike;
 		// Only infantry can go down the quay stairs.
-		const bool bIsRescuer = bIsSquad && Player == FRTSMatchSlots::Host && Side.Rescuers < CoopParisBotsPrivate::Rescuers;
+		const ICommands* const Commands = Cast<ICommands>(Unit);
+		const bool bIsMechanic = bIsSquad && GetNeedsMechanic(Player) && Commands != nullptr
+			&& const_cast<ICommands*>(Commands)->HasAbility(EAbilityID::IdRepair);
+		const bool bIsRescuer = bIsSquad && not bIsMechanic && Player == FRTSMatchSlots::Host && Side.Rescuers < CoopParisBotsPrivate::Rescuers;
 		Job.Job = bIsRescuer ? EJob::Rescue : Job.Job;
 		Side.Rescuers += bIsRescuer ? 1 : 0;
+		if (bIsMechanic)
+		{
+			Job.Job = EJob::Mechanic;
+			Job.bIsReleased = true;
+		}
 		Side.Units.Add(Unit, Job);
 	};
 	for (TActorIterator<ASquadController> It(&World); It; ++It)
@@ -280,7 +341,7 @@ void FCoopParisBots::Recruit(UWorld& World, const uint8 Player)
 	{
 		return;
 	}
-	Spawner->AsyncSpawnOptionForPlayer(Player, GetRecruit(Index), Spot.Location + FVector::UpVector * LiftCm, Home, Index,
+	Spawner->AsyncSpawnOptionForPlayer(Player, GetRecruit(Index, GetNeedsMechanic(Player), GetNeedsTanks(Player)), Spot.Location + FVector::UpVector * LiftCm, Home, Index,
 	                                   [](const FTrainingOption&, AActor*, int32) {}, FRotator::ZeroRotator, Player);
 }
 
@@ -289,13 +350,16 @@ bool FCoopParisBots::TryFindGrowth(const UWorld& World, const UCoopParisDirector
 {
 	const FCoopParisSnapshot& Snapshot = Director.GetStatus()->GetSnapshot();
 	const APurpleDeathTarget* Nearest = nullptr;
+	// Its death wins the match, so nobody spends time on a nest any more.
+	const bool bOnlyHeart = GetGathersForHeart() && Snapshot.bIsHeartExposed;
 	for (TActorIterator<APurpleDeathTarget> It(&World); It; ++It)
 	{
 		// The heart cannot be hurt while an artery feeds it.
 		const EPurpleDeathTargetKind Kind = It->GetTargetKind();
 		const bool bCounts = (Kind == EPurpleDeathTargetKind::Nest && not bM_SparesNests) || Kind == EPurpleDeathTargetKind::ArteryWeakSpot
 			|| (Kind == EPurpleDeathTargetKind::Heart && Snapshot.bIsHeartExposed);
-		if (bCounts && It->GetHealthShare() > 0.f && (Nearest == nullptr
+		const bool bIsWanted = bCounts && (not bOnlyHeart || Kind == EPurpleDeathTargetKind::Heart);
+		if (bIsWanted && It->GetHealthShare() > 0.f && (Nearest == nullptr
 			|| FVector::DistSquared2D(It->GetActorLocation(), From) < FVector::DistSquared2D(Nearest->GetActorLocation(), From)))
 		{
 			Nearest = *It;
@@ -308,6 +372,11 @@ bool FCoopParisBots::TryFindGrowth(const UWorld& World, const UCoopParisDirector
 	OutGoal.Name = Nearest->GetName();
 	OutGoal.Place = Nearest->GetActorLocation();
 	OutGoal.Target = const_cast<APurpleDeathTarget*>(Nearest);
+	OutGoal.bIsHeart = Nearest->GetTargetKind() == EPurpleDeathTargetKind::Heart;
+	if (Nearest->GetTargetKind() == EPurpleDeathTargetKind::Nest)
+	{
+		OutGoal.Nest = OutGoal.Place;
+	}
 	return true;
 }
 
@@ -325,8 +394,12 @@ FCoopParisBots::FGoal FCoopParisBots::ChooseGoal(const UWorld& World, const UCoo
 		return {TEXT("Metro"), Map.Metro, nullptr};
 	}
 	const bool bIsHomeSwallowed = (Snapshot.Swallowed & CoopParis::Bit(Home)) != 0;
-	const bool bMayShoot = Job != EJob::Guard || bIsHomeSwallowed || Snapshot.Phase == ECoopParisPhase::MotherNest;
-	if (bMayShoot && TryFindGrowth(World, Director, Map.GetCrownLocation(Home), Goal))
+	// Guards beside a nest that opens at their own crown shoot at it at once; nobody would let them watch.
+	const bool bIsNestAtHome = Snapshot.Nests[static_cast<int32>(Home)].Phase == ECoopParisNestPhase::Alive;
+	const bool bMayShoot = Job != EJob::Guard || bIsHomeSwallowed || bIsNestAtHome || Snapshot.Phase == ECoopParisPhase::MotherNest;
+	// The hold drains only with two crowns, so a lost crown that can be taken back comes before a nest elsewhere.
+	const bool bRetakesHome = Snapshot.Phase == ECoopParisPhase::Crowns && not bHasHome && not bIsHomeSwallowed && not bIsNestAtHome;
+	if (bMayShoot && not bRetakesHome && TryFindGrowth(World, Director, Map.GetCrownLocation(Home), Goal))
 	{
 		if (not RTSFunctionLibrary::RTSIsVisibleTarget(Goal.Target.Get(), Player))
 		{
@@ -335,6 +408,16 @@ FCoopParisBots::FGoal FCoopParisBots::ChooseGoal(const UWorld& World, const UCoo
 			Goal.Name += TEXT("_unseen");
 			Goal.Target = nullptr;
 			Goal.StandCm = OutsideGrowthCm;
+			return Goal;
+		}
+		const APurpleDeathTarget* const Growth = Cast<APurpleDeathTarget>(Goal.Target.Get());
+		APurpleDeathTarget* const Root = Goal.Nest.IsSet() && IsValid(Growth)
+			? CoopParisBotsPrivate::FindRootOf(World, *Growth, Map.GetCrownLocation(Home), Player) : nullptr;
+		if (Root != nullptr)
+		{
+			Goal.Name = TEXT("Root_") + Root->GetName();
+			Goal.Place = Root->GetActorLocation();
+			Goal.Target = Root;
 		}
 		return Goal;
 	}
@@ -375,38 +458,136 @@ int32 FCoopParisBots::Order(AActor& Unit, const FGoal& Goal, const EJob Job, con
 	{
 		return static_cast<int32>(Commands->AttackActor(Target, bReplacesOrders));
 	}
-	return static_cast<int32>(Commands->AttackMoveToLocation(CoopParisBotsPrivate::GetStandPlace(Unit, Goal.Place, Goal.StandCm, Index), bReplacesOrders,
+	if (Goal.bIsPlainMove)
+	{
+		constexpr double SearchCm = 300.0;
+		return static_cast<int32>(SkirmishUnitOrders::IssueMove(Unit, Goal.Place, SearchCm));
+	}
+	const FVector Stand = CoopParisBotsPrivate::GetStandPlace(Unit, Goal.Place, Goal.StandCm, Index);
+	return static_cast<int32>(Commands->AttackMoveToLocation(CoopParisBotsPrivate::FindOpenGround(Unit, Stand), bReplacesOrders,
 	                                                         FRotator::ZeroRotator));
+}
+
+bool FCoopParisBots::GetIsCareless(const uint8 Player)
+{
+	static const FString Careless = []
+	{
+		FString Side;
+		FParse::Value(FCommandLine::Get(), TEXT("ParisCareless="), Side);
+		return Side;
+	}();
+	return Careless == CoopParisBotsPrivate::GetSideName(Player);
+}
+
+bool FCoopParisBots::GetIsLeavingGrowth(const UWorld& World, AActor& Unit, FSoldierJob& Job, const FVector& Home)
+{
+	constexpr double HomeExtentCm = 1500.0;
+	// The cover slows a vehicle from 0.6 on; a player waits until shortly before.
+	constexpr float LeavesAtClockShare = 0.55f;
+	// The front moves half a metre a second.
+	constexpr float ClearForSeconds = 20.f;
+	const UPurpleDeathGrowthSubsystem* const Growth = World.GetSubsystem<UPurpleDeathGrowthSubsystem>();
+	if (not IsValid(Growth))
+	{
+		return false;
+	}
+	if (not Job.bIsLeaving && FPurpleDeathDevour::GetClockShare(Unit) >= LeavesAtClockShare)
+	{
+		// No nest reaches the bases of the players.
+		Job.bIsLeaving = SkirmishUnitOrders::IssueMove(Unit, Home, HomeExtentCm) == ESkirmishOrderResult::Issued;
+		return Job.bIsLeaving;
+	}
+	if (Job.bIsLeaving && not Growth->IsCoveredSoon(SkirmishUnitOrders::GetUnitLocation(Unit), ClearForSeconds))
+	{
+		Job.bIsLeaving = false;
+		// Counts as a new goal, so it gets an order at once.
+		Job.Goal.Reset();
+	}
+	return Job.bIsLeaving;
 }
 
 void FCoopParisBots::Command(UWorld& World, const UCoopParisDirector& Director, const uint8 Player)
 {
 	constexpr double ArrivedCm = 1500.0;
+	const FVector Home = Director.GetMap().Starts[Player - 1].GetLocation();
+	StepHomeGuard(World, Home, Player);
+	TArray<FPlan> Plans = MakePlans(World, Director, Player);
+	StepBlindAttack(World, Director, Player, Plans);
+	StepStorm(World, Home, Player, Plans);
+	StepHeartStorm(World, Home, Player, Plans);
+	for (const FPlan& Plan : Plans)
+	{
+		AActor& Unit = *Plan.Unit;
+		FSoldierJob& Job = *Plan.Job;
+		const FGoal& Goal = Plan.Goal;
+		const bool bIsTestedNow = M_BlindAttack.Owns(Unit) && not Job.bDefendsHome;
+		const bool bIsLeaving = M_HeartStorm.GetIsOn() ? GetIsLeavingHeart(World, Unit, Job, Player)
+			: not GetIsCareless(Player) && GetIsLeavingGrowth(World, Unit, Job, Home);
+		if (bIsTestedNow || bIsLeaving)
+		{
+			continue;
+		}
+		const bool bHasArrived = not Goal.Target.IsValid() && not Goal.bIsPlainMove
+			&& FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(Unit), Goal.Place) < Goal.StandCm + ArrivedCm;
+		const bool bIsNewGoal = Job.Goal != Goal.Name;
+		// A unit on a plain move counts as free, but the same move again every few seconds would only make it hesitate.
+		const ICommands* const Commands = Cast<ICommands>(&Unit);
+		const bool bIsFree = Goal.bIsPlainMove ? Commands != nullptr && const_cast<ICommands*>(Commands)->GetIsUnitIdle()
+			: SkirmishUnitOrders::GetIsFreeForOrders(Unit);
+		if (bIsNewGoal || (not bHasArrived && bIsFree))
+		{
+			Job.Goal = Goal.Name;
+			Job.Place = Goal.Place;
+			Job.Answer = Order(Unit, Goal, Job.Job, Plan.Index);
+			M_LossWatch.RecordOrder(Unit, Goal.Place, M_Seconds);
+		}
+	}
+}
+
+void FCoopParisBots::StepBlindAttack(const UWorld& World, const UCoopParisDirector& Director, const uint8 Player, const TArray<FPlan>& Plans)
+{
+	// The north goes first to the Arc and nobody else fights there then, so only this group can clear the flag.
+	constexpr ECoopParisCrown Crown = ECoopParisCrown::Arc;
+	const bool bIsSoviet = (Director.GetStatus()->GetSnapshot().SovietFlags & CoopParis::Bit(Crown)) != 0;
+	const ASupplyPoint* const Point = Director.GetMap().GetCrown(Crown);
+	if (Player != FRTSMatchSlots::Guest || not M_BlindAttack.GetIsWanted() || not bIsSoviet || not IsValid(Point))
+	{
+		return;
+	}
+	TArray<AActor*> Group;
+	for (const FPlan& Plan : Plans)
+	{
+		if (Plan.Goal.Name == CoopParis::Name(Crown) && not Plan.Job->bDefendsHome)
+		{
+			Group.Add(Plan.Unit);
+		}
+	}
+	M_BlindAttack.TryBegin(World, *Point, Crown, Group, M_Seconds);
+}
+
+TArray<FCoopParisBots::FPlan> FCoopParisBots::MakePlans(const UWorld& World, const UCoopParisDirector& Director, const uint8 Player)
+{
+	TArray<FPlan> Plans;
 	int32 Index = 0;
+	const FVector Home = Director.GetMap().Starts[Player - 1].GetLocation();
+	const FGoal HomeGoal = M_Sides[Player - 1].bIsHomeAlarmed ? FindHomeGoal(World, Home, Player) : FGoal();
 	for (TPair<TWeakObjectPtr<AActor>, FSoldierJob>& Entry : M_Sides[Player - 1].Units)
 	{
 		AActor* const Unit = Entry.Key.Get();
+		FSoldierJob& Job = Entry.Value;
 		++Index;
-		if (not RTSFunctionLibrary::RTSIsValid(Unit))
+		if (not RTSFunctionLibrary::RTSIsValid(Unit) || not (Job.bIsReleased || Job.bDefendsHome))
 		{
 			continue;
 		}
-		if (not Entry.Value.bIsReleased)
+		if (Job.Job == EJob::Mechanic)
 		{
+			CommandMechanic(*Unit, Job, Home, Player);
 			continue;
 		}
-		const FGoal Goal = ChooseGoal(World, Director, Player, Entry.Value.Job);
-		const bool bHasArrived = not Goal.Target.IsValid()
-			&& FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(*Unit), Goal.Place) < Goal.StandCm + ArrivedCm;
-		const bool bIsNewGoal = Entry.Value.Goal != Goal.Name;
-		if (bIsNewGoal || (not bHasArrived && SkirmishUnitOrders::GetIsFreeForOrders(*Unit)))
-		{
-			Entry.Value.Goal = Goal.Name;
-			Entry.Value.Place = Goal.Place;
-			Entry.Value.Answer = Order(*Unit, Goal, Entry.Value.Job, Index);
-			M_LossWatch.RecordOrder(*Unit, Goal.Place, M_Seconds);
-		}
+		Plans.Add({Unit, &Job, Job.bDefendsHome ? HomeGoal : ChooseGoal(World, Director, Player, Job.Job), Index});
 	}
+	return Plans;
 }
 
 void FCoopParisBots::ReleaseGroup(const uint8 Player)
@@ -420,7 +601,9 @@ void FCoopParisBots::ReleaseGroup(const uint8 Player)
 		}
 	}
 	FSide& Side = M_Sides[Player - 1];
-	if (Waiting.Num() < (Side.bHasSetOut ? CoopParisBotsPrivate::AttackGroup : CoopParisBotsPrivate::FirstAttackGroup))
+	const int32 Group = Side.bHasSetOut ? CoopParisBotsPrivate::AttackGroup : CoopParisBotsPrivate::FirstAttackGroup;
+	// Against a nest the whole side gathers at home anyway, against the mother nest at its gathering place.
+	if (Waiting.Num() < (Side.Storm.GetIsOn() || M_HeartStorm.GetIsOn() ? 1 : Group))
 	{
 		return;
 	}
@@ -546,23 +729,39 @@ void FCoopParisBots::WatchTick(UWorld& World, const FCoopParisSnapshot& Snapshot
 	M_LongestMs = FMath::Max(M_LongestMs, BusyMs);
 	++M_Frames;
 	M_AllFrames.Add(static_cast<float>(BusyMs));
-	int32 OpenedNests = 0;
+	WatchSlowFrames(World, Snapshot, BusyMs);
 	bool bLives = false;
 	for (const FCoopParisNestRow& Nest : Snapshot.Nests)
 	{
 		bLives |= Nest.Phase == ECoopParisNestPhase::Alive;
-		OpenedNests += Nest.Phase == ECoopParisNestPhase::Alive || Nest.Phase == ECoopParisNestPhase::Dead ? 1 : 0;
 	}
 	if (bLives || Snapshot.Phase == ECoopParisPhase::MotherNest)
 	{
 		M_GrowthFrames.Add(static_cast<float>(BusyMs));
 	}
-	// Two nests in, most of the units of a match are on the map.
-	constexpr int32 NestsForProfile = 2;
-	if (not bM_HasProfiled && OpenedNests >= NestsForProfile)
+}
+
+void FCoopParisBots::WatchSlowFrames(UWorld& World, const FCoopParisSnapshot& Snapshot, const double BusyMs)
+{
+	constexpr double SlowMs = 50.0;
+	const bool bIsOver = Snapshot.Phase == ECoopParisPhase::Over;
+	// The whole match, because nobody knows before which moment is slow. The file names the work of every frame.
+	if (not bM_IsProfiling && not bM_HasProfiled && not bIsOver)
 	{
+		bM_IsProfiling = true;
+		GEngine->Exec(&World, TEXT("csvprofile start"));
+	}
+	if (bM_IsProfiling && bIsOver)
+	{
+		bM_IsProfiling = false;
 		bM_HasProfiled = true;
-		GEngine->Exec(&World, TEXT("csvprofile frames=900"));
+		GEngine->Exec(&World, TEXT("csvprofile stop"));
+	}
+	if (BusyMs >= SlowMs)
+	{
+		// The time belongs to the frame before this one.
+		UE_LOG(LogCoopParisBots, Display, TEXT("RTS_PARIS_SLOW t=%.0f busy_ms=%.1f row=%d phase=%d"), M_Seconds, BusyMs,
+		       M_AllFrames.Num(), static_cast<int32>(Snapshot.Phase));
 	}
 }
 
@@ -585,6 +784,28 @@ void FCoopParisBots::WatchCrowns(const FCoopParisSnapshot& Snapshot, const float
 	}
 }
 
+void FCoopParisBots::ReportSovietEconomy(const UWorld& World) const
+{
+	int32 Refineries = 0;
+	int32 Harvesters = 0;
+	int32 TrainingPoints = 0;
+	int32 BuildingPoints = 0;
+	for (TActorIterator<ABuildingExpansion> It(&World); It; ++It)
+	{
+		const USovietRefineryComponent* const Refinery = It->FindComponentByClass<USovietRefineryComponent>();
+		if (not IsValid(Refinery) || not It->IsUnitAlive() || not It->GetIsStanding())
+		{
+			continue;
+		}
+		++Refineries;
+		Harvesters += Refinery->GetHarvesters().Num();
+		TrainingPoints += Refinery->GetTotalTrainingPointsGranted();
+		BuildingPoints += Refinery->GetTotalBuildingPointsGranted();
+	}
+	UE_LOG(LogCoopParisBots, Display, TEXT("RTS_PARIS_SUM t=%.0f soviet_economy refineries=%d harvesters=%d training_points=%d building_points=%d"),
+	       M_Seconds, Refineries, Harvesters, TrainingPoints, BuildingPoints);
+}
+
 void FCoopParisBots::ReportTotals(const UWorld& World)
 {
 	for (int32 Index = 0; Index < CoopParis::CrownCount; ++Index)
@@ -603,6 +824,7 @@ void FCoopParisBots::ReportTotals(const UWorld& World)
 		       M_Seconds, Player, Fighters, Losses.Soldiers, IsValid(Growth) ? Growth->GetInfantryLost(Player) : 0, Losses.Vehicles,
 		       Losses.VehiclesWithoutShooter);
 	}
+	ReportSovietEconomy(World);
 	M_LossWatch.Report(M_Seconds);
 	UE_LOG(LogCoopParisBots, Display, TEXT("RTS_PARIS_SUM t=%.0f stood_still=%d guns_seen=%d guns_deployed_on_the_move=%d"), M_Seconds,
 	       M_StandWatch.GetCount(), M_GunStates.GetGunsSeen(), M_GunStates.GetGunsDeployedOnTheMove());

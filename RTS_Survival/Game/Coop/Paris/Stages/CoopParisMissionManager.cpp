@@ -2,6 +2,8 @@
 
 #include "CoopParisMissionManager.h"
 
+#include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
+
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Coop/Paris/Match/CoopParisSnapshot.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"

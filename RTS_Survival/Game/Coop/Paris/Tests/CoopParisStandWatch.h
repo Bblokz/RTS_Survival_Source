@@ -11,6 +11,7 @@
 
 class AActor;
 class UWorld;
+enum class EAbilityID : uint8;
 
 /**
  * @brief For the long test match: finds units of the players that stand still for long although they have an order to move,
@@ -34,9 +35,13 @@ private:
 	};
 
 	void Look(AActor& Unit, double Seconds);
+	/** @brief One line per Soviet soldier or vehicle that has an order and does not move, with the order: two stood so for minutes. */
+	void LookAtSoviet(AActor& Unit, EAbilityID Command, double Seconds);
 	void ForgetTheDead(double Seconds);
 
 	TMap<TWeakObjectPtr<AActor>, FStand> M_Stands;
+	// Apart from those of the players, which count as faults of the test.
+	TMap<TWeakObjectPtr<AActor>, FStand> M_SovietStands;
 	double M_NextLook = 0.0;
 	int32 M_Count = 0;
 };

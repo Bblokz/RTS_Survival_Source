@@ -19,14 +19,14 @@ Code: `Source/Tools/ParisMap/terrain/`. Output, pictures and logs: `Saved/Paris/
 | Path lengths per agent class, player 1 against 2, bridge lanes | `paris_nav_check.py` |
 | Test drives and pictures with units, in play mode | `paris_play.py` |
 | Old paving, kerbs, slabs as meshes (Blender, then editor) | `blender/gen_yards.py`, `paris_yards_import.py` |
-| Fallen zinc roofs (Blender, then editor) | `blender/gen_roofs.py`, `paris_roofs_import.py` |
+| Fallen zinc roofs (Blender with the house kit's `parislook.py`, then editor) | `blender/gen_roofs.py`, `paris_roofs_import.py` |
 | Darker ballast, the yard's own track mesh, brown sleepers (commandlet) | `paris_ballast.py`, `paris_track.py` |
 | River mud without the repeating black spots | `paris_sludge.py` |
 | Width of the ways round the Tower | `req/nav_grid.py`, then `nav_widths.py` |
 | Places where a turning Tiger can hit something | `req/turn_scan.py` |
 | The fixed pictures | `paris_shots.py`, `sheet.py` |
 
-`PARIS_ROUND` (5 to 8) chooses the state that the generator makes; without it you get round 4. The saved map (round 8, 25 Dec) is `gen_r8/` with `roads_r8/`, made with `PARIS_ROUND=8 PARIS_BACK=all PARIS_FILLS=1`.
+`PARIS_ROUND` (5 to 8) chooses the state that the generator makes; without it you get round 4. The saved map (round 8, Soviet base of 26 Dec) is `gen_r8/` with `roads_r8/`, made with `PARIS_ROUND=8 PARIS_BACK=all PARIS_FILLS=1`.
 `PARIS_GEN_OUT` and `PARIS_ROADS_OUT` (generator) and `PARIS_GEN` (editor, also for test drives) choose the folder: set `PARIS_GEN=gen_r8`, the default is still `gen_r4`.
 
 | To do | Command (in `terrain/`) |
@@ -37,9 +37,9 @@ Code: `Source/Tools/ParisMap/terrain/`. Output, pictures and logs: `Saved/Paris/
 | Load the saved map and drive on it | `bash run_play.sh <tag> 900 req/load.py req/drive.py` |
 | Pictures (graphics card) | `bash run_shots.sh <tag>`, then `python sheet.py <tag>` |
 | Frame cost and four pictures in the real game (graphics card) | `bash run_perf.sh <tag>` |
-| Frame cost of the saved map next to an unsaved build | `bash run_quiet_pair.sh <tag> <trial.umap>` (`PARIS_KEEP=1` lets `run_trial8.sh` keep that file; `PARIS_ORDER="New Old"` turns the order round, `PARIS_KIND=gpu` takes a normal graphics slot) |
+| Frame cost of the saved map next to an unsaved build | `bash run_quiet_pair.sh <tag> <trial.umap>` (`PARIS_KEEP=1` lets `run_trial8.sh` keep that file; `PARIS_BEFORE=1` when the file is an older map than the saved one; `PARIS_ORDER="New Old"` turns the order round, `PARIS_KIND=gpu` takes a normal graphics slot) |
 | Take out or move single pieces of the finished map without a rebuild | name them in `left_out.json`, then `req/take_out.py` (`_near` lists what stands by them, `_take_out` removes, `_move` moves). The generator reads the same list, so `CITY_` numbers never shift |
-| Free building places in the Soviet yard | `python yard_plan.py <rects.json> <out.json>`: new places for the stores, and the list of walls and houses that are in the way |
+| Free building places in the Soviet yard | `python yard_plan.py yard_rects.json <out.json> yard_places.json`: checks the hand-picked new places of the stores (without the third file it searches places), and lists the walls and houses that are in the way |
 | List of all solid pieces of the Soviet base area | `req/solid_list.py` |
 | Ground material, all pictures, frame cost, after a save | `bash run_after.sh <tag>` |
 

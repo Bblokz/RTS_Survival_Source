@@ -2,6 +2,8 @@
 
 #include "CoopParisGroundWatch.h"
 
+#include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
+
 #if RTS_WITH_MAP_TESTS
 
 #include "EngineUtils.h"
@@ -72,7 +74,7 @@ void FCoopParisGroundWatch::Look(ASquadController& Squad, const FCoopParisSetDow
 		M_Count += bIsCrew ? 0 : 1;
 		UE_LOG(LogCoopParisGround, Display, TEXT("RTS_PARIS_OFF_GROUND t=%.0f %s of %s player=%d at=(%.0f,%.0f,%.0f) on_ground=%d has_way=%d crew=%d"),
 		       Seconds, *Soldier->GetName(), *Squad.GetName(), FRTSPlayers::GetOwningPlayerOfActor(&Squad), Place.X, Place.Y, Place.Z,
-		       bIsOnGround ? 1 : 0, bHasWay ? 1 : 0, bIsCrew ? 1 : 0);
+		       bIsOnGround ? 1 : 0, bAsksWay ? (bHasWay ? 1 : 0) : INDEX_NONE, bIsCrew ? 1 : 0);
 	}
 }
 

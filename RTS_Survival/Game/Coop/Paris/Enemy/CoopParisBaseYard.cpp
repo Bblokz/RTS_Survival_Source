@@ -5,6 +5,7 @@
 #include "RTS_Survival/Game/Coop/Paris/CoopParisEngine.h"
 
 #include "CoopParisClosedGround.h"
+#include "CoopParisYardClearing.h"
 #include "EngineUtils.h"
 // The enemy controller headers are not self-contained: these engine types must come first.
 #include "AI/Navigation/NavigationTypes.h"
@@ -19,6 +20,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
@@ -33,20 +35,21 @@ namespace CoopParisBaseYardPrivate
 	// The planner builds nothing this close to a hostile building.
 	constexpr double HostileReachCm = 3500.0;
 
-	// In the build order of the planner. Found by Saved/Paris/mission/base_ground/slide.py: inside the playable ground, off all
-	// ruins, clear of the barracks, the factory and the repair post, and with ways for harvesters.
+	// In the build order of the planner. Found by Saved/Paris/mission/base_ground/steer.py: inside the playable ground, off all
+	// ruins and back walls, clear of the avenue north and of the planner's own buildings, and with ways for harvesters.
 	const FCoopParisYardPlace Places[] =
 	{
+		{EBxp::BTX_RusFactory, TEXT("RusBuildings/Rus_Building_Factory_Concrete"), 18, 18.f, {11148.6, -29274.4}, 90.0},
 		{EBxp::BTX_RusIndustrialRefinery, TEXT("RusBuildings/SovietRefinery/Rus_Building_SovietRefinery_G2_Concrete"), 15, 16.f,
-		 {-1015.0, -29815.0}, 0.0},
-		{EBxp::BTX_RusFuelDepot, TEXT("RusBunkers/Rus_BXP_FuelDepot"), 15, 16.f, {7350.0, -33350.0}, 180.0},
+		 {5515.0, -29265.0}, 90.0},
+		{EBxp::BTX_RusFuelDepot, TEXT("RusBunkers/Rus_BXP_FuelDepot"), 15, 16.f, {4600.0, -23700.0}, 90.0},
 		{EBxp::BTX_RusResearchCenter, TEXT("RusBuildings/Rus_Building_ResearchCenter_Concrete"), 25, 22.f,
-		 {10935.0, -32995.0}, 0.0},
+		 {11180.0, -33060.0}, 270.0},
 		{EBxp::BTX_RusAirDropField, TEXT("RusBuildings/AirDropField/Rus_Bxp_AirDropField_Concrete"), 30, 24.f,
-		 {3700.0, -22530.0}, 270.0},
+		 {4900.0, -31580.0}, 270.0},
 		{EBxp::BTX_RusConstructionCrane, TEXT("RusBuildings/ConstructionCrane/Rus_Bxp_ConstructionCrane_Concrete"), 20, 18.f,
-		 {10505.0, -25760.0}, 180.0},
-		{EBxp::BTX_RusColdMortar, TEXT("RusBuildings/ColdMortar/Rus_Bxp_ColdMortar_Concrete"), 40, 30.f, {7575.0, -24625.0}, 180.0}
+		 {9745.0, -25490.0}, 0.0},
+		{EBxp::BTX_RusColdMortar, TEXT("RusBuildings/ColdMortar/Rus_Bxp_ColdMortar_Concrete"), 40, 30.f, {1100.0, -30700.0}, 180.0}
 	};
 
 	bool GetIsOwned(ABuildingExpansion& Building, const int32 Player)
@@ -98,7 +101,7 @@ namespace CoopParisBaseYardPrivate
 		FVector2D HalfExtent;
 		FVector2D Offset;
 		bool bFacesThreat = false;
-		if (Type == EBxp::BTX_RusIndustrialRefinery
+		if ((Type == EBxp::BTX_RusFactory || Type == EBxp::BTX_RusIndustrialRefinery)
 			&& USkirmishConstructionComponent::GetRecipeFootprint(Type, HalfExtent, Offset, bFacesThreat))
 		{
 			SkirmishFuelRoute::Establish(Building, HalfExtent, Offset);
@@ -169,7 +172,26 @@ const TCHAR* FCoopParisBaseYard::FindProblem(const UWorld& World, const FCoopPar
 	{
 		return TEXT("not_clear");
 	}
-	return SkirmishSiteChecks::CanSeatBuilding(World, Site.Footprint, Site.HalfExtent) ? nullptr : TEXT("cannot_seat");
+	return GetIsLevel(World, Site) ? nullptr : TEXT("cannot_seat");
+}
+
+bool FCoopParisBaseYard::GetIsLevel(const UWorld& World, const FCoopParisYardSite& Site)
+{
+	constexpr double MostHeightChangeCm = 50.0;
+	const FVector Middle = Site.Footprint.GetLocation();
+	for (const double X : {-Site.HalfExtent.X, 0.0, Site.HalfExtent.X})
+	{
+		for (const double Y : {-Site.HalfExtent.Y, 0.0, Site.HalfExtent.Y})
+		{
+			FHitResult Hit;
+			if (not SkirmishSiteChecks::TraceGround(World, Site.Footprint.TransformPosition(FVector(X, Y, 0.0)), Hit)
+				|| FMath::Abs(Hit.ImpactPoint.Z - Middle.Z) > MostHeightChangeCm)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
 }
 
 AActor* FCoopParisBaseYard::KeepFree(UWorld& World, const FCoopParisYardSite& Site)
@@ -211,6 +233,7 @@ void FCoopParisBaseYard::Step(ASkirmishEnemyController& Controller)
 		return;
 	}
 	StepConstruction(Controller);
+	LogHeadquarters(Controller);
 	const FCoopParisYardSeen Seen = Look(Controller);
 	M_Watch.Look(Seen);
 	UpdateBoxes(*World, Seen);
@@ -218,13 +241,14 @@ void FCoopParisBaseYard::Step(ASkirmishEnemyController& Controller)
 	{
 		return;
 	}
-	const int32 Next = FindNext(Controller);
+	bool bIsOccupied = false;
+	const int32 Next = FindNext(Controller, bIsOccupied);
 	if (Next == INDEX_NONE)
 	{
 		GiveBackSavings(Controller);
 		return;
 	}
-	if (Save(Controller, Next))
+	if (Save(Controller, Next) && not bIsOccupied)
 	{
 		Build(Controller, Next);
 	}
@@ -281,21 +305,25 @@ void FCoopParisBaseYard::UpdateBoxes(UWorld& World, const FCoopParisYardSeen& Se
 	using namespace CoopParisBaseYardPrivate;
 	for (int32 Index = 0; Index < M_Boxes.Num(); ++Index)
 	{
-		AActor* const Box = M_Boxes[Index].Get();
-		const bool bIsMissing = Seen.Counts.FindRef(Places[Index].Type) == 0;
-		if (bIsMissing == IsValid(Box))
-		{
-			continue;
-		}
-		if (not bIsMissing)
-		{
-			Box->Destroy();
-			M_Boxes[Index] = nullptr;
-			continue;
-		}
-		const TOptional<FCoopParisYardSite> Site = FindSite(World, Places[Index]);
-		M_Boxes[Index] = Site.IsSet() ? KeepFree(World, *Site) : nullptr;
+		SetKeptFree(World, Places[Index], Seen.Counts.FindRef(Places[Index].Type) == 0, M_Boxes[Index]);
 	}
+}
+
+void FCoopParisBaseYard::SetKeptFree(UWorld& World, const FCoopParisYardPlace& Place, const bool bIsKeptFree,
+                                     TWeakObjectPtr<AActor>& Box)
+{
+	if (bIsKeptFree == Box.IsValid())
+	{
+		return;
+	}
+	if (not bIsKeptFree)
+	{
+		Box->Destroy();
+		Box = nullptr;
+		return;
+	}
+	const TOptional<FCoopParisYardSite> Site = FindSite(World, Place);
+	Box = Site.IsSet() ? KeepFree(World, *Site) : nullptr;
 }
 
 // ---------------------------------------------------------------------------------------------------- Construction
@@ -335,26 +363,123 @@ void FCoopParisBaseYard::StepConstruction(const ASkirmishEnemyController& Contro
 	       *Building->GetActorLocation().ToCompactString(), Building->GetActorRotation().Yaw);
 }
 
-int32 FCoopParisBaseYard::FindNext(const ASkirmishEnemyController& Controller) const
+void FCoopParisBaseYard::LogHeadquarters(const ASkirmishEnemyController& Controller)
+{
+	const FString Text = bM_HasLoggedHeadquarters ? FString()
+		: FCoopParisYardClearing::DescribeHeadquarters(*Controller.GetWorld(), Controller.GetControlledPlayer());
+	if (Text.IsEmpty())
+	{
+		return;
+	}
+	bM_HasLoggedHeadquarters = true;
+	UE_LOG(LogCoopParisYard, Display, TEXT("RTS_PARIS yard: headquarters%s"), *Text);
+}
+
+void FCoopParisBaseYard::LogNeighbours(const UWorld& World, const FCoopParisYardSite& Site, const ABuildingExpansion& Building)
+{
+	// The space that the planner wants between two buildings.
+	constexpr double SpacingCm = 260.0;
+	FCoopParisYardSite Wider = Site;
+	Wider.HalfExtent += FVector2D(SpacingCm);
+	UE_LOG(LogCoopParisYard, Display, TEXT("RTS_PARIS yard: closer than usual to %s: %s"), *Building.GetName(),
+	       *FCoopParisYardClearing::Find(World, Wider, &Building).Names);
+}
+
+int32 FCoopParisBaseYard::FindNext(const ASkirmishEnemyController& Controller, bool& bOutIsOccupied)
 {
 	using namespace CoopParisBaseYardPrivate;
-	const UWorld& World = *Controller.GetWorld();
 	for (int32 Index = 0; Index < M_Boxes.Num(); ++Index)
 	{
 		if (not M_Watch.GetIsRefused(Places[Index].Type))
 		{
 			continue;
 		}
-		const TOptional<FCoopParisYardSite> Site = FindSite(World, Places[Index]);
-		const bool bIsUseless = Places[Index].Type == EBxp::BTX_RusIndustrialRefinery
-			&& not GetHasField(World, FVector(Places[Index].Location, 0.0));
-		if (Site.IsSet() && not bIsUseless && FindProblem(World, *Site, M_Boxes[Index].Get()) == nullptr
-			&& not GetIsEnemyNear(World, Site->Footprint.GetLocation(), Controller.GetControlledPlayer()))
+		const FString Reason = FindReason(Controller, Index);
+		if (not Reason.IsEmpty())
+		{
+			LogReason(Index, Reason);
+			continue;
+		}
+		const FString Occupants = ClearPlace(Controller, Index);
+		LogReason(Index, Occupants);
+		bOutIsOccupied = not Occupants.IsEmpty();
+		if (not bOutIsOccupied || GetMayWait(Index, Controller.GetWorld()->GetTimeSeconds()))
 		{
 			return Index;
 		}
 	}
+	bOutIsOccupied = false;
 	return INDEX_NONE;
+}
+
+FString FCoopParisBaseYard::ClearPlace(const ASkirmishEnemyController& Controller, const int32 Place)
+{
+	const UWorld& World = *Controller.GetWorld();
+	const TOptional<FCoopParisYardSite> Site = FindSite(World, GetPlaces()[Place]);
+	if (not Site.IsSet())
+	{
+		return FString();
+	}
+	const FCoopParisYardHindrance Hindrance = FCoopParisYardClearing::Find(World, *Site, M_Boxes[Place].Get());
+	if (Hindrance.GetIsFree())
+	{
+		M_OccupiedSince.Remove(Place);
+		return FString();
+	}
+	const int32 Sent = FCoopParisYardClearing::SendOff(World, *Site, Hindrance, Controller.GetControlledPlayer());
+	if (Sent > 0)
+	{
+		UE_LOG(LogCoopParisYard, Display, TEXT("RTS_PARIS yard: %d units sent off the place of %s"), Sent,
+		       *FPaths::GetCleanFilename(GetPlaces()[Place].Asset));
+	}
+	return Hindrance.Names;
+}
+
+bool FCoopParisBaseYard::GetMayWait(const int32 Place, const double Now)
+{
+	// Units need a few seconds to drive off. If they do not, the next building has its turn for a while.
+	constexpr double WaitSeconds = 45.0;
+	constexpr double RestSeconds = 60.0;
+	double& Since = M_OccupiedSince.FindOrAdd(Place, Now);
+	Since = Now - Since > WaitSeconds + RestSeconds ? Now : Since;
+	return Now - Since <= WaitSeconds;
+}
+
+FString FCoopParisBaseYard::FindReason(const ASkirmishEnemyController& Controller, const int32 Place) const
+{
+	using namespace CoopParisBaseYardPrivate;
+	const UWorld& World = *Controller.GetWorld();
+	const TOptional<FCoopParisYardSite> Site = FindSite(World, Places[Place]);
+	if (not Site.IsSet())
+	{
+		return TEXT("no ground");
+	}
+	if (Places[Place].Type == EBxp::BTX_RusIndustrialRefinery && not GetHasField(World, FVector(Places[Place].Location, 0.0)))
+	{
+		return TEXT("no field in reach");
+	}
+	if (GetIsEnemyNear(World, Site->Footprint.GetLocation(), Controller.GetControlledPlayer()))
+	{
+		return TEXT("hostile building near");
+	}
+	const FCoopParisYardHindrance Hindrance = FCoopParisYardClearing::Find(World, *Site, M_Boxes[Place].Get());
+	if (Hindrance.bIsSolid)
+	{
+		return Hindrance.Names;
+	}
+	return GetIsLevel(World, *Site) ? FString() : TEXT("not level");
+}
+
+void FCoopParisBaseYard::LogReason(const int32 Place, const FString& Reason)
+{
+	FString& Last = M_Reasons.FindOrAdd(Place);
+	if (Last == Reason)
+	{
+		return;
+	}
+	Last = Reason;
+	UE_LOG(LogCoopParisYard, Display, TEXT("RTS_PARIS yard: place of %s: %s"),
+	       *FPaths::GetCleanFilename(CoopParisBaseYardPrivate::Places[Place].Asset), Reason.IsEmpty() ? TEXT("free") : *Reason);
 }
 
 bool FCoopParisBaseYard::Save(const ASkirmishEnemyController& Controller, const int32 Place)
@@ -392,6 +517,10 @@ void FCoopParisBaseYard::Build(const ASkirmishEnemyController& Controller, const
 		GiveBackSavings(Controller);
 		return;
 	}
+	if (Building->GetBuildingExpansionType() != Places[Place].Type)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Coop Paris: a building of the Soviet base reports another type: ") + Building->GetName());
+	}
 	Building->StartFieldDefenseConstruction(Site->Building.GetLocation(), Site->Building.Rotator());
 	if (Building->GetBuildingExpansionStatus() != EBuildingExpansionStatus::BXS_BeingBuild)
 	{
@@ -401,6 +530,7 @@ void FCoopParisBaseYard::Build(const ASkirmishEnemyController& Controller, const
 		GiveBackSavings(Controller);
 		return;
 	}
+	LogNeighbours(World, *Site, *Building);
 	// More was saved only when a dearer building came up before.
 	M_Savings -= Places[Place].Cost;
 	GiveBackSavings(Controller);

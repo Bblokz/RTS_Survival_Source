@@ -475,4 +475,9 @@ def step_light():
                 settings.set_editor_property("override_" + key, True)
                 settings.set_editor_property(key, value)
             actor.set_editor_property("settings", settings)
-    log("light set")
+    folder = pc.ROOT + "Source/Tools/ParisMap/light3"
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import light_apply                                  # "Violet dusk", the owner's choice of 26 December: replaces the values above
+    light_apply.apply()
+    log("light set, differences to the plan: %s" % light_apply.faults())      # "fires" is normal while no fire stands on the map

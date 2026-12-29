@@ -146,8 +146,8 @@ def materials():
 
 # ------------------------------------------------------------------ meshes
 def meshes():
-    only = os.environ.get("PAI_ONLY", "")                                     # e.g. PAI_ONLY=ArcDeTriomphe
-    k = {n: i for n, i in kit().items() if only in n}
+    only = os.environ.get("PAI_ONLY", "").split(",")                          # e.g. PAI_ONLY=ArcDeTriomphe,Inv_Statue
+    k = {n: i for n, i in kit().items() if any(o in n for o in only)}
     sms = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX 0")
     for name in k:

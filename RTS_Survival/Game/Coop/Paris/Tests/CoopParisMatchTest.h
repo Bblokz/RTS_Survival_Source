@@ -5,6 +5,7 @@
 #include "CoopParisBots.h"
 #include "CoopParisGroundWatch.h"
 #include "CoopParisStuckTest.h"
+#include "CoopParisMatchHelp.h"
 #include "CoopParisNestTimes.h"
 #include "CoopParisShaftTest.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -76,6 +77,10 @@ private:
 	void KillMetroGuards() const;
 	void SendSquadToMetro() const;
 	void KillArteries() const;
+	/** With -RTSParisShowsEnd a long match that hangs is helped on to its win, so that one run shows the nests and the finale. */
+	void HelpToTheEnd(double Now);
+	/** @brief Lowers the hold to the share that belongs to this time, once for each step. @param Seconds Since the long match began. */
+	void HelpAgainstHold(double Seconds);
 	void DestroyGuestHeadquarters() const;
 	void Leave() const;
 	void Check(bool bCondition, const TCHAR* Name, const FString& Details = FString());
@@ -95,6 +100,8 @@ private:
 	TArray<ECoopParisTestStep> M_Steps;
 	int32 M_Step = INDEX_NONE;
 	double M_StepSeconds = 0.0;
+	float M_LastCeiling = 1.f;
+	bool bM_HasHelpedHeart = false;
 	double M_CameraPushedAt = 0.0;
 	// Where the camera stood after the push.
 	TOptional<double> M_CameraY;
@@ -108,6 +115,7 @@ private:
 	double M_ArrivedSeconds = 0.0;
 #if RTS_WITH_MAP_TESTS
 	FCoopParisBots M_Bots;
+	FCoopParisMatchHelp M_Help;
 	FCoopParisNestTimes M_NestTimes;
 	FCoopParisShaftTest M_ShaftTest;
 	FCoopParisStuckTest M_StuckTest;

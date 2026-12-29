@@ -61,13 +61,19 @@ struct FCoopParisEnemyPlan
 	static bool GetIsNearNest(const FVector& Location, uint8 Nests, const FCoopParisEnemyPlaces& Places);
 
 	/**
+	 * @return The only crown of the players that counts, once the hold has begun to fall. It is not attacked: a pair that lost
+	 * it as well would fight for its first crown again, and the hold would stand still for many minutes.
+	 */
+	static TOptional<ECoopParisCrown> GetSparedCrown(const FCoopParisEnemyView& View);
+
+	/**
 	 * @brief Picks the crown to take back: one away from living nests first, then the one with the fewest attacks so far, so
 	 * that both players get their share, then the one nearest to the base.
 	 * @param View What the Soviets know.
 	 * @param Busy Crowns a group is already on its way to.
 	 * @param Attacks Counterattacks so far, by crown.
 	 * @param Places Places of the map.
-	 * @return Unset when no crown can be taken. A swallowed crown is never picked.
+	 * @return Unset when no crown can be taken. A swallowed or a spared crown is never picked.
 	 */
 	static TOptional<ECoopParisCrown> PickTarget(const FCoopParisEnemyView& View, uint8 Busy,
 	                                             TConstArrayView<int32> Attacks,
