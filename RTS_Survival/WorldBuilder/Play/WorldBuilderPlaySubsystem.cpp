@@ -13,6 +13,7 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/SubSystems/EnemyControllerSubsystem/EnemyControllerSubsystem.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
@@ -106,13 +107,40 @@ void UWorldBuilderPlaySubsystem::OnActorsInitialized(const UWorld::FActorsInitia
 		Fail(Error.ToString());
 		return;
 	}
+	if (bIsCoop && URTSLobbyService::Frozen(GetWorld())->Shared.Custom.GetIsShipped())
+	{
+		JoinShippedLevel(Document.ToSharedRef());
+		return;
+	}
 	ApplyDocument(Document.ToSharedRef());
+}
+
+void UWorldBuilderPlaySubsystem::JoinShippedLevel(const TSharedRef<FWorldBuilderDocument>& Document)
+{
+	UWorldBuilderCoopDirector* const Coop = GetWorld()->GetSubsystem<UWorldBuilderCoopDirector>();
+	if (not IsValid(Coop))
+	{
+		Fail(TEXT("the match has no director"));
+		return;
+	}
+	TArray<TWeakObjectPtr<AActor>> Resources;
+	for (TActorIterator<ACPPResourceMaster> It(GetWorld()); It; ++It)
+	{
+		Resources.Add(*It);
+	}
+	RemoveTemplateEnemy();
+	M_LevelGround = NewObject<UWorldBuilderTerrain>(this);
+	M_LevelGround->ReadLevelGround();
+	Coop->InitMatch(Document, *M_LevelGround, Resources);
+	UE_LOG(LogWorldBuilderPlay, Display, TEXT("RTS_CUSTOM_MAP joined level map=%s starts=%d resources=%d"),
+	       *Document->Header.Name, Document->Header.Starts.Num(), Resources.Num());
 }
 
 bool UWorldBuilderPlaySubsystem::GetIsCoopMatch() const
 {
 	const FRTSCoopMatchSetup* const Setup = URTSLobbyService::Frozen(GetWorld());
-	return Setup && Setup->Shared.Map == ERTSCoopMap::Custom;
+	// The setup of a match that was left can still be there when the player starts alone on the same map.
+	return Setup && Setup->Shared.Map == ERTSCoopMap::Custom && GetWorld()->URL.HasOption(TEXT("RTSCoop"));
 }
 
 TSharedPtr<FWorldBuilderDocument> UWorldBuilderPlaySubsystem::LoadCoopDocument(FText& OutError) const

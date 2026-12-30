@@ -151,8 +151,7 @@ void UWorldBuilderSession::OnLevelOpened(UWorld* const World)
 	{
 		return;
 	}
-	const FString Level = FPackageName::GetShortName(UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()));
-	M_TestMatch.HandleLevelOpened(Level.Equals(USkirmishLauncher::GetFactionSelectionMapShortName(), ESearchCase::IgnoreCase));
+	M_TestMatch.HandleLevelOpened();
 }
 
 void UWorldBuilderSession::Deinitialize()

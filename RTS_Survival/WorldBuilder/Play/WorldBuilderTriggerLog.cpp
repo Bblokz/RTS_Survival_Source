@@ -126,14 +126,13 @@ TSharedPtr<FWorldBuilderTriggerLog> FWorldBuilderTestMatch::Begin(const FGuid& M
 	return M_Newest;
 }
 
-void FWorldBuilderTestMatch::HandleLevelOpened(const bool bIsOnTheWay)
+void FWorldBuilderTestMatch::HandleLevelOpened()
 {
-	const bool bStays = bIsOnTheWay || bM_HasBegun;
-	bM_HasBegun = false;
-	if (not bStays)
+	if (not bM_HasBegun)
 	{
 		M_Next.Reset();
 	}
+	bM_HasBegun = false;
 }
 
 bool FWorldBuilderTestMatch::TakeIsUnseen()

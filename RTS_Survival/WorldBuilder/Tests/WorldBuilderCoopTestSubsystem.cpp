@@ -265,8 +265,12 @@ void UWorldBuilderCoopTestSubsystem::CheckMap()
 	const FString MapName = WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument);
 	const TSharedPtr<FWorldBuilderDocument> Document = WorldBuilderTestChecks::LoadMapNamed(MapName);
 	Check(Document.IsValid(), TEXT("map_file"), MapName);
-	const WorldBuilderTestChecks::FGroundResult Ground = WorldBuilderTestChecks::MeasureGround(*GetWorld(), *Play->GetTerrain());
-	Check(Ground.GetIsGood(), TEXT("ground_collides"), Ground.ToString());
+	// A map of the game has no terrain data to compare its ground with.
+	if (Play->GetTerrain()->GetIsBound())
+	{
+		const WorldBuilderTestChecks::FGroundResult Ground = WorldBuilderTestChecks::MeasureGround(*GetWorld(), *Play->GetTerrain());
+		Check(Ground.GetIsGood(), TEXT("ground_collides"), Ground.ToString());
+	}
 	const FString Missing = Document.IsValid()
 		                        ? WorldBuilderTestChecks::ListMissingObjects(*Document, Play->GetObjectActors())
 		                        : FString();

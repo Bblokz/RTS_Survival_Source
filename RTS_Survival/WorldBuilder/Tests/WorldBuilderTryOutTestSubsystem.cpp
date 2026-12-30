@@ -40,7 +40,6 @@ namespace WorldBuilderTryOutTestPrivate
 	{
 		EmptyBuilder,
 		Builder,
-		FactionSelection,
 		Match,
 		MatchAgain,
 		Menu,
@@ -49,7 +48,7 @@ namespace WorldBuilderTryOutTestPrivate
 	};
 
 	const TCHAR* const StageNames[] = {
-		TEXT("empty_builder"), TEXT("play_from_a_trigger"), TEXT("faction_selection"), TEXT("match_runs_the_chosen_trigger"),
+		TEXT("empty_builder"), TEXT("play_from_a_trigger"), TEXT("match_runs_the_chosen_trigger"),
 		TEXT("restarted_match_runs_it_again"), TEXT("main_menu"), TEXT("builder_opens_again"), TEXT("done")
 	};
 
@@ -128,9 +127,6 @@ bool UWorldBuilderTryOutTestSubsystem::TryStage()
 		return FindBuilder() != nullptr;
 	case EStage::Builder:
 		return TryPlayFromBuilder();
-	case EStage::FactionSelection:
-		return FPackageName::GetShortName(GetWorld()->GetOutermost()->GetName()).Equals(
-			USkirmishLauncher::GetFactionSelectionMapShortName(), ESearchCase::IgnoreCase);
 	case EStage::Match:
 	case EStage::MatchAgain:
 		WorldBuilderTestChecks::StartGame(*GetWorld());
@@ -161,9 +157,6 @@ void UWorldBuilderTryOutTestSubsystem::LeaveStage()
 		return;
 	case EStage::Match:
 		GFirstLog = GetNewestLog(*this);
-		OpenMatch();
-		return;
-	case EStage::FactionSelection:
 		OpenMatch();
 		return;
 	case EStage::MatchAgain:
@@ -208,7 +201,8 @@ void UWorldBuilderTryOutTestSubsystem::OpenLobbyMap()
 		const UWorldBuilderMapDefinition* const Custom = Cast<UWorldBuilderMapDefinition>(Map);
 		return Custom && Custom->MapId == Id;
 	});
-	Check(Found && USkirmishLauncher::LaunchSkirmish(this, (*Found)->MakeDefaultSetup()), TEXT("lobby_starts_the_map"));
+	Check(Found && USkirmishLauncher::LaunchSkirmish(this, (*Found)->MakeDefaultSetup(), ERTSGameDifficulty::Normal,
+	                                                 ERTSVehicleBalance::Arcade), TEXT("lobby_starts_the_map"));
 }
 
 void UWorldBuilderTryOutTestSubsystem::OpenMatch() const

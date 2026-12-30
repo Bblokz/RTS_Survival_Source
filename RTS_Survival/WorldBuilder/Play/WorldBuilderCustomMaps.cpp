@@ -2,12 +2,11 @@
 
 #include "WorldBuilderCustomMaps.h"
 
-#include "Blueprint/UserWidget.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
-#include "RTS_Survival/Skirmish/UI/W_SkirmishSetupMenu.h"
+#include "RTS_Survival/Skirmish/UI/W_SkirmishLobby.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopMaps.h"
@@ -18,9 +17,6 @@
 
 namespace WorldBuilderCustomMapsPrivate
 {
-	// Above the builder's own widget and the start menu, as the lobby's button opens it.
-	constexpr int32 LobbyZOrder = 50;
-
 	UWorldBuilderCustomMaps* FindSubsystem()
 	{
 		// The launcher's map list has no world context; a game process runs one game instance.
@@ -130,16 +126,14 @@ UUserWidget* UWorldBuilderCustomMaps::OpenLobby(const UObject* WorldContextObjec
 		return Custom && Custom->MapId == MapId;
 	});
 	APlayerController* const PlayerController = UGameplayStatics::GetPlayerController(WorldContextObject, 0);
-	UW_SkirmishSetupMenu* const Lobby = Chosen && IsValid(PlayerController)
-		                                    ? CreateWidget<UW_SkirmishSetupMenu>(PlayerController, UW_SkirmishSetupMenu::StaticClass())
-		                                    : nullptr;
+	// The builder's own trial match; other players join from the lobby of the main menu.
+	constexpr bool bCanOpenToLan = false;
+	UW_SkirmishLobby* const Lobby =
+		Chosen ? UW_SkirmishLobby::Show(PlayerController, Maps, (*Chosen)->MakeDefaultSetup(), bCanOpenToLan) : nullptr;
 	if (not IsValid(Lobby))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("World builder: could not open the lobby for the custom map."));
-		return nullptr;
 	}
-	Lobby->AddToViewport(WorldBuilderCustomMapsPrivate::LobbyZOrder);
-	Lobby->InitSetupMenu(Maps, (*Chosen)->MakeDefaultSetup());
 	return Lobby;
 }
 

@@ -12,6 +12,7 @@
 #include "LandscapeLayerInfoObject.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "WorldBuilderTerrainTextures.h"
 
 namespace WorldBuilderTerrainPrivate
@@ -186,8 +187,22 @@ FVector UWorldBuilderTerrain::VertexToWorld(const FVector2D& VertexPosition) con
 	                          M_Data.GetInterpolatedHeight(VertexPosition));
 }
 
+float UWorldBuilderTerrain::TraceLevelGround(const FVector& WorldLocation) const
+{
+	// The same reach as the skirmish uses for its starts.
+	const FVector Up(0.0, 0.0, 60000.0);
+	const FVector Flat(WorldLocation.X, WorldLocation.Y, 0.0);
+	FHitResult Hit;
+	const bool bHasGround = GetWorld()->LineTraceSingleByChannel(Hit, Flat + Up, Flat - Up, COLLISION_TRACE_LANDSCAPE);
+	return static_cast<float>(bHasGround ? Hit.ImpactPoint.Z : WorldLocation.Z);
+}
+
 float UWorldBuilderTerrain::GetGroundZ(const FVector& WorldLocation) const
 {
+	if (bM_ReadsLevel)
+	{
+		return TraceLevelGround(WorldLocation);
+	}
 	return static_cast<float>(M_Origin.Z) + M_Data.GetInterpolatedHeight(WorldToVertex(WorldLocation));
 }
 

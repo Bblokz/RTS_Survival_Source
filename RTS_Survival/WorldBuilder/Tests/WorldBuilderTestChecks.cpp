@@ -2,6 +2,10 @@
 
 #include "WorldBuilderTestChecks.h"
 
+#include "RTS_Survival/Skirmish/SkirmishLauncher.h"
+#include "RTS_Survival/Skirmish/SkirmishMapDefinition.h"
+#include "RTS_Survival/WorldBuilder/Coop/WorldBuilderShippedMaps.h"
+
 #if RTS_WITH_MAP_TESTS
 
 #include "Blueprint/UserWidget.h"
@@ -154,7 +158,18 @@ TSharedPtr<FWorldBuilderDocument> WorldBuilderTestChecks::LoadMapNamed(const FSt
 		return Each.Header.Name == Name;
 	});
 	FText Error;
-	return File ? WorldBuilderMapLibrary::Load(File->FilePath, Error) : nullptr;
+	if (File)
+	{
+		return WorldBuilderMapLibrary::Load(File->FilePath, Error);
+	}
+	for (const USkirmishMapDefinition* const Shipped : USkirmishLauncher::GetShippedMaps())
+	{
+		if (Shipped->DisplayName.ToString() == Name)
+		{
+			return WorldBuilderShippedMaps::MakeDocument(*Shipped);
+		}
+	}
+	return nullptr;
 }
 
 int32 WorldBuilderTestChecks::CountLampsAtStart(const FWorldBuilderDocument& Document)

@@ -34,6 +34,7 @@
 #include "WorldBuilderCoopArrival.h"
 #include "WorldBuilderCoopStatus.h"
 #include "WorldBuilderNetSkirmish.h"
+#include "WorldBuilderShippedMaps.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderCoopDirector"
 
@@ -569,7 +570,11 @@ void UWorldBuilderCoopDirector::ShareStarts() const
 {
 	UWorldBuilderCustomMaps* const CustomMaps = GetWorld()->GetGameInstance()->GetSubsystem<UWorldBuilderCustomMaps>();
 	USkirmishMatchSubsystem* const Match = GetWorld()->GetSubsystem<USkirmishMatchSubsystem>();
-	UWorldBuilderMapDefinition* const Map = IsValid(CustomMaps) ? CustomMaps->UpdateDefinition(M_Document->Header) : nullptr;
+	USkirmishMapDefinition* Map = WorldBuilderShippedMaps::FindById(M_Document->Header.Id);
+	if (not Map && IsValid(CustomMaps))
+	{
+		Map = CustomMaps->UpdateDefinition(M_Document->Header);
+	}
 	if (not IsValid(Map) || not IsValid(Match))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Custom co-op map: the enemy AI does not know the start positions."));

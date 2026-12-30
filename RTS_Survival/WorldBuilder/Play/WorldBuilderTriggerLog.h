@@ -83,7 +83,7 @@ private:
 
 /**
  * @brief The way of "Save and play the map" from the builder to the match and back. The lobby can be closed or start another
- * map, and the faction selection comes before the match, so the plan waits here until the match of that map begins.
+ * map, so the plan waits here until the match of that map begins.
  */
 class FWorldBuilderTestMatch
 {
@@ -92,11 +92,8 @@ public:
 	void Plan(const TSharedRef<FWorldBuilderDocument>& Map, int32 FirstTrigger);
 	/** The match of a map begins. @return Its log, or null for a normal match, which must not notice any of this. */
 	TSharedPtr<FWorldBuilderTriggerLog> Begin(const FGuid& MapId);
-	/**
-	 * @brief A level has opened. The plan ends unless that is the way to the match or the match itself, which can be restarted.
-	 * @param bIsOnTheWay The level is the faction selection.
-	 */
-	void HandleLevelOpened(bool bIsOnTheWay);
+	/** A level has opened. The plan ends unless it is the match itself, which can be restarted. */
+	void HandleLevelOpened();
 
 	/** @return What happened in the newest match that was started from the builder, or null. */
 	const TSharedPtr<FWorldBuilderTriggerLog>& GetNewest() const { return M_Newest; }

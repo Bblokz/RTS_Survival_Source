@@ -6,10 +6,12 @@
 #include "Misc/FileHelper.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSCoopCustomMap.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "RTS_Survival/Skirmish/SkirmishMapDefinition.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderPreview.h"
 #include "WorldBuilderCoopDirector.h"
+#include "WorldBuilderShippedMaps.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderCoopMaps"
 
@@ -51,6 +53,7 @@ namespace WorldBuilderCoopMapsPrivate
 	TArray<FRTSCoopCustomMap> List()
 	{
 		TArray<FRTSCoopCustomMap> Maps;
+		WorldBuilderShippedMaps::Append(Maps);
 		const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
 		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
 		{
@@ -76,6 +79,10 @@ namespace WorldBuilderCoopMapsPrivate
 
 	UTexture2D* MakePicture(const FRTSCoopCustomMap& Map)
 	{
+		if (const USkirmishMapDefinition* const Shipped = WorldBuilderShippedMaps::Find(Map))
+		{
+			return Shipped->PreviewImage.LoadSynchronous();
+		}
 		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
 		{
 			if (File.Header.Id == Map.Id && not File.Header.PreviewPng.IsEmpty())
@@ -90,6 +97,14 @@ namespace WorldBuilderCoopMapsPrivate
 	{
 		constexpr double Middle = 0.5;
 		TArray<FVector2D> Places;
+		if (const USkirmishMapDefinition* const Shipped = WorldBuilderShippedMaps::Find(Map))
+		{
+			for (int32 Index = 0; Index < Shipped->GetMaxPlayers(); ++Index)
+			{
+				Places.Add(Shipped->WorldToPreviewUV(Shipped->StartPositions[Index].Location));
+			}
+			return Places;
+		}
 		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
 		{
 			if (File.Header.Id != Map.Id)
@@ -128,7 +143,7 @@ void WorldBuilderCoopMaps::Register()
 	Source.List = &List;
 	Source.GetIsInstalled = [](const FRTSCoopCustomMap& Map)
 	{
-		return not FindFile(Map).IsEmpty();
+		return Map.GetIsShipped() ? WorldBuilderShippedMaps::Find(Map) != nullptr : not FindFile(Map).IsEmpty();
 	};
 	Source.MakePicture = &MakePicture;
 	Source.ListStarts = &ListStarts;
@@ -142,6 +157,10 @@ void WorldBuilderCoopMaps::Register()
 
 TSharedPtr<FWorldBuilderDocument> WorldBuilderCoopMaps::Load(const FRTSCoopCustomMap& Map, FText& OutError)
 {
+	if (const USkirmishMapDefinition* const Shipped = WorldBuilderShippedMaps::Find(Map))
+	{
+		return WorldBuilderShippedMaps::MakeDocument(*Shipped);
+	}
 	const FString FilePath = WorldBuilderCoopMapsPrivate::FindFile(Map);
 	if (FilePath.IsEmpty())
 	{

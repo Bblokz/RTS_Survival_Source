@@ -29,7 +29,7 @@ public:
 	virtual void Deinitialize() override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
-	const UWorldBuilderTerrain* GetTerrain() const { return M_Terrain; }
+	const UWorldBuilderTerrain* GetTerrain() const { return M_LevelGround ? M_LevelGround : M_Terrain; }
 	/** @return The roads of the match; null on a map without roads. */
 	const AWorldBuilderRoadMeshes* GetRoadMeshes() const { return M_RoadMeshes; }
 	/** @return The local fog of the match; null on a map without fog. */
@@ -48,6 +48,8 @@ private:
 	/** @return Whether the running match is a co-op match on a custom map. */
 	bool GetIsCoopMatch() const;
 	TSharedPtr<FWorldBuilderDocument> LoadCoopDocument(FText& OutError) const;
+	/** Two people play a skirmish map of the game: the level is complete, only the enemy placed in it has to go. */
+	void JoinShippedLevel(const TSharedRef<FWorldBuilderDocument>& Document);
 	/** Puts the map into the level. */
 	void ApplyDocument(const TSharedRef<FWorldBuilderDocument>& Document);
 	/** @return The map of this match, or null with the reason when its file no longer fits what the lobby showed. */
@@ -72,6 +74,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UWorldBuilderTerrain> M_Terrain = nullptr;
+
+	// Instead of M_Terrain on a map of the game, whose ground and navmesh stay as they are.
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderTerrain> M_LevelGround = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<AWorldBuilderRoadMeshes> M_RoadMeshes = nullptr;

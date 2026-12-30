@@ -521,29 +521,27 @@ bool FWorldBuilderTestMatchTest::RunTest(const FString&)
 	const TSharedRef<FWorldBuilderDocument> Map = MakeMap();
 	Map->Mission.Triggers = {MakeTrigger(5, {}, {}), MakeTrigger(8, {}, {})};
 	const FGuid Id = Map->Header.Id;
-	constexpr bool bOnTheWay = true;
 	FWorldBuilderTestMatch Match;
 	TestFalse(TEXT("A normal match"), Match.Begin(Id).IsValid());
 	Match.Plan(Map, 8);
-	Match.HandleLevelOpened(bOnTheWay);
 	TestFalse(TEXT("Another map"), Match.Begin(FGuid::NewGuid()).IsValid());
 	const TSharedPtr<FWorldBuilderTriggerLog> Log = Match.Begin(Id);
 	if (not TestTrue(TEXT("The match of the plan"), Log.IsValid() && Match.GetNewest() == Log && Log->GetFirstTrigger() == 1))
 	{
 		return false;
 	}
-	Match.HandleLevelOpened(not bOnTheWay);
+	Match.HandleLevelOpened();
 	Log->Add(ELog::Ran, 0, 1.f);
 	const TSharedPtr<FWorldBuilderTriggerLog> Again = Match.Begin(Id);
 	TestTrue(TEXT("The match is restarted with an empty log"), Again.IsValid() && Again != Log && Again->GetLines().IsEmpty()
 	         && Again->GetFirstTrigger() == 1);
-	Match.HandleLevelOpened(not bOnTheWay);
+	Match.HandleLevelOpened();
 	// The main menu.
-	Match.HandleLevelOpened(not bOnTheWay);
+	Match.HandleLevelOpened();
 	TestFalse(TEXT("A normal match of the same map afterwards"), Match.Begin(Id).IsValid());
 	TestTrue(TEXT("The log waits for the builder, once"), Match.GetNewest() == Again && Match.TakeIsUnseen() && not Match.TakeIsUnseen());
 	Match.Plan(Map, INDEX_NONE);
-	Match.HandleLevelOpened(not bOnTheWay);
+	Match.HandleLevelOpened();
 	TestFalse(TEXT("The lobby was closed and another level opened"), Match.Begin(Id).IsValid());
 	return true;
 }

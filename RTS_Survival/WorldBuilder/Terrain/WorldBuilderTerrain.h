@@ -69,6 +69,9 @@ public:
 	 */
 	bool Bind(ALandscape* Landscape, int32 ComponentsPerSide, FString& OutError);
 
+	/** Instead of Bind, for a level that is complete: only GetGroundZ works then, and it asks the ground of the level. */
+	void ReadLevelGround() { bM_ReadsLevel = true; }
+
 	bool GetIsBound() const { return M_Patches.Num() > 0; }
 	FWorldBuilderTerrainData& GetMutableData() { return M_Data; }
 	const FWorldBuilderTerrainData& GetData() const { return M_Data; }
@@ -107,6 +110,7 @@ public:
 	const TArray<TObjectPtr<ULandscapeLayerInfoObject>>& GetLayerInfos() const { return M_LayerInfos; }
 
 private:
+	float TraceLevelGround(const FVector& WorldLocation) const;
 	void RemoveOuterComponents(ALandscape& Landscape, int32 ComponentsPerSide) const;
 	bool GetCanEditComponent(const ULandscapeComponent& Component, FString& OutError) const;
 	void CollectLayers(const ULandscapeComponent& Component);
@@ -144,4 +148,5 @@ private:
 	FVector M_Origin = FVector::ZeroVector;
 	FIntPoint M_FirstSectionBase = FIntPoint::ZeroValue;
 	int32 M_ComponentQuads = 0;
+	bool bM_ReadsLevel = false;
 };
