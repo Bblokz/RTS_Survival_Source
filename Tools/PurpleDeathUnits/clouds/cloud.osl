@@ -1,0 +1,63 @@
+// The surfaces of cloud_shader.py for the previews in Blender (Look 0 glass, 1 rust, 2 fog).
+float hash2(float a, float b) { float s = sin(a * 127.1 + b * 311.7) * 43758.5453; return s - floor(s); }
+float value2(float x, float y) { float i = floor(x), j = floor(y), u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+	return mix(mix(hash2(i, j), hash2(i + 1, j), u), mix(hash2(i, j + 1), hash2(i + 1, j + 1), u), v); }
+float soft2(float x, float y) { return value2(x, y) * 0.64 + value2(x * 2.07 + 17.3, y * 2.07 + 17.3) * 0.36; }
+float sat(float x) { return clamp(x, 0, 1); }
+vector slope1(float x, float y) { float i = floor(x), j = floor(y), u = x - i, v = y - j, du = 6 * u * (1 - u), dv = 6 * v * (1 - v); u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+	float A = hash2(i, j), B = hash2(i + 1, j), E = hash2(i, j + 1), G = hash2(i + 1, j + 1), K = A - B - E + G; return vector(A + (B - A) * u + (E - A) * v + K * u * v, du * (B - A + K * v), dv * (E - A + K * u)); }
+vector slope2(float x, float y) { vector A = slope1(x, y), B = slope1(x * 2.07 + 17.3, y * 2.07 + 17.3); return vector(A[0] * 0.64 + B[0] * 0.36, A[1] * 0.64 + B[1] * 0.7452, A[2] * 0.64 + B[2] * 0.7452); }
+shader cloud(int Look = 0, vector Uv = 0, vector Paint = 0, float Chance = 0, vector Sheet = 0, float Burn = 0, float Time = 0, float Health = 1, float Veil = 0.55,
+	color GlassDark = color(0.042, 0.009, 0.070), color GlassPale = color(0.40, 0.29, 0.52), color CoreColor = color(0.150, 0.0045, 0.010), float CoreGlow = 0.20, float CoreTurns = 2.6,
+	color StalkColor = color(0.075, 0.018, 0.095), color TipColor = color(0.46, 0.33, 0.38), color IronColor = color(0.085, 0.052, 0.045), color OilColor = color(0.13, 0.085, 0.16),
+	color RustColor = color(0.23, 0.075, 0.022), color BeadColor = color(0.50, 0.13, 0.025), float BeadGlow = 0.16, float BeadStep = 8, color FireColor = color(1, 0.27, 0.045), float FireGlow = 2,
+	color FogLow = color(0.205, 0.165, 0.32), color FogHigh = color(0.56, 0.49, 0.73), float CloudSize = 720, float DriftSpeed = 45, float Seed = 0,
+	color ThickLow = color(0.115, 0.105, 0.165), color ThickHigh = color(0.50, 0.49, 0.64), float FoldCm = 310, vector Sun = vector(0.426, 0.609, 0.669),
+	output color Colour = 0, output color Glow = 0, output float Rough = 0.4, output float Metal = 0, output float Alpha = 1)
+{
+	float NV = fabs(dot(N, I)), Edge = 1 - NV;
+	if (Look == 2)
+	{
+		float Whole = sat(Health) * (1 - 0.65 * sat(Burn)), Dense = smoothstep(0.6, 0.9, Veil), Thick = Dense * Whole, R = length(Uv), T = Time * DriftSpeed, Lift = Sheet[0], Apart = Lift * (1 - 0.94 * Dense);
+		float x = Uv[0] * 1250 * (1 + 0.04 * Dense) + 700 * Seed, y = Uv[1] * 1250 * (1 + 0.04 * Dense) + 700 * Seed;
+		float bx = (x + T * (1 + Apart)) / CloudSize + Apart * 7.3, by = (y + T * 0.35 * (1 + Apart)) / CloudSize + Apart * 7.3; vector BankS = slope2(bx, by); if (Dense > 0) BankS = slope1(bx, by);
+		float cx = -BankS[2] * Dense * 0.15 * CloudSize, cy = BankS[1] * Dense * 0.15 * CloudSize, fx = 1 / (CloudSize * mix(0.34, 0.60, Dense)), fy = fx * mix(1.5, 1.15, Dense);
+		vector WispS = slope2((x + cx) * fx - T * 0.6 * fx + Apart * 3.1 + 31.7, (y + cy) * fy - T * 1.3 * fx + Apart * 3.1 + 31.7);
+		float Bank = BankS[0], Wisp = WispS[0], Body = Bank * 0.62 + Wisp * 0.38;
+		float Mask = sat((1.02 - R + 0.62 * (Body - 0.55)) / 0.50) * (1 - smoothstep(0.80, 1.0, R)), Low = mix(0.62, 0.20, Whole) + 0.12 * Lift;
+		float Cover = Mask * Mask * (3 - 2 * Mask) * smoothstep(Low, Low + 0.42, Body) * mix(0.65, 1.0, Wisp);
+		float Fire = sat(Burn) * smoothstep(0.45, 0.8, Wisp) * sat(R * 1.4 - 0.2);
+		Colour = mix(mix(FogLow, FogHigh, sat(0.25 + 0.55 * Lift + 0.7 * (Body - 0.5))), color(0.05, 0.04, 0.04), 0.5 * sat(Burn));
+		if (Thick > 0)
+		{
+			float py = Wisp * 2 - 1, ry = sqrt(py * py + 0.02), kb = 0.75 / CloudSize, kw = 0.9 * py / ry, sx = FoldCm * (BankS[1] * kb + WispS[1] * fx * kw), sy = FoldCm * (BankS[2] * kb + WispS[2] * fy * kw);
+			float Side = -(sx * Sun[0] + sy * Sun[1]) / sqrt((1 + sx * sx + sy * sy) * max(Sun[0] * Sun[0] + Sun[1] * Sun[1], 0.1)), Pale = smoothstep(0, 1, sat((0.75 * Bank + 0.45 * ry - 0.25) * 1.4 + 0.65 * Side));
+						float Reach = 1175 + 240 * smoothstep(0.25, 0.75, Bank) + 1000 * (Wisp - 0.5) * mix(0.9, 1.3, Bank) - 240 * (1 - sat(2 * ry)) + 60 * (1 - Lift);
+			float Inside = smoothstep(0, mix(520, 220, Wisp), Reach - R * 1300) * (1 - smoothstep(0.90, 1.0, R));
+			Colour = mix(Colour, mix(mix(ThickLow, ThickHigh, Pale), color(0.05, 0.04, 0.04), 0.5 * sat(Burn)), Thick);
+			Cover = mix(Cover, Inside * mix(0.88, 1.0, Pale), Thick);
+		}
+		Glow = FireColor * (0.8 * FireGlow * Fire * Cover);
+		Alpha = sat((1 - pow(1 - min(Veil, 0.97), Sheet[1])) * Cover * sat(Whole * 4) * smoothstep(0.06, 0.45, fabs(dot(N, I))));
+		return;
+	}
+	if (Look == 0)
+	{
+		float Solid = step(0.5, Paint[0]), Wound = 0.5 + 0.5 * sin(Uv[1] * CoreTurns * 6.2832 + 2.2 * sin(Uv[0] * 6.2832 + 5 * Chance) + 9 * Chance), Core = smoothstep(0.50, 0.92, NV) * Paint[1];
+		Colour = mix(GlassDark, GlassPale, pow(Edge, 1.7)) * mix(0.7, 1.35, Chance);
+		Colour = mix(Colour, CoreColor * mix(0.22, 1.2, Wound * Wound), Core); Glow = CoreColor * (CoreGlow * Core * Wound) * (1 - Solid);
+		Colour = mix(Colour, mix(StalkColor, TipColor, Paint[2]) * mix(0.8, 1.15, Chance), Solid); Rough = mix(0.13, 0.45, Solid);
+	}
+	else
+	{
+		float Spots = sin(Uv[0] * 0.31 + 5 * Chance + 2 * sin(Uv[1] * 6.2832 + Uv[0] * 0.13)) * 0.5 + 0.5; Spots = Spots * 0.7 + 0.3 * sin(Uv[0] * 0.93 + 11 * Chance) * sin(Uv[1] * 12.566 + 3);
+		float Eaten = mix(smoothstep(0.58, 0.80, Spots + 0.35 * (Chance - 0.5)), 1, step(0.5, Paint[0]));
+		color M = mix(IronColor * mix(0.6, 1.4, Chance), OilColor, 0.55 * pow(Edge, 1.5) * (0.6 + 0.4 * sin(Uv[0] * 0.09 + 9 * Chance)));
+		Colour = mix(M, RustColor * mix(0.7, 1.5, sat(Spots + Paint[2])), Eaten); Metal = mix(0.80, 0.10, Eaten); Rough = mix(0.34, 0.75, Eaten);
+		float bx = Uv[0] / BeadStep, by = Uv[1] + 0.25; bx = (bx - floor(bx) - 0.5) * BeadStep; by = (by - floor(by) - 0.5) * 44;
+		float Lit = (1 - smoothstep(1.7, 3.1, hypot(bx, by))) * Paint[1] * smoothstep(0.35, 0.55, Chance);
+		Colour = mix(Colour, BeadColor * 0.8, Lit); Metal *= 1 - Lit; Glow = BeadColor * (BeadGlow * Lit);
+	}
+	float Coal = sat(Burn * 1.6 - 0.6 * Chance), Ember = Coal * (0.6 + 0.4 * sin(Time * (9 + 7 * Chance) + 40 * Chance + Uv[0] * 0.15)) * (0.05 + 0.95 * pow(Edge, 1.6));
+	Colour = mix(Colour, color(0.018, 0.013, 0.011), 0.85 * Coal); Glow = mix(Glow, FireColor * (FireGlow * Ember), Coal); Rough = mix(Rough, 0.55, Coal); Metal *= 1 - Coal;
+}
