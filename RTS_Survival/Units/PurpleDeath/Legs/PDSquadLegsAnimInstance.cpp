@@ -125,6 +125,7 @@ void UPDSquadLegsAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
 	GetProxyOnGameThread<FPDLegsAnimProxy>().InitLegs(GetSkelMeshComponent());
+	GetProxyOnGameThread<FPDLegsAnimProxy>().SetMayHang(true);
 	FillInMissingClips();
 	OnMontageStarted.AddUniqueDynamic(this, &UPDSquadLegsAnimInstance::OnStandInMontageStarted);
 }

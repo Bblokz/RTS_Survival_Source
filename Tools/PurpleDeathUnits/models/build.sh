@@ -7,4 +7,4 @@ for n in "${NAMES[@]}"; do
   (D:/Blender/BlenderSoftware/4.0/blender.exe --background --factory-startup -t 5 --python-exit-code 1 \
     --python $R/Source/Tools/PurpleDeathUnits/models/build_units.py -- $n "$@" > $W/build_$n.log 2>&1; echo "$n exit $?") &
 done; wait
-for n in "${NAMES[@]}"; do grep -hE "^(UV|BAKE|HEAL|GLASS|BUILT|SHOT|SMALL|PARTS|PDU)|Error|error|File \"D" $W/build_$n.log | cut -c1-330; done
+for n in "${NAMES[@]}"; do grep -ahE "^(UV|BAKE|HEAL|GLASS|BUILT|SHOT|SMALL|PARTS|PDU)|Error|error|File \"D" $W/build_$n.log | cut -c1-330; done

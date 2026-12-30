@@ -231,6 +231,70 @@ def host_look(_d):
         R.show(nothing, [(0, {}, (0, 0, 0), None)], "Host_%s.png" % name, at, far, pitch, yaw, wide=1100, high=700, samples=16, also=h.draw)
 
 
+def sound_charts(G):
+    """Wraps the chart maker: charts that come out folded over or badly stretched are cut in two along their length and unfolded again."""
+    plain = G["unwrap_charts"]
+
+    def unwrap(obj, cone=64):
+        plain(obj, cone)
+        mesh = obj.data
+        p = R.lib.coords(obj)
+        index = np.array([t.vertices[:] for t in mesh.polygons])
+        loops = np.array([t.loop_indices[:] for t in mesh.polygons])
+        middle = p[index].mean(1)
+        for turn in range(9):
+            pairs = {}
+            for f in mesh.polygons:
+                for key in f.edge_keys:
+                    pairs.setdefault(key, []).append(f.index)
+            seam = {tuple(e.key) for e in mesh.edges if e.use_seam}
+            up = list(range(len(index)))
+
+            def find(i):
+                while up[i] != i:
+                    up[i] = i = up[up[i]]
+                return i
+            for key, fs in pairs.items():
+                if len(fs) == 2 and key not in seam:
+                    up[find(fs[0])] = find(fs[1])
+            chart = np.array([find(i) for i in range(len(index))])
+            uv = np.empty(len(mesh.loops) * 2, np.float32)
+            mesh.uv_layers[0].data.foreach_get("uv", uv)
+            uv = uv.reshape(-1, 2)[loops].astype(float)
+            a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+            flat = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+            solid = np.linalg.norm(np.cross(p[index[:, 1]] - p[index[:, 0]], p[index[:, 2]] - p[index[:, 0]]), axis=1)
+            bad = []
+            for c in np.unique(chart):
+                k = np.nonzero(chart == c)[0]
+                if len(k) < 6:
+                    continue
+                scale = np.abs(flat[k]) / np.maximum(solid[k], 1e-12)
+                order = np.argsort(scale)
+                heavy = np.cumsum(solid[k][order]) / solid[k].sum()
+                low, high = (scale[order][min(len(k) - 1, np.searchsorted(heavy, q))] for q in (.05, .95))
+                if min((flat[k] < 0).mean(), (flat[k] > 0).mean()) > .03 or high > 12 * max(low, 1e-12):      # areas: 12 is about 3.5 in length
+                    bad.append(k)
+            print("PARTS charts %d, bad %d" % (len(np.unique(chart)), len(bad)))
+            if not bad:
+                break
+            half = np.zeros(len(index), int)
+            for k in bad:
+                q = middle[k] - middle[k].mean(0)
+                along = q @ np.linalg.svd(q, full_matrices=False)[2][0]
+                half[k] = 1 + (along > np.median(along))
+            for e in mesh.edges:
+                fs = pairs.get(tuple(e.key), ())
+                if len(fs) == 2 and half[fs[0]] != half[fs[1]] and chart[fs[0]] == chart[fs[1]]:
+                    e.use_seam = True
+            R.lib.only(obj)
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.uv.unwrap(method="ANGLE_BASED", fill_holes=True, margin=.001)
+            bpy.ops.object.mode_set(mode="OBJECT")
+    G["unwrap_charts"] = unwrap
+
+
 class Armour:
     """One mesh of the tank in its own space, to lay growth on."""
 
@@ -291,6 +355,7 @@ class Growth:
 
     def __init__(self, name, part, box, voxel, seed):
         self.G = R.start(name, ["Flesh", "Plate", "Bone", "Glass", "Vein", "Armour"])
+        sound_charts(self.G)
         self.name, self.host = name, Host()
         self.arm = Armour(self.host, part)
         self.b = self.G["RealBody"](*box, voxel, seed)
@@ -441,7 +506,7 @@ class Growth:
             size = np.mean([np.linalg.norm(i - j) for i, j in self.edges])
             for level, radius in ((2, .088), (3, .100)):
                 self.glass[level].append(((lambda base, radius=radius: R.bars(self.edges, radius * size, "Flesh", base, place, level < 3)), "head", True))
-        record = R.finish(self.name, self.pieces, rig, 2048, .036, .12, .8, shares, DRAFT, self.glass if self.planes else (), cone=46, pane_slots=["Glass"], split=split,
+        record = R.finish(self.name, self.pieces, rig, 2048, .036, .12, .8, shares, DRAFT, self.glass if self.planes else (), cone=52, pane_slots=["Glass"], split=split,
                           after=dict(textures_metres=1.4, daylight=True, **(dict(head=self.head) if self.planes else {})))
         return self.dress(record)
 
@@ -516,8 +581,11 @@ class Growth:
             counts.append(len(lod["t"]) - before)
             if self.name == "HuskTank_Hull":                                      # nothing hangs from the fenders into the track, which moves on its springs
                 p = np.array(lod["p"])
-                floor = np.interp(p[:, 0], (-306, -300, 255, 285), (0, 106, 106, 98)) * ((abs(p[:, 1]) > 93) & (p[:, 0] > -306))
+                floor = np.interp(p[:, 0], (-306, -300, 265, 275, 285), (0, 106, 106, 103, 98)) * ((abs(p[:, 1]) > 93) & (p[:, 0] > -306))
                 p[:, 2] = np.maximum(p[:, 2], floor)
+                y = p[:, 1] - 2                                                   # in the vehicle; the track begins 94.9 cm from the middle and its links are sprung
+                beside = (abs(y) > 86) & (floor == 0) & (p[:, 2] < 106) & (p[:, 0] > -312) & (p[:, 0] < 296)
+                p[:, 1] = np.where(beside, np.sign(y) * 80 + 2, p[:, 1])
                 lod["p"] = np.round(p, 4).tolist()
         json.dump(record, open(R.MESHES + record["name"] + ".json", "w"))
         for k, s in enumerate(slots):
@@ -601,11 +669,11 @@ def husk_hull():
         rig.add("tail_%02d" % k, "body" if k == 1 else "tail_%02d" % (k - 1), at)
     # roots that the tank drags behind it, from its back plate between the tracks
     for i, y in enumerate((-.72, -.36, .02, .40, .74)):
-        far, bend_ = 1.20 + .28 * math.sin(i * 2.3 + 1), rng.uniform(-.16, .16)
+        far, bend_ = 1.20 + .28 * math.sin(i * 2.3 + 1), (.10, -.07, .08, -.09, .06)[i]
         pts = [(-2.90, y * .96, .84 - .10 * (i % 2)), (-3.10, y, .62), (-3.38, y * 1.03 + bend_ * .5, .30), (-3.75, y * 1.08 + bend_, .10), (-3.35 - far * .72, y * 1.14 - bend_, .07), (-3.35 - far, y * 1.22 + bend_, .035)]
         path, r, _l = g.G["spread"](pts, [.135, .125, .105, .085, .060, .022], 34)
         path[:, 2] = np.maximum(path[:, 2], r * .75)
-        b.tube(path, r * (1 + .14 * np.sin(np.arange(34) * 1.0 + i)), k=.07, vess=.4)
+        b.tube(path, r * (1 + .14 * np.sin(np.arange(34) * 1.0 + i)), k=.03, vess=.4)
         b.ellipsoid(V(*pts[0]), (.15, .17, .15), k=.10)
     hatch, n = arm.drop((1.93, .27, 3))
     lid = unit(n + V(.25, 0, .3))
@@ -716,6 +784,13 @@ def clearance():
         g = BVHTree.FromPolygons(host.moved("Turret", 0, pitch).tolist(), host.parts["Turret"]["f"].tolist())
         own = BVHTree.FromPolygons(high.tolist(), t["t"])
         print("PARTS gun %d up / turret growth: %d faces cross" % (pitch, len(g.overlap(own))))
+    track = next(np.array(c["points"]) for c in json.load(open(R.OUT + "Hosts/T34.json")) if c["name"] == "TrackMesh")
+    for level, lod in enumerate(json.load(open(R.MESHES + "HuskTank_Hull.json"))["lods"]):
+        q, f = np.array(lod["p"]) + [0, -2, 3], np.array(lod["t"])
+        q = np.concatenate([q] + [np.einsum("ijk,j->ik", q[f], np.array(w)) for w in ((1 / 3, 1 / 3, 1 / 3), (.5, .5, 0), (0, .5, .5), (.5, 0, .5))])
+        q = q[(abs(q[:, 1]) > 70) & (q[:, 2] < 125) & (q[:, 0] > -330) & (q[:, 0] < 300)]
+        away = np.array([np.sqrt(((track - p) ** 2).sum(1).min()) for p in q])
+        print("PARTS nearest track point, level %d: %.1f cm at %s" % (level, away.min(), q[away.argmin()].round(0).tolist()))
     front = (high[:, 0] > 1.35) & (abs(high[:, 1] - host.trunnion[1]) < .5)
     print("PARTS growth before x 1.35 in the width of the mantlet:", int(front.sum()), "; lowest hull growth over the tracks: %.2f m" % low[(abs(low[:, 1]) > .95) & (low[:, 0] > -3.05)][:, 2].min())
 

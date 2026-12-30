@@ -82,6 +82,13 @@ struct RTS_SURVIVAL_API FPDLegsAnimProxy : public FAnimInstanceProxy
 	 */
 	void StopGrab(USkeletalMeshComponent* Mesh, bool bDead, bool bSinksAway);
 
+	/** @param bMayHang Its legs dangle while its unit is attached to another actor, instead of looking for ground. */
+	void SetMayHang(const bool bMayHang) { bM_MayHang = bMayHang; }
+	bool GetIsHanging() const { return bM_IsHanging; }
+
+	/** @param Scale Of the bone "swell"; a skeleton without that bone ignores it. */
+	void SetSwelling(const float Scale) { M_Swelling = Scale; }
+
 	FPDLegsSolver& GetSolver() { return M_Solver; }
 	const FPDLegsSolver& GetSolver() const { return M_Solver; }
 
@@ -110,10 +117,20 @@ private:
 	float M_BoundsBeforeGrab = -1.f;
 	double M_WorldSeconds = -1.0;
 	double M_PendingSeconds = 0.0;
+	int32 M_SwellBone = INDEX_NONE;
+	float M_Swelling = 1.f;
+	bool bM_MayHang = false;
+	bool bM_IsHanging = false;
+	// 0 stands on its legs, 1 hangs.
+	double M_HangShare = 0.0;
 	FPDLegsGroundTrace M_GroundTrace;
 
 	bool GetIsFar(const USkeletalMeshComponent& Mesh, const UWorld& World) const;
 	void AskGround(const UWorld& World, const AActor* Owner);
+
+	/** @return Whether it hangs now. Lets it stand again where it is when it was let go. */
+	bool UpdateHanging(const AActor* Owner, double Seconds);
+	void PoseHanging(FPoseContext& Output) const;
 
 	void FollowVehicle(USkeletalMeshComponent& Mesh);
 	/** Forgets the vehicle once the creature no longer needs it. */
@@ -125,6 +142,7 @@ private:
 	void PoseBody(FPoseContext& Output) const;
 	void PoseLegs(FPoseContext& Output) const;
 	void PoseLooseParts(FPoseContext& Output) const;
+	void PoseSwelling(FPoseContext& Output) const;
 	/** Turns a bone about its own joint by a turn given in component space. */
 	void TurnBone(FPoseContext& Output, int32 Bone, const FQuat& Turn) const;
 };

@@ -277,7 +277,7 @@ def finish(name, pieces, rig, size, extrusion, reach, ao, shares, draft=False, g
     report = G["uv_report"](low, np.arange(len(low.data.polygons)))
     report["overlap"] = G["overlap_share"](low)
     print("UV", {k: round(v, 3) for k, v in report.items()})
-    blockers = [q[0]() for q in glass[0]] if glass else [q() for q in blockers]
+    blockers = [q[0]() for q in glass[0] if len(q) < 3] if glass else [q() for q in blockers]
     occlusion = np.ones(len(low.data.vertices), np.float32)
     if not draft:
         G["bake"](high, low, size, moves, extrusion, reach, ao, blockers)

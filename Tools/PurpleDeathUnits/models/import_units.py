@@ -1,5 +1,5 @@
 """Makes the skeletal meshes of the Purple Death units from Meshes/<Unit>.json, with skeleton, physics asset, sockets, detail levels, textures and material instances.
-Run by run_ue.sh, without the graphics card. PDU_UNITS=Crawler,Ram; PDU_STEPS=materials,meshes. Writes only below /Game/RTS_Survival/Units/PurpleDeath.
+Run by run_ue.sh, without the graphics card. PDU_UNITS=Crawler,Ram; PDU_STEPS=materials,meshes; PDU_STEPS=bounds sets only the room around a mesh that exists, PDU_STEPS=physics makes only its bodies again, PDU_STEPS=sockets adds only missing sockets. Writes only below /Game/RTS_Survival/Units/PurpleDeath.
 The skeleton grows from a seed mesh with the one bone `root` (make_seed.py), so every bone has the axes of the mesh: no turned bones for the leg code."""
 import math
 import os
@@ -71,6 +71,21 @@ def instance(path, parent, numbers=(), vectors=(), textures=(), switches=()):
     print("PDU instance", name, dict(numbers))
 
 
+def uniform():
+    """The taken soldier's stained uniform: his own material with another picture. His assets stay as they are."""
+    parent, key, picture, path = UNIFORM
+    run_task(filename=ROOT + "Textures/T_PD_HuskSquad_Uniform.png", destination_path=picture.rsplit("/", 1)[0], destination_name=picture.rsplit("/", 1)[1])
+    texture = unreal.load_asset(picture)
+    if check(texture, "texture " + picture):
+        texture.set_editor_property("srgb", True)
+        texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_CHARACTER)
+        save(picture)
+        instance(path, unreal.load_asset(parent), textures={key: texture})
+
+
+shared = set()
+
+
 def materials(unit, d):
     look, numbers_like = {}, {}
     if "like" in d:                                                               # an existing body with its own pictures and settings
@@ -80,8 +95,11 @@ def materials(unit, d):
         numbers_like = {k: v for k, v in numbers_like.items() if k not in LOOK and k != "FilmTiling"}
         print("PDU like", d["like"], numbers_like, [t.get_path_name() for t in look.values()])
     for kind, key in (() if look else (("N", "NormalMap"), ("M", "MaskMap"))):
-        path = asset(unit, "T") + "_" + kind
-        run_task(filename=ROOT + "Textures/T_PD_%s_%s.png" % (unit, kind), destination_path=path.rsplit("/", 1)[0], destination_name=path.rsplit("/", 1)[1])
+        whose = TEXTURES.get(unit, unit)
+        path = "%s/%s/T_PD_%s_%s" % (HOME, FOLDER.get(unit, unit), whose, kind)
+        if path not in shared:
+            run_task(filename=ROOT + "Textures/T_PD_%s_%s.png" % (whose, kind), destination_path=path.rsplit("/", 1)[0], destination_name=path.rsplit("/", 1)[1])
+        shared.add(path)
         texture = unreal.load_asset(path)
         if check(texture, "texture " + path):
             normal = kind == "N"
@@ -92,6 +110,9 @@ def materials(unit, d):
             look[key] = texture
     for slot in d["slots"]:
         path = material(unit, slot)
+        if path in shared:
+            continue
+        shared.add(path)
         if slot == "Armour":
             instance(path, unreal.load_asset(ARMOUR[0]), textures={k: unreal.load_asset(v) for k, v in ARMOUR[1].items()})
         elif slot == "Glass":
@@ -149,6 +170,15 @@ def grow(mesh, d):
     place = {b["name"]: b["at"] for b in d["bones"]}
     rows = [b for b in d["bones"] if b["parent"]]
     where = [unreal.Transform(unreal.Vector(*[a - b for a, b in zip(r["at"], place[r["parent"]])]), unreal.Rotator(), unreal.Vector(1, 1, 1)) for r in rows]
+    if "leader" in d:                                                             # follows the bones of an existing man, so it needs his turned bones too
+        def stand(b):
+            t = unreal.Transform()
+            t.translation, t.rotation = unreal.Vector(*b["at"]), unreal.Quat(*b["turn"])
+            return t
+        world = {b["name"]: stand(b) for b in d["bones"]}
+        where = [unreal.MathLibrary.make_relative_transform(world[r["name"]], world[r["parent"]]) for r in rows]
+    if not rows:                                                                  # only the root, which the seed has
+        return mesh.get_editor_property("skeleton")
     check(m.add_bones([r["name"] for r in rows], [r["parent"] for r in rows], where), "add bones")
     check(m.commit_skeleton_to_skeletal_mesh(), "commit bones")
     names = [str(n) for n in m.get_all_bone_names()]
@@ -259,6 +289,13 @@ def physics(unit, d, skeleton, mesh):
     check(eal.delete_asset(path), "delete stand-in")
 
 
+def room(unit, mesh):
+    """Larger bounds for units that bend far out of their mesh."""
+    if unit in ROOM:
+        for key, value in zip(("positive_bounds_extension", "negative_bounds_extension"), ROOM[unit]):
+            mesh.set_editor_property(key, unreal.Vector(*value))
+
+
 def mesh_asset(unit, d):
     path = asset(unit, "SK")
     fresh(path)
@@ -280,16 +317,21 @@ def mesh_asset(unit, d):
         info.set_editor_property("screen_size", screen)
         levels_info.append(info)
     mesh.set_editor_property("lod_info", levels_info)
-    for s in d["sockets"]:
-        at = d["bones"][[b["name"] for b in d["bones"]].index(s["bone"])]["at"]
-        check(unreal.AircraftCannonPodsEditorLibrary.set_skeletal_mesh_socket(mesh, s["name"], s["bone"], unreal.Vector(*[a - b for a, b in zip(s["at"], at)]),
-                                                                              unreal.Rotator(pitch=s["pitch"], yaw=s["yaw"], roll=0)), "socket " + s["name"])      # Python itself cannot name a socket
+    sockets(mesh, d)
     if unit in BODIES:
         physics(unit, d, skeleton, mesh)
+    room(unit, mesh)
     save(asset(unit, "SKEL"))
     save(path)
     check(eal.delete_asset(asset(unit, "SEED")), "delete seed")
     print("PDU mesh", unit, "levels", subsystem.get_lod_count(mesh), "slots", [str(m.material_slot_name) for m in mesh.materials], "sockets", mesh.num_sockets())
+
+
+def sockets(mesh, d):
+    for s in d["sockets"]:
+        at = d["bones"][[b["name"] for b in d["bones"]].index(s["bone"])]["at"]
+        check(unreal.AircraftCannonPodsEditorLibrary.set_skeletal_mesh_socket(mesh, s["name"], s["bone"], unreal.Vector(*[a - b for a, b in zip(s["at"], at)]),
+                                                                              unreal.Rotator(pitch=s["pitch"], yaw=s["yaw"], roll=0)), "socket " + s["name"])      # Python itself cannot name a socket
 
 
 def still_asset(unit, d):
@@ -322,9 +364,32 @@ def still_asset(unit, d):
 
 
 for name in UNITS:
+    if STEPS == ["bounds"]:
+        known = unreal.load_asset(asset(name, "SK"))
+        if check(known and name in ROOM, "no mesh or no room for " + name):
+            room(name, known)
+            save(asset(name, "SK"))
+            print("PDU room", name, known.get_bounds().origin, known.get_bounds().box_extent)
+        continue
+    if STEPS == ["sockets"]:                                                      # only sockets that the mesh does not have yet
+        known = unreal.load_asset(asset(name, "SK"))
+        if check(known, "no mesh for " + name):
+            have = {str(known.get_socket_by_index(k).socket_name) for k in range(known.num_sockets())}
+            more = [s for s in record(name)["sockets"] if s["name"] not in have]
+            sockets(known, dict(record(name), sockets=more))
+            save(asset(name, "SK"))
+            print("PDU sockets", name, "new", [s["name"] for s in more])
+        continue
+    if STEPS == ["physics"]:                                                      # only the bodies; the mesh finds them again by their name and is not saved
+        known = unreal.load_asset(asset(name, "SK"))
+        if check(known and name in BODIES, "no mesh or no bodies for " + name):
+            physics(name, record(name), known.get_editor_property("skeleton"), known)
+        continue
     data = record(name)
     if "materials" in STEPS and "materials_of" not in data:
         materials(name, data)
+        if name == "HuskSquad_A":
+            uniform()
     if "meshes" in STEPS:
         (still_asset if data.get("static") else mesh_asset)(name, data)
 print("PDU_DONE bad=%d %s" % (len(fails), fails))

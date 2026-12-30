@@ -104,20 +104,36 @@ def unit(name):
         t = m.get_bone_transform(b["name"], True)
         p, q = t.translation, t.rotation.rotator()
         check(max(abs(p.x - b["at"][0]), abs(p.y - b["at"][1]), abs(p.z - b["at"][2])) < .02, "%s place of %s: %s" % (name, b["name"], p))
-        check(max(abs(q.pitch), abs(q.yaw), abs(q.roll)) < .01, "%s turn of %s" % (name, b["name"]))
+        if "turn" in b:
+            r = t.rotation
+            check(abs(abs(sum(x * y for x, y in zip((r.x, r.y, r.z, r.w), b["turn"]))) - 1) < 1e-4, "%s turn of %s" % (name, b["name"]))
+        else:
+            check(max(abs(q.pitch), abs(q.yaw), abs(q.roll)) < .01, "%s turn of %s" % (name, b["name"]))
         check(str(m.get_parent_name(b["name"])) == (b["parent"] or "None"), "%s parent of %s: %s" % (name, b["name"], m.get_parent_name(b["name"])))
         if b["name"].endswith("_tip"):
             check(abs(p.z) < .05, "%s tip %s at %.2f" % (name, b["name"], p.z))
     first = "spine_01" if "worm" in d else "body"
-    check(name in TURRETS or [b["name"] for b in d["bones"] if b["parent"] == "root"] == [first], "%s: %s is not the only child of root" % (name, first))
+    if "leader" in d:                                                             # against the man himself, not against our own notes
+        man = unreal.SkeletonModifier()
+        man.set_skeletal_mesh(unreal.load_asset(d["leader"]))
+        theirs = [str(b) for b in man.get_all_bone_names()]
+        off = turn = 0.0
+        for b in names:
+            if check(b in theirs, "%s: the soldier has no bone %s" % (name, b)):
+                p, q = m.get_bone_transform(b, True), man.get_bone_transform(b, True)
+                off = max(off, (p.translation - q.translation).length())
+                turn = max(turn, 1 - abs(sum(getattr(p.rotation, k) * getattr(q.rotation, k) for k in "xyzw")))
+        check(off < .02 and turn < 1e-4, "%s stands %.3f cm, %.6f off the soldier" % (name, off, turn))
+        print("PDU leader", name, d["leader"], "bones", len(names), "of", len(theirs), "off by cm", round(off, 4), "turn", round(turn, 7))
+    check(name in TURRETS or "leader" in d or len(names) == 1 or [b["name"] for b in d["bones"] if b["parent"] == "root"] == [first], "%s: %s is not the only child of root" % (name, first))
     if "worm" in d:
         spine = [b for b in d["bones"] if re.fullmatch(r"spine_\d\d|head", b["name"])]
         steps = [[q - p for p, q in zip(a["at"], b["at"])] for a, b in zip(spine[:-1], spine[1:])]
         check([b["name"] for b in spine] == ["spine_%02d" % (k + 1) for k in range(len(spine) - 1)] + ["head"] and all(b["parent"] == a["name"] for a, b in zip(spine[:-1], spine[1:])), name + " order of the spine")
         check(all(abs(s[0] - d["worm"]["bone_cm"]) < .02 and abs(s[1]) < .02 and abs(s[2]) < .02 for s in steps), name + " spine bones are not equal and straight")
-    if name not in TURRETS:
+    if name not in TURRETS and "leader" not in d:
         for n in names:
-            check(n in ("root", "body", "head", "swell") or re.fullmatch(r"spine_\d\d|stylet|leg_\d\d_(a|b|c|tip)|cilia_[lr]_\d\d|jaw_\w+|tail_\d\d|arm_\d\d_\w+", n), "%s bone name %s" % (name, n))
+            check(n in ("root", "body", "head", "swell") or re.fullmatch(r"spine_\d\d|stylet|leg_\d\d_(a|b|c|tip)|cilia_[lr]_\d\d|jaw_\w+|tail_\d\d|arm_\d\d_\w+|claw_\d\d(_\d)?|neck_\d\d|lobe_\d\d", n), "%s bone name %s" % (name, n))
     for leg in d["legs"]:
         check(leg["spare"] >= .25, "%s %s spare %.2f" % (name, leg["bones"][0], leg["spare"]))
     # levels: triangles, skin, colours
@@ -153,7 +169,7 @@ def unit(name):
         check(wrong <= .01 * n_source, "%s level %d: %d wrong weights" % (name, k, wrong))
         check(lost <= .01 * n_source, "%s level %d: %d vertices not found" % (name, k, lost))
         idle = sorted(names[b] for b in {i for i, q in enumerate(names) if re.search(r"^leg_\d\d_[abc]$|^head$|^body$|^spine_\d\d$", q)} - used)
-        if k < 3:
+        if k < 3 and "leader" not in d:
             check(not idle, "%s level %d: no skin on %s" % (name, k, idle))
         print("PDU level", name, k, "triangles", count, "vertices", n, "bones a vertex", many, "wrong weights", wrong, "not matched", lost, "leg bones without skin", idle)
         turned = seen = 0                                                         # faces must look the way of their normals
@@ -179,6 +195,13 @@ def unit(name):
     box = mesh.get_bounds()
     low = min(p[2] for p in d["lods"][0]["p"])
     print("PDU bounds", name, box.origin, box.box_extent, "lowest point", round(low, 2))
+    if name in ROOM:                                                              # skin of all levels (the far ones stand out a little) plus the room
+        skin = [(min(p[i] for q in d["lods"] for p in q["p"]), max(p[i] for q in d["lods"] for p in q["p"])) for i in range(3)]
+        more, less = (mesh.get_editor_property(k) for k in ("positive_bounds_extension", "negative_bounds_extension"))
+        have = [(c - e, c + e) for c, e in zip(box.origin.to_tuple(), box.box_extent.to_tuple())]
+        off = max(max(abs(h[0] - (s[0] - n)), abs(h[1] - (s[1] + m))) for h, s, m, n in zip(have, skin, *ROOM[name]))
+        print("PDU room", name, "above", more.to_tuple(), "below", less.to_tuple(), "bounds", [tuple(round(q, 1) for q in h) for h in have], "off by", round(off, 2))
+        check(more.to_tuple() == ROOM[name][0] and less.to_tuple() == ROOM[name][1] and off < .5, name + " room")
     # slots and materials
     slots = {str(s.material_slot_name): s.material_interface for s in mesh.materials}
     check(sorted(slots) == sorted(d["slots"]), "%s slots %s" % (name, sorted(slots)))
@@ -188,7 +211,7 @@ def unit(name):
         if not mi:
             continue
         base = mi.get_base_material()
-        check(base.get_editor_property("used_with_skeletal_mesh"), "%s: %s is not for meshes with bones" % (name, base.get_name()))
+        check(slot == "Hidden" or base.get_editor_property("used_with_skeletal_mesh"), "%s: %s is not for meshes with bones" % (name, base.get_name()))
         if slot == "Armour":
             check(all(mel.get_material_instance_texture_parameter_value(mi, k).get_path_name().split(".")[0] == v for k, v in ARMOUR[1].items()) and mi.get_editor_property("parent").get_path_name().split(".")[0] == ARMOUR[0], "paint of the tank")
         if slot in ("Glass", "Plate"):

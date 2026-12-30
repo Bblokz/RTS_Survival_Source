@@ -57,7 +57,7 @@ FVector FPDWormSolver::GetScrewPlace(const double Distance, FVector& OutOuter) c
 	const FPDWormPoint Axis = M_Trail.GetAt(Distance);
 	const FVector Direction = (M_Trail.GetAt(Distance + ScrewSpare).Position - M_Trail.GetAt(Distance - ScrewSpare).Position).GetSafeNormal();
 	const FVector Side = FVector::CrossProduct(Axis.Up, Direction).GetSafeNormal();
-	const double Turn = UE_DOUBLE_TWO_PI * Distance / M_Screw.ForwardPerTurn;
+	const double Turn = UE_DOUBLE_TWO_PI * Distance / M_Screw.ForwardPerTurn + M_Spin;
 	OutOuter = Side * -FMath::Sin(Turn) - FVector::CrossProduct(Direction, Side) * FMath::Cos(Turn);
 	// Equally wide everywhere: a narrower turn at the ends would bend more than the joints can.
 	return Axis.Position + OutOuter * M_Screw.Radius;

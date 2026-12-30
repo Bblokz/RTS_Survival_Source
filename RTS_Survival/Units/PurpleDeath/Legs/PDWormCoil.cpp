@@ -17,9 +17,13 @@ namespace PDWormCoilPrivate
 	constexpr double WindsIn = 2.6;
 	constexpr double RingAngle = 4.7;
 	constexpr double WindsFrom = 1.55;
+	// Where it may join the ring, further on round it.
 	constexpr double StartsLater = 0.35;
+	constexpr double LaterStep = 0.25;
+	constexpr int32 NumStarts = 8;
+	constexpr double LaterCost = 0.0004;
 	constexpr double GunRadius = 14.0;
-	constexpr int32 NumSmoothings = 150;
+	constexpr int32 NumSmoothings = 800;
 	constexpr int32 NumLevelPoints = 24;
 
 	double GetGunHeight(const FPDGrabTarget& Target, const FVector& Place, const double Radius)
@@ -34,6 +38,41 @@ namespace PDWormCoilPrivate
 		const double Off = (Out - Along * Share).Size();
 		const double Reach = Radius + GunRadius;
 		return Off < Reach ? Target.GunTo.Z + FMath::Sqrt(Reach * Reach - Off * Off) : FPDGrabField::Nothing;
+	}
+
+	/**
+	 * @brief Tries both ways round and several places to join the ring.
+	 * @param Out From the middle of the ring to the head.
+	 * @param Direction Of the head.
+	 * @param Radius Of the ring where it joins.
+	 * @param Curvature A bend up to this one costs nothing.
+	 * @param OutSense 1 or -1: the way round that bends least.
+	 * @return How far round the ring it joins, in radians.
+	 */
+	double FindEasiestStart(const FVector& Out, const FVector& Direction, const double Radius, const double Curvature, double& OutSense)
+	{
+		double Best = TNumericLimits<double>::Max();
+		double BestLater = StartsLater;
+		const double Here = FMath::Atan2(Out.Y, Out.X);
+		for (int32 Trial = 0; Trial < 2 * NumStarts; ++Trial)
+		{
+			const double Sense = Trial % 2 == 0 ? 1.0 : -1.0;
+			const double Later = StartsLater + LaterStep * (Trial / 2);
+			const double Turn = Here + Sense * Later;
+			const FVector Joins(FMath::Cos(Turn) * Radius, FMath::Sin(Turn) * Radius, 0.0);
+			const FVector Along = FVector(-FMath::Sin(Turn), FMath::Cos(Turn), 0.0) * Sense;
+			FVector FromPull;
+			FVector ToPull;
+			const double Bend = FPDWormCourse::FindWidest(Joins - Out, Direction, Along, FromPull, ToPull);
+			const double Cost = FMath::Max(Bend, Curvature) + LaterCost * Later;
+			if (Cost < Best)
+			{
+				Best = Cost;
+				BestLater = Later;
+				OutSense = Sense;
+			}
+		}
+		return BestLater;
 	}
 
 	/** Lifts the way where it would bend too sharply up or down, so it never sinks into anything. */
@@ -52,13 +91,15 @@ namespace PDWormCoilPrivate
 				Way[Index].Z = FMath::Max(Way[Index].Z, Heights[Other] - 0.5 * Curvature * FMath::Square(WayStep * (Index - Other)));
 			}
 		}
-		// And it does not fill narrow dips.
+		// And it does not fill narrow dips. Close to the vehicle the head is still low: there it climbs as steeply as it
+		// can, and may cut through an edge.
 		const double Most = 0.5 * Curvature * WayStep * WayStep;
 		for (int32 Round = 0; Round < NumSmoothings; ++Round)
 		{
-			for (int32 Index = First + 1; Index + 1 < Way.Num(); ++Index)
+			for (int32 Index = 1; Index + 1 < Way.Num(); ++Index)
 			{
-				Way[Index].Z = FMath::Max(Way[Index].Z, 0.5 * (Way[Index - 1].Z + Way[Index + 1].Z) - Most);
+				const double Middle = 0.5 * (Way[Index - 1].Z + Way[Index + 1].Z);
+				Way[Index].Z = FMath::Clamp(Way[Index].Z, Middle - Most, Middle + Most);
 			}
 		}
 	}
@@ -103,9 +144,10 @@ FPDWormCoil FPDWormCoil::Make(const FPDWormRig& Rig, const FPDGrabTarget& Target
 	Coil.Roof = FVector(Centre.X, Centre.Y, FMath::Max(Target.GetHeight(Centre, bIsTurret), Target.GroundHeight));
 
 	const FVector Out(Head.X - Centre.X, Head.Y - Centre.Y, 0.0);
-	const double Sense = FVector::CrossProduct(Out, Direction).Z < 0.0 ? -1.0 : 1.0;
-	const double From = FMath::Atan2(Out.Y, Out.X) + Sense * StartsLater;
 	const double Outer = FMath::Max(WindsFrom * Ring, FMath::Min(Out.Size(), 0.5 * Hull.GetSize().Size2D() + Rig.BodyRadius));
+	double Sense = 1.0;
+	const double Later = FindEasiestStart(Out, Direction, Outer, HeightBend / Rig.GetLongestBone(), Sense);
+	const double From = FMath::Atan2(Out.Y, Out.X) + Sense * Later;
 	TArray<FVector> Round;
 	double Angle = 0.0;
 	while (Angle < WindsIn + RingAngle)
@@ -125,7 +167,7 @@ FPDWormCoil FPDWormCoil::Make(const FPDWormRig& Rig, const FPDGrabTarget& Target
 	{
 		Coil.Way.Add(Approach.Advance(1.0, 0.0, WayStep));
 	}
-	const int32 First = Coil.Way.Num() / 2;
+	constexpr int32 First = 1;
 	for (int32 Index = First; Index < Coil.Way.Num(); ++Index)
 	{
 		Coil.Way[Index].Z = FMath::Max(Coil.Way[Index].Z, GetRestHeight(Target, Coil.Way[Index], Rig.BodyRadius));

@@ -98,6 +98,13 @@ public:
 	void SetCarriedWeight(float Weight);
 
 	/**
+	 * @brief Blows up the part of the body that is on the bone "swell" (Burster), in all directions. Set it every frame.
+	 * @param Scale 1 at rest; about 1.22 just before it bursts.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Legs")
+	void SetSwelling(float Scale);
+
+	/**
 	 * @brief Presses its body down, pumps its sac and lobs a pod. Brace it first. Start the tube at the same moment.
 	 * @param WorldDirection Where the pod goes.
 	 * @param Seconds The whole throw; the pod leaves at GetThrowReleaseFraction of it.

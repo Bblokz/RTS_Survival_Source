@@ -80,6 +80,8 @@ public:
 	bool Surface(const FVector& Look);
 	void LookAt(const FVector& Look) { M_Look = Look; }
 	bool Strike(const FVector& Target, double Seconds);
+	/** Bores its head into a place and keeps turning there for so long. @return False when it is no crawling screw. */
+	bool Drill(const FVector& Target, double Seconds);
 	void Dive();
 	/** Bites something and drags it: the tail follows the unit, the mouth stays at the place. */
 	bool StartDrag(const FVector& Place);
@@ -113,6 +115,16 @@ private:
 	FPDWormRig M_Rig;
 	EPDWormWay M_Way = EPDWormWay::Humps;
 	FPDWormScrew M_Screw;
+	FVector M_DrillTarget = FVector::ZeroVector;
+	double M_DrillLeft = 0.0;
+	// It unscrews along its own way first when the plate stands too far to the side to bore there in one bend.
+	bool bM_PullsBack = false;
+	double M_BackSpeed = 0.0;
+	// Since it began to drill; it does not go back without end.
+	double M_PulledBack = 0.0;
+	// Radians that it turned on the spot, and how fast it does.
+	double M_Spin = 0.0;
+	double M_SpinSpeed = 0.0;
 	uint32 M_Seed = 0;
 	EPDWormPhase M_Phase = EPDWormPhase::Crawls;
 	double M_PhaseSeconds = 0.0;
@@ -167,6 +179,13 @@ private:
 	void Step(double Seconds);
 	double GetLead() const;
 	void Crawl(double Seconds);
+	/** Turns the screw while it drills. @return Whether it drills and its unit stands. */
+	bool Spin(double Seconds);
+	/** @return Where the head has to go so that the mouth is in the plate. */
+	FVector GetBoreGoal(const FVector& Place) const;
+	/** Unscrews when the goal is too close beside it. @return Whether it still goes back. */
+	bool PullBack(const FVector& Goal, double Seconds);
+	void StopPullingBack();
 	void BreakOut(double Seconds);
 	void Stand(double Seconds);
 	void DiveOn(double Seconds);

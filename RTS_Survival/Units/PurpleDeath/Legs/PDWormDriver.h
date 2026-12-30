@@ -29,6 +29,8 @@ struct RTS_SURVIVAL_API FPDWormWaves
 	double HiddenLevel = -200.0;
 	double HiddenUp = 20.0;
 	double TurnRadius = 500.0;
+	// A screw bores this far ahead of its unit; there it waits for it and does not turn back.
+	double WaitsWithin = 0.0;
 
 	/** Works them out so that no joint bends more than it can. */
 	static FPDWormWaves Make(const FPDWormRig& Rig, EPDWormWay Way);
@@ -54,6 +56,15 @@ public:
 	void Update(const FVector& Goal, const FVector& GoalVelocity, bool bShows, double Seconds);
 
 	void SetSpeed(const double Speed) { M_Speed = Speed; }
+	/** Towards something that it has to hit it goes no faster than this and steers sharply; 0 crawls as usual. */
+	void SetAims(const double Speed) { M_AimSpeed = Speed; }
+	/**
+	 * @param Place Where one end of the worm is.
+	 * @param Direction Of that end, seen from above.
+	 * @param Goal Where it wants to be.
+	 * @return How far it has to go back first to get there in one easy bend; 0 or less when it can go at once.
+	 */
+	double GetWayBack(const FVector& Place, const FVector& Direction, const FVector& Goal) const;
 	/** Goes straight on for this way. */
 	void GoOn(double Way, bool bShows);
 
@@ -71,6 +82,7 @@ private:
 	FVector M_Place = FVector::ZeroVector;
 	double M_Yaw = 0.0;
 	double M_Speed = 0.0;
+	double M_AimSpeed = 0.0;
 	double M_Way = 0.0;
 	// 1 when the waves come out of the ground.
 	double M_Shown = 1.0;

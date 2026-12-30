@@ -14,6 +14,21 @@ namespace PDWormSolverPrivate
 	constexpr double GroundEvery = 80.0;
 	constexpr double JoinsOver = 350.0;
 	constexpr double LeaveSeconds = 0.9;
+	// A screw that drills on the spot: a turn a second, with its mouth a little inside the plate.
+	constexpr double DrillSpin = UE_DOUBLE_TWO_PI;
+	constexpr double SpinUpSeconds = 0.25;
+	constexpr double BoresIn = 40.0;
+	constexpr double FurthestBore = 700.0;
+	// Faster, and the thread turns it round so quickly that nobody sees it bore.
+	constexpr double BoreSpeed = 850.0;
+	constexpr double StandingSpeed = 40.0;
+	// It unscrews at this speed, at most this far for one target.
+	constexpr double BackSpeed = 950.0;
+	constexpr double BackAcceleration = 2600.0;
+	constexpr double FurthestBack = 1400.0;
+	constexpr double NearlyThere = 45;
+	// It goes back this much farther than its bend needs: with no room to spare it would only go to and fro.
+	constexpr double SpareBack = 60.0;
 
 	FVector GetLevel(const FVector& Direction, const FVector& Otherwise)
 	{
@@ -44,10 +59,13 @@ void FPDWormSolver::Restart(const FTransform& Unit)
 	M_Unit = Unit.GetLocation();
 	M_UnitForward = Forward;
 	M_UnitVelocity = FVector::ZeroVector;
+	bM_PullsBack = false;
+	M_BackSpeed = 0.0;
 	M_Look = M_Unit + Forward * M_Rig.Length;
 	M_Ground = M_Unit.Z;
 	M_GroundAhead = M_Unit.Z;
 	M_Joins = FVector::ZeroVector;
+	M_DrillLeft = 0.0;
 	bM_HasVehicle = false;
 	M_JointsBefore.Reset();
 	M_Fall = FPDWormFall();
@@ -164,9 +182,80 @@ void FPDWormSolver::FeelGround(const double Way)
 	M_Ground += (M_GroundAhead - M_Ground) * FMath::Min(Way / PDWormSolverPrivate::GroundEvery, 1.0);
 }
 
+bool FPDWormSolver::Spin(const double Seconds)
+{
+	using namespace PDWormSolverPrivate;
+	const bool bDrills = M_DrillLeft > 0.0;
+	M_DrillLeft -= bDrills ? Seconds : 0.0;
+	M_PulledBack = bDrills ? M_PulledBack : 0.0;
+	M_SpinSpeed += ((bDrills ? DrillSpin : 0.0) - M_SpinSpeed) * (1.0 - FMath::Exp(-Seconds / SpinUpSeconds));
+	M_Spin = FMath::Fmod(M_Spin + M_SpinSpeed * Seconds, UE_DOUBLE_TWO_PI);
+	return bDrills && M_UnitVelocity.SizeSquared2D() < FMath::Square(StandingSpeed);
+}
+
+FVector FPDWormSolver::GetBoreGoal(const FVector& Place) const
+{
+	using namespace PDWormSolverPrivate;
+	// The head goes round with the thread, so only a part of its length points forward.
+	const double Thread = FVector2D(UE_DOUBLE_TWO_PI * M_Screw.Radius, M_Screw.ForwardPerTurn).Size();
+	const double Before = M_Rig.HeadLength * M_Screw.ForwardPerTurn / Thread - BoresIn;
+	const FVector Head = M_Trail.GetHead().Position;
+	const FVector ToPlate = GetLevel(M_DrillTarget - Head, M_Trail.GetHeadDirection());
+	const FVector FromPlace = M_DrillTarget - ToPlate * Before - Place;
+	return Place + FVector(FromPlace.X, FromPlace.Y, 0.0).GetClampedToMaxSize(FurthestBore);
+}
+
+bool FPDWormSolver::PullBack(const FVector& Goal, const double Seconds)
+{
+	using namespace PDWormSolverPrivate;
+	const FVector Head = M_Trail.GetHead().Position;
+	const double WayBack = M_Driver.GetWayBack(Head, M_Trail.GetHeadDirection(), Goal);
+	const bool bIsFarOff = FVector::DistSquared2D(Head, Goal) > FMath::Square(NearlyThere);
+	bM_PullsBack |= WayBack > 0.0 && bIsFarOff && M_PulledBack < FurthestBack;
+	if (not bM_PullsBack)
+	{
+		return false;
+	}
+	const bool bGoesOn = WayBack > -SpareBack && M_PulledBack < FurthestBack;
+	const double MostChange = BackAcceleration * Seconds;
+	M_BackSpeed += FMath::Clamp((bGoesOn ? BackSpeed : 0.0) - M_BackSpeed, -MostChange, MostChange);
+	if (not bGoesOn && M_BackSpeed <= 0.0)
+	{
+		StopPullingBack();
+		return false;
+	}
+	M_PulledBack += M_BackSpeed * Seconds;
+	M_Trail.CutHead(M_Trail.GetHead().Distance - M_BackSpeed * Seconds);
+	const double Missing = M_Rig.Length + SpareWay - M_Trail.GetLength();
+	if (Missing > 0.0)
+	{
+		M_Trail.MoveTail(M_Trail.GetPoints()[0].Position - M_Trail.GetTailDirection() * Missing);
+	}
+	return true;
+}
+
+void FPDWormSolver::StopPullingBack()
+{
+	bM_PullsBack = false;
+	M_BackSpeed = 0.0;
+	TakeOver(M_Trail.GetHead().Position, M_Trail.GetHeadDirection(), 0.0);
+}
+
 void FPDWormSolver::Crawl(const double Seconds)
 {
-	M_Driver.Update(M_Unit + M_UnitForward * GetLead(), M_UnitVelocity, bM_Shows, Seconds);
+	const FVector Place = M_Unit + M_UnitForward * GetLead();
+	const bool bBores = Spin(Seconds);
+	const FVector Goal = bBores ? GetBoreGoal(Place) : Place;
+	if (bBores && PullBack(Goal, Seconds))
+	{
+		return;
+	}
+	if (bM_PullsBack)
+	{
+		StopPullingBack();
+	}
+	M_Driver.SetAims(bBores ? PDWormSolverPrivate::BoreSpeed : 0.0);
+	M_Driver.Update(Goal, bBores ? FVector::ZeroVector : M_UnitVelocity, bM_Shows, Seconds);
 	FeelGround(M_Driver.GetSpeed() * Seconds);
 	M_Trail.MoveHead(GetDriven());
 }

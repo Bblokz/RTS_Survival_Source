@@ -31,6 +31,11 @@ bool UPDWormAnimInstance::Strike(const FVector WorldTarget, const float Seconds)
 	return GetProxyOnGameThread<FPDWormAnimProxy>().GetSolver().Strike(WorldTarget, Seconds);
 }
 
+bool UPDWormAnimInstance::Drill(const FVector WorldTarget, const float Seconds)
+{
+	return GetProxyOnGameThread<FPDWormAnimProxy>().GetSolver().Drill(WorldTarget, Seconds);
+}
+
 float UPDWormAnimInstance::GetStrikeHitFraction()
 {
 	return FPDWormArm::HitShare;
@@ -94,6 +99,13 @@ bool UPDWormAnimInstance::GetIsCrawling() const
 FVector UPDWormAnimInstance::GetMouthPlace() const
 {
 	return GetProxyOnGameThread<FPDWormAnimProxy>().GetSolver().GetMouth();
+}
+
+FVector UPDWormAnimInstance::GetNeckPlace() const
+{
+	const FPDWormSolver& Solver = GetProxyOnGameThread<FPDWormAnimProxy>().GetSolver();
+	const TArray<FVector>& Joints = Solver.GetPose().Joints;
+	return Joints.IsEmpty() ? Solver.GetMouth() : Joints.Last();
 }
 
 TArray<FVector> UPDWormAnimInstance::GetHolePlaces() const

@@ -81,6 +81,11 @@ void UPDVehicleLegsAnimInstance::SetCarriedWeight(const float Weight)
 	GetProxyOnGameThread<FPDLegsAnimProxy>().GetSolver().SetCarriedWeight(Weight);
 }
 
+void UPDVehicleLegsAnimInstance::SetSwelling(const float Scale)
+{
+	GetProxyOnGameThread<FPDLegsAnimProxy>().SetSwelling(Scale);
+}
+
 void UPDVehicleLegsAnimInstance::PlayThrow(const FVector WorldDirection, const float Seconds)
 {
 	GetProxyOnGameThread<FPDLegsAnimProxy>().GetSolver().PlayThrow(WorldDirection, Seconds);

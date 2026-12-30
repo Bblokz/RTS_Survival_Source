@@ -20,6 +20,6 @@ for path in sorted(glob.glob(ROOT + "Meshes/*.json")):
                     most_bones_a_vertex=max(len(w) for w in d["lods"][0]["w"]), bounds_min=box[0], bounds_max=box[1], size=[round(b - a, 1) for a, b in zip(*box)],
                     bones=[dict(name=b["name"], parent=b["parent"], at=b["at"]) for b in d["bones"]], legs=d["legs"],
                     sockets=[dict(name=s["name"], bone=s["bone"], at=s["at"], pitch=s["pitch"], yaw=s["yaw"]) for s in d["sockets"]],
-                    head=d.get("head"), worm=d.get("worm"), lines=d.get("lines"), line_radius_cm=d.get("line_radius_cm"), fringe_tips=d.get("hair_tips_cm"), texture=d["texture"], materials={s: material(n, s) for s in d["slots"]})
+                    head=d.get("head"), leader=d.get("leader"), cargo=d.get("cargo"), worm=d.get("worm"), lines=d.get("lines"), line_radius_cm=d.get("line_radius_cm"), fringe_tips=d.get("hair_tips_cm"), texture=d["texture"], materials={s: material(n, s) for s in d["slots"]})
     print(n, table[n]["triangles"], "bones", len(d["bones"]), "size", table[n]["size"], "low", box[0][2])
 json.dump(table, open(ROOT + "mesh_table.json", "w"), indent=1)

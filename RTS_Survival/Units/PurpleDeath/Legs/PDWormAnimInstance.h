@@ -46,6 +46,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Purple Death|Worm")
 	bool Strike(FVector WorldTarget, float Seconds);
 
+	/**
+	 * @brief Only for a corkscrew: bores its head into the target and keeps turning there. Call it again to go on.
+	 * @return False for any other worm, or a dead one.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Purple Death|Worm")
+	bool Drill(FVector WorldTarget, float Seconds);
+
 	UFUNCTION(BlueprintPure, Category = "Purple Death|Worm")
 	static float GetStrikeHitFraction();
 
@@ -102,6 +109,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Purple Death|Worm")
 	FVector GetMouthPlace() const;
+
+	/** @return Where the head begins; the mouth is its other end. */
+	UFUNCTION(BlueprintPure, Category = "Purple Death|Worm")
+	FVector GetNeckPlace() const;
 
 	/** @return Where the body goes through the ground now, for soil and dust. */
 	UFUNCTION(BlueprintPure, Category = "Purple Death|Worm")

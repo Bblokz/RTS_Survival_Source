@@ -28,6 +28,12 @@ namespace PDLegsAnimProxyPrivate
 	// During a jump the mesh is drawn as far from its component as the creature jumps.
 	constexpr float GrabBoundsScale = 4.f;
 	const FName StingSocket(TEXT("Sting"));
+	const FName SwellBone(TEXT("swell"));
+	// Of a creature that is carried: how fast its legs go slack or find the ground, and how far they fold inward.
+	constexpr double HangSeconds = 0.25;
+	constexpr double HangFold = 28.0 * UE_DOUBLE_PI / 180.0;
+	constexpr double DanglesRoot = 0.06;
+	constexpr double DanglesKnee = 0.09;
 }
 
 void FPDLegsPoseTiming::Watch(USkeletalMeshComponent& Mesh)
@@ -153,6 +159,7 @@ void FPDLegsAnimProxy::InitLegs(USkeletalMeshComponent* Mesh)
 	}
 	M_Solver.Init(MoveTemp(Rig), UPDLegsData::GetTuning(Asset), Mesh->GetUniqueID());
 	PrepareTurnFrames();
+	M_SwellBone = Asset->GetRefSkeleton().FindBoneIndex(PDLegsAnimProxyPrivate::SwellBone);
 	M_WorldSeconds = -1.0;
 	// Poses that are skipped or blended would drag planted claws over the ground. The solver does less by itself when far.
 	Mesh->bEnableUpdateRateOptimizations = false;
@@ -176,6 +183,12 @@ void FPDLegsAnimProxy::StartDeath(USkeletalMeshComponent* Mesh, const bool bSink
 		{
 			Load.Add({Part->GetSocketLocation(MuzzleSocket), MuzzleRadius});
 		}
+	}
+	if (bM_IsHanging)
+	{
+		// It falls from where it hangs.
+		bM_IsHanging = false;
+		M_Solver.Restart(M_DrawnTransform);
 	}
 	M_Solver.StartDeath(bSinksAway, WorldPush, Load);
 	Mesh->SetBoundsScale(DeadBoundsScale);
@@ -276,6 +289,11 @@ void FPDLegsAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, const float Delt
 	const double Seconds = M_WorldSeconds < 0.0 ? 0.0 : Now - M_WorldSeconds;
 	M_WorldSeconds = Now;
 	M_DrawnTransform = M_Timing->GetDrawnTransform(Mesh->GetComponentTransform(), Seconds);
+	if (UpdateHanging(Mesh->GetOwner(), Seconds))
+	{
+		M_PendingSeconds = 0.0;
+		return;
+	}
 	FollowVehicle(*Mesh);
 	if (M_Solver.GetIsDrawnElsewhere())
 	{
@@ -292,6 +310,22 @@ void FPDLegsAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, const float Delt
 	AskGround(*World, Mesh->GetOwner());
 }
 
+bool FPDLegsAnimProxy::UpdateHanging(const AActor* const Owner, const double Seconds)
+{
+	using namespace PDLegsAnimProxyPrivate;
+	const bool bHangs = bM_MayHang && not M_Solver.GetIsDead() && not M_Solver.GetIsGrabbing() && IsValid(Owner)
+		&& IsValid(Owner->GetAttachParentActor());
+	const bool bIsLetGo = bM_IsHanging && not bHangs;
+	bM_IsHanging = bHangs;
+	const double Change = Seconds / HangSeconds;
+	M_HangShare = FMath::Clamp(M_HangShare + (bHangs ? Change : -Change), 0.0, 1.0);
+	if (bIsLetGo)
+	{
+		M_Solver.Restart(M_DrawnTransform);
+	}
+	return bHangs;
+}
+
 void FPDLegsAnimProxy::AskGround(const UWorld& World, const AActor* Owner)
 {
 	M_Solver.GetGroundQuestions(M_Questions);
@@ -306,7 +340,7 @@ void FPDLegsAnimProxy::AskGround(const UWorld& World, const AActor* Owner)
 void FPDLegsAnimProxy::Update(const float DeltaSeconds)
 {
 	FAnimInstanceProxy::Update(DeltaSeconds);
-	if (M_Solver.GetIsReady())
+	if (M_Solver.GetIsReady() && not bM_IsHanging)
 	{
 		M_Solver.Update(M_DrawnTransform, M_PendingSeconds);
 		M_PendingSeconds = 0.0;
@@ -338,14 +372,72 @@ void FPDLegsAnimProxy::SetRotation(FPoseContext& Output, const int32 Bone, const
 bool FPDLegsAnimProxy::Evaluate(FPoseContext& Output)
 {
 	Output.ResetToRefPose();
-	if (not M_Solver.GetIsReady() || M_Solver.GetLegPoses().Num() != M_Solver.GetRig().Legs.Num())
+	if (not M_Solver.GetIsReady())
 	{
+		return true;
+	}
+	if (M_Solver.GetLegPoses().Num() != M_Solver.GetRig().Legs.Num())
+	{
+		// Never stood on the ground yet; it may have been born on a claw.
+		PoseHanging(Output);
 		return true;
 	}
 	PoseBody(Output);
 	PoseLegs(Output);
 	PoseLooseParts(Output);
+	PoseSwelling(Output);
+	PoseHanging(Output);
 	return true;
+}
+
+void FPDLegsAnimProxy::PoseHanging(FPoseContext& Output) const
+{
+	using namespace PDLegsAnimProxyPrivate;
+	if (M_HangShare <= 0.0)
+	{
+		return;
+	}
+	const FPDLegRig& Rig = M_Solver.GetRig();
+	const FBoneContainer& Container = Output.Pose.GetBoneContainer();
+	const double Share = FMath::SmoothStep(0.0, 1.0, M_HangShare);
+	const auto BlendTo = [&Output, &Container, Share](const int32 Bone, const FTransform& Goal)
+	{
+		const FCompactPoseBoneIndex Index = Container.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bone));
+		if (Index != INDEX_NONE)
+		{
+			Output.Pose[Index].BlendWith(Goal, Share);
+		}
+	};
+	const auto GetHung = [this, &Rig](const int32 Bone, const FQuat& Turn)
+	{
+		const FPDRigBone& RigBone = Rig.Bones[Bone];
+		FTransform Local = RigBone.Parent == INDEX_NONE ? RigBone.RestPose
+			: RigBone.RestPose.GetRelativeTransform(Rig.Bones[RigBone.Parent].RestPose);
+		Local.SetRotation(M_TurnFrames[Bone].FromComponent * Turn * M_TurnFrames[Bone].RestRotation);
+		return Local;
+	};
+	BlendTo(Rig.Body, GetHung(Rig.Body, FQuat::Identity));
+	for (int32 Leg = 0; Leg < Rig.Legs.Num(); ++Leg)
+	{
+		const FPDLeg& RigLeg = Rig.Legs[Leg];
+		const FVector Root = Rig.Bones[RigLeg.Bones[0]].RestPose.GetLocation();
+		const FVector Out = (Rig.Bones[RigLeg.Bones[1]].RestPose.GetLocation() - Root).GetSafeNormal2D();
+		const FVector Inward = FVector::CrossProduct(FVector::UpVector, Out);
+		// Each leg in its own time, the lower part after the upper.
+		const double Time = M_WorldSeconds * (1.9 + 0.13 * Leg) + 1.7 * Leg + Rig.Bones.Num();
+		BlendTo(RigLeg.Bones[0], GetHung(RigLeg.Bones[0], FQuat(Inward, DanglesRoot * FMath::Sin(Time))));
+		BlendTo(RigLeg.Bones[1], GetHung(RigLeg.Bones[1], FQuat(Inward, HangFold + DanglesKnee * FMath::Sin(Time - 0.8))));
+	}
+}
+
+void FPDLegsAnimProxy::PoseSwelling(FPoseContext& Output) const
+{
+	const FCompactPoseBoneIndex Index = M_SwellBone == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE)
+		: Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(M_SwellBone));
+	if (Index != INDEX_NONE)
+	{
+		Output.Pose[Index].SetScale3D(Output.Pose[Index].GetScale3D() * M_Swelling);
+	}
 }
 
 void FPDLegsAnimProxy::PoseBody(FPoseContext& Output) const

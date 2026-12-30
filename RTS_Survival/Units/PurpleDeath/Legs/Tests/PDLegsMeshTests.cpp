@@ -25,6 +25,7 @@ namespace PDLegsMeshTestPrivate
 	const TCHAR* const MeshFolder = TEXT("/Game/RTS_Survival/Units/PurpleDeath");
 	const TCHAR* const RecordFolder = TEXT("PurpleFaction/units/legs/plots/csv");
 	constexpr double FrameSeconds = FFloorWorld::FrameSeconds;
+	const TCHAR* const PartOfTank = TEXT("HuskTank");
 	// Creatures with longer legs than this are vehicles.
 	constexpr double LongestSquadLeg = 260.0;
 
@@ -164,6 +165,11 @@ bool FPDLegsMeshDeathTest::RunTest(const FString& Parameters)
 	using namespace PDLegsMeshTestPrivate;
 	for (const USkeletalMesh* const Mesh : LoadMeshes())
 	{
+		if (Mesh->GetName().Contains(PartOfTank))
+		{
+			// The tank it grows on is what is hit and what dies.
+			continue;
+		}
 		FPDLegRig Rig;
 		FString Problem;
 		Rig.Read(FPDLegsAnimProxy::ReadBones(*Mesh), Problem);
@@ -266,7 +272,9 @@ bool FPDLegsUnitCallsTest::RunTest(const FString& Parameters)
 		TestTrue(Mesh->GetName() + TEXT(": the unit's own death makes it topple"), bPlays && Solver.GetIsDead());
 		Run(FMath::CeilToInt32(0.6 * Expected / FrameSeconds), [](const FVector&) {});
 		const FVector Up = Component->GetBoneQuaternion(TEXT("body")).GetUpVector();
-		TestTrue(FString::Printf(TEXT("%s: the body bone lies on its side (up %.2f)"), *Mesh->GetName(), Up.Z), Up.Z < 0.5);
+		// As in DeathsOfTheMeshes: without a head on top it is too squat to lie on its side in every case.
+		TestTrue(FString::Printf(TEXT("%s: the body bone lies on its side (up %.2f)"), *Mesh->GetName(), Up.Z),
+			Up.Z < 0.5 || Solver.GetRig().Head == INDEX_NONE);
 		Run(FMath::CeilToInt32(0.4 * Expected / FrameSeconds) + 30, [](const FVector&) {});
 		AddInfo(FString::Printf(TEXT("%s: forward %.0f cm, death %.2f s, body from %.0f to %.0f cm, fastest %.1f cm in a frame, unit told: %d"),
 			*Mesh->GetName(), Forward, Expected, Standing.Z, LastBody.Z, FastestBody, bHasEnded ? 1 : 0));
@@ -334,6 +342,39 @@ bool FPDLegsEngineCostTest::RunTest(const FString& Parameters)
 				Ticks[Herd].Last(), Poses[Herd].Last()));
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPDLegsSwellTest, "RTS.PurpleDeath.Legs.Swells",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPDLegsSwellTest::RunTest(const FString& Parameters)
+{
+	using namespace PDLegsMeshTestPrivate;
+	constexpr float Swelling = 1.22f;
+	const FName SwellBone(TEXT("swell"));
+	int32 NumSwelling = 0;
+	for (USkeletalMesh* const Mesh : LoadMeshes())
+	{
+		if (Mesh->GetRefSkeleton().FindBoneIndex(SwellBone) == INDEX_NONE)
+		{
+			continue;
+		}
+		++NumSwelling;
+		const FFloorWorld Floor;
+		USkeletalMeshComponent* const Component = Floor.AddCreature(Mesh, UPDVehicleLegsAnimInstance::StaticClass());
+		Floor.Advance();
+		MakePose(*Component);
+		TestEqual(Mesh->GetName() + TEXT(": at rest"), Component->GetSocketTransform(SwellBone).GetScale3D().X, 1.0, 0.001);
+		const FVector Place = Component->GetSocketLocation(SwellBone);
+		Cast<UPDVehicleLegsAnimInstance>(Component->GetAnimInstance())->SetSwelling(Swelling);
+		Floor.Advance();
+		MakePose(*Component);
+		const FVector Scale = Component->GetSocketTransform(SwellBone).GetScale3D();
+		TestTrue(Mesh->GetName() + TEXT(": it swells to all sides"), Scale.Equals(FVector(Swelling), 0.001));
+		TestTrue(Mesh->GetName() + TEXT(": in its place"), FVector::Dist(Place, Component->GetSocketLocation(SwellBone)) < 5.0);
+	}
+	TestTrue(TEXT("There is a mesh that swells"), NumSwelling > 0);
 	return true;
 }
 

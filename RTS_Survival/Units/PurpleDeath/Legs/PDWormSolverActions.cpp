@@ -31,15 +31,16 @@ namespace PDWormActionsPrivate
 	constexpr int32 NumFrozenPoints = 6;
 
 	constexpr double CoilHeight = 4.7;
-	// The head beside the turret: a quarter turn on, a little outside the ring, looking down at the roof.
-	constexpr double RestTurn = 1.48;
-	constexpr double RestOfRing = 1.18;
-	constexpr double RestHeight = 3.7;
-	constexpr double RestPitch = -0.9;
+	// The head stands across the turret, high over the ring. A search over many tanks and ways up found these: the neck
+	// bends only so far, and from here its mouth really gets down to the roof.
+	constexpr double RestTurn = 2.65;
+	constexpr double RestOfRing = 1.04;
+	constexpr double RestHeight = 5.1;
+	constexpr double RestPitch = -0.63;
 	constexpr double StingOfRing = 0.1;
-	constexpr double StingDrawn = 0.95;
-	constexpr double StingTurn = 1.83;
-	constexpr double StingPitch = -0.55;
+	constexpr double StingDrawn = 0.77;
+	constexpr double StingTurn = 2.65;
+	constexpr double StingPitch = -0.05;
 	constexpr double FirstSting = 0.7;
 	constexpr double StingEvery = 2.6;
 	constexpr double StingSeconds = 1.5;
@@ -111,6 +112,17 @@ bool FPDWormSolver::Strike(const FVector& Target, const double Seconds)
 		return false;
 	}
 	M_Arm.Strike(Target, Seconds);
+	return true;
+}
+
+bool FPDWormSolver::Drill(const FVector& Target, const double Seconds)
+{
+	if (M_Way != EPDWormWay::Screw || M_Phase != EPDWormPhase::Crawls)
+	{
+		return false;
+	}
+	M_DrillTarget = Target;
+	M_DrillLeft = Seconds;
 	return true;
 }
 

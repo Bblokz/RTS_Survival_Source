@@ -553,13 +553,19 @@ import wave4                                                                    
 
 wave4.take(globals())
 BUILDS.update(wave4.BUILDS), SHOTS.update(wave4.SHOTS)
+
+import wave5                                                                      # Carrier, growth on a taken soldier
+
+wave5.take(globals())
+BUILDS.update(wave5.BUILDS), SHOTS.update(wave5.SHOTS)
 LETTER = next((q[8:] for q in ARGS if q.startswith("--lines=")), "")
 if LETTER:                                                                        # only the glass lines anew, on the finished body
     R.start(UNIT, [])
     data = wave3.lines(wave3.SHAPES[UNIT](), json.load(open(R.MESHES + UNIT + ".json")), LETTER)
 elif ONLY_SHOTS:
     R.start(UNIT, [])
-    data = json.load(open(R.MESHES + UNIT + ".json"))
+    known = R.MESHES + UNIT + ".json"
+    data = json.load(open(known)) if os.path.exists(known) else None              # the husks are three files, their pictures read them themselves
 else:
     data = BUILDS[UNIT]()
 if "--no-shots" not in ARGS:
