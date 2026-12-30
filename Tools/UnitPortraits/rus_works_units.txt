@@ -1,0 +1,5 @@
+# Vehicles of the Shield (Rails) Gun Works.
+T_Depot_Tank_BM13=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BM13/Rus_ArmoredCar_BM13.Rus_ArmoredCar_BM13_C
+T_Depot_Tank_KV_2=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/KV2/Rus_Vehicle_KV-2.Rus_Vehicle_KV-2_C
+T_Depot_Tank_ISU_152=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/ISU152/Rus_Vehicle_ISU152.Rus_Vehicle_ISU152_C
+T_Depot_Tank_ISU_130=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/ISU130/Rus_Vehicle_ISU130.Rus_Vehicle_ISU130_C

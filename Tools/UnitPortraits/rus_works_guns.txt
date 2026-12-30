@@ -1,0 +1,7 @@
+# Guns of the Shield (Rails) Gun Works, and the Maxim; run with -UnitPortraitShots=0.
+T_Depot_Squad_Rus_Maxim=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/MaximMG/Rus_TW_Maxim.Rus_TW_Maxim_C
+T_Depot_Squad_Rus_120mm_Mortar=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/120Mortar/BP_TW_Rus120MM_Mortar.BP_TW_Rus120MM_Mortar_C
+T_Depot_Squad_Rus_BS3_100MM=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/BS3_100MM/Rus_TW_BS3_100mm.Rus_TW_BS3_100mm_C
+T_Depot_Squad_Rus_M1938_122mm=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/SovietHowitzer/BP_TW_M1938.BP_TW_M1938_C
+T_Depot_Squad_Rus_ML20_152mm=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/BP_TW_ML20.BP_TW_ML20_C
+T_Depot_Squad_Rus_B4_203mm=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/B4_203MM/BP_TW_B4.BP_TW_B4_C

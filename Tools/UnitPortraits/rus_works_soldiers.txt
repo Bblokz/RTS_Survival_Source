@@ -1,0 +1,8 @@
+# One soldier of each squad of the Shield (Rails) Guards House; run with -UnitPortraitShots=0.
+T_Depot_Squad_Rus_ArmoredMosin=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/RusBasic/Rus_Inf_ArmoredMosin.Rus_Inf_ArmoredMosin_C
+T_Depot_Squad_Rus_LargePTRS=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/RusBasic/Rus_Inf_PTRS.Rus_Inf_PTRS_C
+T_Depot_Squad_Rus_RedHamerPTRS=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/T2Hazmat/Rus_Inf_T2HazmatArmored_PTRS.Rus_Inf_T2HazmatArmored_PTRS_C
+T_Depot_Squad_Rus_HazmatBazooka=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/RusHazmat/Rus_Inf_Hazmat_Bazooka.Rus_Inf_Hazmat_Bazooka_C
+T_Depot_Squad_Rus_Tucha12T=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/EliteCyborg/Rus_Inf_CyborgFedrov.Rus_Inf_CyborgFedrov_C
+T_Depot_Squad_Rus_Kvarc77=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/EliteCyborg/Rus_Inf_CyborgWithLaser.Rus_Inf_CyborgWithLaser_C
+T_Depot_Squad_Rus_CortexOfficer=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/CortexOfficer/Rus_Inf_Cortex_PPSH.Rus_Inf_Cortex_PPSH_C

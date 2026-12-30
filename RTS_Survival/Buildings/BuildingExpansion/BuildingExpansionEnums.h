@@ -280,6 +280,16 @@ enum class EBuildingExpansionType : uint8
 	BTX_RusRailRepairBay = 140 UMETA(DisplayName = "Rus Rail Repair Bay"),
 	BTX_RusRailMedBay = 141 UMETA(DisplayName = "Rus Rail Medical Bay"),
 	BTX_RusRailWheelCart = 150 UMETA(DisplayName = "Rus Rail Bucket Wheel Cart"),
+	// Heavy guns and assault guns; the elite squads.
+	BTX_RusRailGunWorks = 155 UMETA(DisplayName = "Rus Rail Gun Works"),
+	BTX_RusRailGuardsHouse = 156 UMETA(DisplayName = "Rus Rail Guards House"),
+	// The Purple Death's base, 170 to 179. The numbers are fixed.
+	BTX_PD_Heart = 170 UMETA(DisplayName = "PD Living Heart"),
+	BTX_PD_Nest = 171 UMETA(DisplayName = "PD Nest"),
+	BTX_PD_WormWell = 174 UMETA(DisplayName = "PD Worm Well"),
+	BTX_PD_GlassKiln = 175 UMETA(DisplayName = "PD Glass Kiln"),
+	BTX_PD_CloudChimney = 176 UMETA(DisplayName = "PD Cloud Chimney"),
+	BTX_PD_NerveKnot = 177 UMETA(DisplayName = "PD Nerve Knot"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -376,6 +386,10 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_RusRailMedBay");
 	case EBuildingExpansionType::BTX_RusRailWheelCart:
 		return FString("BTX_RusRailWheelCart");
+	case EBuildingExpansionType::BTX_RusRailGunWorks:
+		return FString("BTX_RusRailGunWorks");
+	case EBuildingExpansionType::BTX_RusRailGuardsHouse:
+		return FString("BTX_RusRailGuardsHouse");
 	case EBuildingExpansionType::BTX_RusRailGunCar50MM:
 		return FString("BTX_RusRailGunCar50MM");
 	case EBuildingExpansionType::BTX_RusRailGunCarAuto:
@@ -627,6 +641,14 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusRailRepairBay: return TEXT("Repair Bay");
 	case EBuildingExpansionType::BTX_RusRailMedBay: return TEXT("Medical Bay");
 	case EBuildingExpansionType::BTX_RusRailWheelCart: return TEXT("Bucket Wheel Cart");
+	case EBuildingExpansionType::BTX_RusRailGunWorks: return TEXT("Gun Works");
+	case EBuildingExpansionType::BTX_RusRailGuardsHouse: return TEXT("Guards House");
+	case EBuildingExpansionType::BTX_PD_Heart: return TEXT("Living Heart");
+	case EBuildingExpansionType::BTX_PD_Nest: return TEXT("Nest");
+	case EBuildingExpansionType::BTX_PD_WormWell: return TEXT("Worm Well");
+	case EBuildingExpansionType::BTX_PD_GlassKiln: return TEXT("Glass Kiln");
+	case EBuildingExpansionType::BTX_PD_CloudChimney: return TEXT("Cloud Chimney");
+	case EBuildingExpansionType::BTX_PD_NerveKnot: return TEXT("Nerve Knot");
 	case EBuildingExpansionType::BTX_RusRailGunCar50MM: return TEXT("50 mm Gun Car");
 	case EBuildingExpansionType::BTX_RusRailGunCarAuto: return TEXT("Auto Cannon Car");
 	case EBuildingExpansionType::BTX_RusRailGunCar100MM: return TEXT("100 mm Gun Car");
