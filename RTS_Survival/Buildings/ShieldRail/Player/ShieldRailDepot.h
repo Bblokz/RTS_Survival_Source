@@ -37,6 +37,8 @@ enum class EShieldRailDepotItem : uint8
 namespace ShieldRailDepot
 {
 	EShieldRailDepotItem GetItem(EBuildingExpansionType Type);
+	/** @return Whether an entry is a car that the HQ trains in its queue: a gun car or one of the carts. */
+	bool GetIsCar(EBuildingExpansionType Type);
 	/** @return The entry of the settings' GunCars that is bought; none for anything but a gun car. */
 	int32 GetGunDesign(EBuildingExpansionType Type);
 	/** @return Which wagon an entry is; the motor wagon for anything that is none. */

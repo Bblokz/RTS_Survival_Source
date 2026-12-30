@@ -68,6 +68,13 @@ EShieldRailDepotItem ShieldRailDepot::GetItem(const EBuildingExpansionType Type)
 	return ShieldRailBuildings::Find(Type) != nullptr ? EShieldRailDepotItem::Building : EShieldRailDepotItem::None;
 }
 
+bool ShieldRailDepot::GetIsCar(const EBuildingExpansionType Type)
+{
+	const EShieldRailDepotItem Item = GetItem(Type);
+	return Item == EShieldRailDepotItem::GunCar || Item == EShieldRailDepotItem::DropCart ||
+		Item == EShieldRailDepotItem::WheelCart || Item == EShieldRailDepotItem::ShellCart;
+}
+
 EShieldRailPassingKind ShieldRailDepot::GetPassingKind(const EBuildingExpansionType Type)
 {
 	return Type == EBuildingExpansionType::BTX_RusRailSiding ? EShieldRailPassingKind::Siding : EShieldRailPassingKind::Bay;
@@ -170,10 +177,9 @@ float ShieldRailDepot::GetBuildSeconds(const EBuildingExpansionType Type)
 {
 	const UShieldRailSettings* Settings = GetDefault<UShieldRailSettings>();
 	const EShieldRailDepotItem Item = GetItem(Type);
-	if (Item == EShieldRailDepotItem::GunCar || Item == EShieldRailDepotItem::DropCart ||
-		Item == EShieldRailDepotItem::ShellCart || Item == EShieldRailDepotItem::WheelCart)
+	if (GetIsCar(Type))
 	{
-		return Settings->GunCarBuildSeconds;
+		return Settings->PlayerCarBuildSeconds;
 	}
 	if (Item == EShieldRailDepotItem::Wagon)
 	{

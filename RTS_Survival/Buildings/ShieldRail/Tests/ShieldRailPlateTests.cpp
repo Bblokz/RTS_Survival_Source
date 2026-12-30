@@ -255,10 +255,23 @@ bool FShieldRailSecondEntryTest::RunTest(const FString& Parameters)
 		}
 		Algo::Reverse(Points);
 	}
-	const FShieldRailTrackPlan Through = ShieldRailPaths::PlanDraggedTrack(
-		Base.Network, {FVector2D(14000.0, 6000.0), FVector2D(14000.0, -6000.0)}, Terrain, 0.0);
-	TestTrue(TEXT("Track that comes from elsewhere cannot cross a plate"),
-	         Through.Refusal == EShieldRailRefusal::Blocked);
+	// The link lies in the way on one side of the plate, also when that side is nearer; the other side is free.
+	for (const double X : {13700.0, 14000.0, 14300.0})
+	{
+		const FString Case = FString::Printf(TEXT("Track over the plate at %.0f"), X);
+		const FShieldRailTrackPlan Through = ShieldRailPaths::PlanDraggedTrack(
+			Base.Network, {FVector2D(X, 6000.0), FVector2D(X, -6000.0)}, Terrain, 0.0);
+		TestTrue(Case + FString::Printf(TEXT(" goes round it, refusal %d"), static_cast<int32>(Through.Refusal)),
+		         Through.GetIsAllowed() && not Through.bStopsAtObstacle);
+		TestTrue(Case + TEXT(" is smooth"), GetIsSmooth(Through.Curve));
+		constexpr double Step = 50.0;
+		double Gap = TNumericLimits<double>::Max();
+		for (double Distance = 0.0; Distance < Through.Curve.GetLength(); Distance += Step)
+		{
+			Gap = FMath::Min(Gap, Regions[1].GetOutline().GetDistance(Through.Curve.GetPoint(Distance)));
+		}
+		TestTrue(Case + TEXT(" stays off the concrete"), Gap >= ShieldRailKit::BedHalfWidthAtGround - 1.0);
+	}
 	return true;
 }
 

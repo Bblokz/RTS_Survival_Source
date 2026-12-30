@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "EnemyBuildingTrainerComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Core/PDMergeActors.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/AudioComponent.h"
@@ -264,6 +265,10 @@ void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 		[WeakThis, WeakStrategicAI, JobID, SpawnLocation](const FTrainingOption& SpawnedOption, AActor* SpawnedActor,
 		                                                   const int32 /*ID*/)
 		{
+			if (IsValid(SpawnedActor) && PDMerge::Core::IsSupportedClass(*SpawnedActor))
+			{
+				PDMerge::Core::MarkPermanentSpawn(*SpawnedActor);
+			}
 			if (FCoopEnemyPolicy::Active && FCoopEnemyPolicy::Active->Owns(WeakStrategicAI.IsValid() ? static_cast<const UObject*>(WeakStrategicAI.Get()) : WeakThis.Get()))
 			{
 				FCoopEnemyPolicy::Active->FinishJob(WeakThis,JobID,SpawnedActor);

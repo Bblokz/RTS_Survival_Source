@@ -1,5 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Core/PDMergeActors.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailCarQueue.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
@@ -774,22 +776,63 @@ void UTrainerComponent::RemoveFieldDefenseItemFromQueue(const int32 FieldDefense
 	}
 	if (bRemovedActiveItem)
 	{
-		// The next item recalculates whether the player can pay for it.
-		bM_AtInsufficientResources = false;
-		if (M_TTrainingQueue.IsEmpty())
-		{
-			StopQueueTimer(EStopTrainingQueueTimerReason::QueueCompleted_StopProgressBar);
-		}
-		else
-		{
-			StopQueueTimer(EStopTrainingQueueTimerReason::QueuePaused_RemovedActive_ResetProgressBar_QueueNotEmpty);
-			if (not M_TrainingEnabled.bIsQueueOnPause)
-			{
-				StartQueueTimer(false);
-			}
-		}
+		StartNextItemAfterRemoval();
 	}
 	RefreshTrainingMenuIfPrimary();
+}
+
+void UTrainerComponent::StartNextItemAfterRemoval()
+{
+	// The next item recalculates whether the player can pay for it.
+	bM_AtInsufficientResources = false;
+	if (M_TTrainingQueue.IsEmpty())
+	{
+		StopQueueTimer(EStopTrainingQueueTimerReason::QueueCompleted_StopProgressBar);
+	}
+	else
+	{
+		StopQueueTimer(EStopTrainingQueueTimerReason::QueuePaused_RemovedActive_ResetProgressBar_QueueNotEmpty);
+		if (not M_TrainingEnabled.bIsQueueOnPause)
+		{
+			StartQueueTimer(false);
+		}
+	}
+}
+
+void UTrainerComponent::FinishRailCar()
+{
+	const FTrainingQueueItem Car = *M_TTrainingQueue.Peek();
+	FText Refusal;
+	const EShieldRailCarDelivery Delivery = ShieldRailCarQueue::Deliver(*this, Car.ItemID, Refusal);
+	if (Delivery == EShieldRailCarDelivery::Waiting)
+	{
+		// The next queue tick asks again.
+		return;
+	}
+	if (Delivery == EShieldRailCarDelivery::Delivered)
+	{
+		TrainingCompleteRemoveFromQueue();
+		return;
+	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
+	}
+	M_TTrainingQueue.Pop();
+	RefundManualRemoval(Car);
+	UnregisterRequirementSnapshot(Car.RequirementKey);
+	RTSQueueHelpers::DecrementQueueCountFor(Car.ItemID, M_TQueueCounts);
+	if (GetIsValidOwningTrainer())
+	{
+		constexpr bool bRemovedActiveItem = true;
+		M_OwningTrainer->OnTrainingCancelled(Car.ItemID, bRemovedActiveItem);
+	}
+	StartNextItemAfterRemoval();
+	RefreshTrainingMenuIfPrimary();
+	if (GetIsValidPlayerController())
+	{
+		M_PlayerController->DisplayErrorText(Refusal);
+	}
 }
 
 void UTrainerComponent::DestroyFieldDefensesOfRemovedItems(
@@ -1363,6 +1406,13 @@ void UTrainerComponent::UpdateQueue()
 			return;
 		}
 		FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
+		const bool bIsRailCar = ShieldRailCarQueue::GetIsCar(ActiveItem->ItemID);
+		if (bIsRailCar && ActiveItem->RemainingTrainingTime <= 0)
+		{
+			// Built and paid: it only waits until the hall is free.
+			FinishRailCar();
+			return;
+		}
 		// A field defense neither pays nor trains before its pit stands at the planned spot.
 		if (not UpdateQueue_GetIsActiveItemReadyToTrain(*ActiveItem))
 		{
@@ -1396,6 +1446,11 @@ void UTrainerComponent::UpdateQueue()
 
 		if (ActiveItem->RemainingTrainingTime <= 0)
 		{
+			if (bIsRailCar)
+			{
+				FinishRailCar();
+				return;
+			}
 			if (ActiveItem->AsyncRequestState == Async_LoadingAsset)
 			{
 				// The queue will stop updating until this flag is reset.
@@ -1625,6 +1680,15 @@ void UTrainerComponent::PropagateSpawnedActorToTrainer(const FTrainingQueueItem 
 		PropagateFinishedFieldDefenseToTrainer(FinishedItem);
 		return;
 	}
+	if (ShieldRailCarQueue::GetIsCar(FinishedItem.ItemID))
+	{
+		// It already stands in the hall, see FinishRailCar.
+		if (GetIsValidOwningTrainer())
+		{
+			M_OwningTrainer->OnTrainingComplete(FinishedItem.ItemID, nullptr);
+		}
+		return;
+	}
 	if (not M_OwningTrainer.IsValid())
 	{
 		RTSFunctionLibrary::ReportError(
@@ -1640,6 +1704,10 @@ void UTrainerComponent::PropagateSpawnedActorToTrainer(const FTrainingQueueItem 
 	if (FinishedItem.AsyncRequestState == Async_TrainingSpawned && IsValid(TrainedActor))
 	{
 		MakeActorReadyForSpawn(TrainedActor);
+		if (IsValid(TrainedActor) && PDMerge::Core::IsSupportedClass(*TrainedActor))
+		{
+			PDMerge::Core::MarkPermanentSpawn(*TrainedActor);
+		}
 		PlayTrainingCompletedVoiceLine(TrainedActor);
 		if (FRTSPlayers::HasMatchRoles())
 		{
@@ -1755,6 +1823,11 @@ void UTrainerComponent::DetermineSpawnActiveItem(FTrainingQueueItem* ActiveItem)
 	if (ActiveItem->GetIsFieldDefense())
 	{
 		// Its expansion was spawned at the planned spot when its turn came; no unit is spawned at the trainer.
+		return;
+	}
+	if (ShieldRailCarQueue::GetIsCar(ActiveItem->ItemID))
+	{
+		// The rail base makes it, once its time is over.
 		return;
 	}
 	if (ActiveItem->AsyncRequestState == Async_NoTrainingRequest && ActiveItem->RemainingTrainingTime <=

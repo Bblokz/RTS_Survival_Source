@@ -157,18 +157,10 @@ private:
 	/** @return The points of the track, the mouse last; the mouse lands on the open end it is near. */
 	TArray<FVector2D> GetTrackPoints() const;
 
-	/** @brief A gun car has no place to pick: it comes out of the hall at once. */
-	void BuyGunCar(
-		const AShieldRailBase& Base, EBuildingExpansionType Type, const TMap<ERTSResourceType, int32>& Costs) const;
-
-	/** @brief Neither has a drop-off cart: it finds its own first stop. */
 	/** A bay of the HQ has one place, and goes there. */
 	void BuyBay(AShieldRailBase& Base, EBuildingExpansionType Type, const TMap<ERTSResourceType, int32>& Costs) const;
 	/** Starts a wagon in the roundhouse of a trainer, or gives its train an order. */
 	void OrderInRoundhouse(const UTrainerComponent* Trainer, EBuildingExpansionType Type) const;
-	void BuyCart(const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const;
-	void BuyWheelCart(const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const;
-	void BuyShellCart(AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const;
 
 	void SpawnHelpers();
 	void DestroyHelpers();

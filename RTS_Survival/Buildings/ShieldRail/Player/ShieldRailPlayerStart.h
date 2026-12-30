@@ -24,10 +24,12 @@ namespace ShieldRailPlayerStart
 	/** @return The Soviet HQ truck with everything a player's HQ needs; null when it could not be spawned. */
 	ANomadicVehicle* SpawnHeadquarters(UWorld& World, const FVector& Location);
 	TArray<FTrainingOption> GetStartingUnits();
-	/** @brief Adds the pictures and texts of the menus to the shared table that the menu tiles read; in memory only. */
+	/** @brief Adds the pictures and texts to the shared tables that the menus and the building panel read; in memory only. */
 	void AddMenuTexts();
 	/** @return The table that the menu tiles read; null when it could not be loaded. */
 	UDataTable* LoadSharedMenuTexts();
+	/** @return The table that the panel of a selected building reads; null when it could not be loaded. */
+	UDataTable* LoadSharedBuildingItems();
 	/** @brief Lets the HQ plan the pits that only the Soviet AI dug so far. */
 	void RegisterPits(ARTSAsyncSpawner& Spawner);
 	/** @return Where units come out of a Soviet building; its forward is the way they leave. */

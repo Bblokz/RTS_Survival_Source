@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "TrainingMenuManager.h"
 #include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailCarQueue.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailDepot.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlacementComponent.h"
@@ -429,9 +430,7 @@ void UTrainingMenuManager::OnTrainingItemHovered(const FTrainingWidgetState& Tra
 	}
 	if (bIsHovered)
 	{
-		const bool bIsLockedByRequirement =
-			TrainingWidgetState.TrainingStatus != ETrainingItemStatus::TS_Unlocked ||
-			TrainingWidgetState.TrainingStatusSecondRequirement != ETrainingItemStatus::TS_Unlocked;
+		const bool bIsLockedByRequirement = TrainingWidgetState.GetIsLockedByRequirement();
 
 		if (bIsLockedByRequirement)
 		{
@@ -3301,8 +3300,9 @@ void UTrainingMenuManager::InitShieldRailTrainingOptions()
 	for (const EBuildingExpansionType Entry : ShieldRailMenus::GetDepotEntries())
 	{
 		const FTrainingOption ItemID(EAllUnitType::UNType_BuildingExpansion, static_cast<uint8>(Entry));
-		// Only the pits go through the queue; for the others the time is what the tile says.
-		const int32 Seconds = FMath::Max(GerTwinMG42PitBuildTime, FMath::RoundToInt32(ShieldRailDepot::GetBuildSeconds(Entry)));
+		// Only the pits and the cars go through the queue; for the others the time is what the tile says.
+		const int32 BuildSeconds = FMath::RoundToInt32(ShieldRailDepot::GetBuildSeconds(Entry));
+		const int32 Seconds = ShieldRailDepot::GetIsCar(Entry) ? BuildSeconds : FMath::Max(GerTwinMG42PitBuildTime, BuildSeconds);
 		M_TrainingOptionsMap.Add(ItemID, CreateTrainingOptionState(
 			                         ItemID, Seconds, EAllUnitType::UNType_BuildingExpansion, ETankSubtype::Tank_None,
 			                         ENomadicSubtype::Nomadic_None, ESquadSubtype::Squad_None));
@@ -3315,6 +3315,16 @@ void UTrainingMenuManager::InitShieldRailTrainingOptions()
 			M_TrainingOptionsMap.Add(ItemID, CreateTrainingOptionState(
 				                         ItemID, Squad.Value, EAllUnitType::UNType_Squad, ETankSubtype::Tank_None,
 				                         ENomadicSubtype::Nomadic_None, Squad.Key));
+		}
+	}
+	for (const TPair<ETankSubtype, int32>& Tank : ShieldRailMenus::GetTankSeconds())
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(Tank.Key));
+		if (not M_TrainingOptionsMap.Contains(ItemID))
+		{
+			M_TrainingOptionsMap.Add(ItemID, CreateTrainingOptionState(
+				                         ItemID, Tank.Value, EAllUnitType::UNType_Tank, Tank.Key,
+				                         ENomadicSubtype::Nomadic_None, ESquadSubtype::Squad_None));
 		}
 	}
 	for (TPair<FTrainingOption, FTrainingOptionState>& Option : M_TrainingOptionsMap)
@@ -3400,7 +3410,9 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 		PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Training);
 		return;
 	}
-	if (TrainingItem.ItemID.UnitType == EAllUnitType::UNType_BuildingExpansion)
+	// A car of a rail base has no place to pick: it waits in the queue like a unit.
+	const bool bIsRailCar = ShieldRailCarQueue::GetIsCar(TrainingItem.ItemID);
+	if (TrainingItem.ItemID.UnitType == EAllUnitType::UNType_BuildingExpansion && not bIsRailCar)
 	{
 		OnLeftClickFieldDefenseItem(TrainingItem, FlatOptionIndex);
 		return;
@@ -3441,6 +3453,18 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 				return;
 			}
 			Snapshot = DuplicateObject<URTSRequirement>(RequirementTemplate, M_PrimarySelectedTrainer);
+		}
+		const FText CarRefusal = bIsRailCar
+			                         ? ShieldRailCarQueue::GetQueueRefusal(*M_PrimarySelectedTrainer, TrainingItem.ItemID)
+			                         : FText::GetEmpty();
+		if (not CarRefusal.IsEmpty())
+		{
+			ACPPController* PlayerController = GetIsValidMainGameUI() ? M_MainGameUI->GetPlayerController() : nullptr;
+			if (IsValid(PlayerController))
+			{
+				PlayerController->DisplayErrorText(CarRefusal);
+			}
+			return;
 		}
 
 		// Register and obtain a unique key for this snapshot

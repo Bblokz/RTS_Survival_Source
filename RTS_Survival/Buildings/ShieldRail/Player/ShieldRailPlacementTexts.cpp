@@ -166,6 +166,8 @@ FText ShieldRailPlacementTexts::GetRefusalText(const EShieldRailRefusal Refusal)
 		return LOCTEXT("NoStraightTrack", "Needs a longer straight");
 	case EShieldRailRefusal::NoWayOutForTrain:
 		return LOCTEXT("NoWayOutForTrain", "No way out for a train");
+	case EShieldRailRefusal::NoSupplyLine:
+		return LOCTEXT("NoSupplyLine", "No way for a track to the map edge");
 	default:
 		return LOCTEXT("NoRoute", "No route to the HQ");
 	}
@@ -194,11 +196,6 @@ FText ShieldRailPlacementTexts::GetNoMoreWheelCartsText(const int32 CartLimit)
 FText ShieldRailPlacementTexts::GetNoOreText()
 {
 	return LOCTEXT("NoOreAtTrack", "No radixite beside the track: lay track closer");
-}
-
-FText ShieldRailPlacementTexts::GetHallTakenText()
-{
-	return LOCTEXT("HallTaken", "Another car is still in the hall");
 }
 
 FText ShieldRailPlacementTexts::GetBayRefusalText(const EShieldRailBayRefusal Refusal)

@@ -64,7 +64,19 @@ const TArray<UShieldRailPlayerTestSubsystem::FPicture>& UShieldRailPlayerTestSub
 		{EStep::ServeUnits, TEXT("8_bays")},
 		{EStep::ServeUnits, TEXT("8_repair_bay")},
 		{EStep::ServeUnits, TEXT("8_med_bay")},
-		{EStep::CheckLostHQ, TEXT("9_lost_hq")}
+		{EStep::CheckLostHQ, TEXT("9_lost_hq")},
+		{EStep::WatchWorks, TEXT("10_gun_works")},
+		{EStep::WatchWorks, TEXT("10_gun_works_menu")},
+		{EStep::WatchWorks, TEXT("10_gun_works_rockets")},
+		{EStep::WatchWorks, TEXT("10_gun_works_wreck")},
+		{EStep::WatchWorks, TEXT("10_guards_house")},
+		{EStep::WatchWorks, TEXT("10_guards_house_menu")},
+		{EStep::WatchWorks, TEXT("10_guards_house_wreck")},
+		{EStep::WatchSupply, TEXT("11_supply_arrives")},
+		{EStep::WatchSupply, TEXT("11_supply_unloads")},
+		{EStep::WatchSupply, TEXT("11_supply_menu")},
+		{EStep::WatchSupply, TEXT("11_supply_line")},
+		{EStep::WatchSupply, TEXT("11_supply_wreck")}
 	};
 	return Pictures;
 }
@@ -97,6 +109,14 @@ bool UShieldRailPlayerTestSubsystem::TryHoldForPicture()
 			return false;
 		}
 		if (M_Step == EStep::ServeUnits && not GetIsBaySceneReady(Pictures[M_Picture].Name))
+		{
+			return false;
+		}
+		if (M_Step == EStep::WatchWorks && not GetIsWorksSceneReady(Pictures[M_Picture].Name))
+		{
+			return false;
+		}
+		if (M_Step == EStep::WatchSupply && not GetIsSupplySceneReady(Pictures[M_Picture].Name))
 		{
 			return false;
 		}
@@ -144,6 +164,16 @@ void UShieldRailPlayerTestSubsystem::StagePicture(const FString& Name)
 	AActor* Barracks = Tenants.IsEmpty() ? nullptr : Tenants[0].Building.Get();
 	const FVector Site = IsValid(Barracks) ? Barracks->GetActorLocation() : HQ;
 	FillStorage();
+	if (Name.StartsWith(TEXT("11_")))
+	{
+		StageSupplyPicture(Name);
+		return;
+	}
+	if (Name.StartsWith(TEXT("10_")))
+	{
+		StageWorksPicture(Name);
+		return;
+	}
 	if (Name.StartsWith(TEXT("8_")))
 	{
 		StageBayPicture(Name);

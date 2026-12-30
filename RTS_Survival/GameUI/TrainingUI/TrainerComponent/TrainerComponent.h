@@ -392,6 +392,15 @@ private:
 	 */
 	void RemoveFieldDefenseItemFromQueue(const int32 FieldDefenseId, const bool bRefundPaidProgress);
 
+	/** The active item left the queue without being finished: the next one starts. */
+	void StartNextItemAfterRemoval();
+
+	/**
+	 * @brief Lets the active item, a car of a rail base that is built and paid, come out of the hall. It stays the active
+	 * item while the hall is taken, and is refunded when the track no longer has room for it.
+	 */
+	void FinishRailCar();
+
 	/**
 	 * @brief Destroys the previews and constructions of field defense items that a queue removal took out.
 	 * @param ItemsBeforeRemoval The queue before the removal.

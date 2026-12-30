@@ -6,6 +6,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailCarQueue.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailDepot.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailBuildings.h"
@@ -25,7 +26,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FShieldRailDepotMenuTest::RunTest(const FString& Parameters)
 {
 	const FTrainingLayoutBuilding& Menu = ShieldRailMenus::GetHeadquartersLayout();
-	TestEqual(TEXT("Tabs"), Menu.SubSections.Num(), 4);
+	TestEqual(TEXT("Tabs"), Menu.SubSections.Num(), 5);
 	TestFalse(TEXT("This side has no cards"), Menu.bRequiresUnitCards);
 	for (const FTrainingLayoutSubSection& Tab : Menu.SubSections)
 	{
@@ -71,6 +72,40 @@ bool FShieldRailDepotItemsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Prices of others stay"), ShieldRailDepot::TryGetCosts(EBuilding::BTX_GerPak40Pit, German));
 	const FShieldRailBuilding& Plate = ShieldRailBuildings::GetEmptyPlate();
 	TestTrue(TEXT("An empty plate has room"), Plate.GetActorLocation(FVector2D(500.0, 0.0), 0.0).X != 0.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailCarQueueTest, "RTS.ShieldRail.Depot.CarQueue",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailCarQueueTest::RunTest(const FString& Parameters)
+{
+	const auto MakeOption = [](const EBuilding Building)
+	{
+		return FTrainingOption(EAllUnitType::UNType_BuildingExpansion, static_cast<uint8>(Building));
+	};
+	for (const EBuilding Car : {
+		     EBuilding::BTX_RusRailGunCar50MM, EBuilding::BTX_RusRailGunCarAuto, EBuilding::BTX_RusRailGunCar100MM,
+		     EBuilding::BTX_RusRailDropCart, EBuilding::BTX_RusRailWheelCart, EBuilding::BTX_RusRailShellCart
+	     })
+	{
+		TestTrue(TEXT("Cars wait in the queue"), ShieldRailCarQueue::GetIsCar(MakeOption(Car)));
+		TestTrue(TEXT("They take time"), ShieldRailDepot::GetBuildSeconds(Car) >= 3.f);
+	}
+	TestFalse(TEXT("A bay has a place"), ShieldRailCarQueue::GetIsCar(MakeOption(EBuilding::BTX_RusRailRepairBay)));
+	TestFalse(TEXT("Track is laid"), ShieldRailCarQueue::GetIsCar(MakeOption(EBuilding::BTX_RusRailTrack)));
+	TestFalse(TEXT("A pit is placed"), ShieldRailCarQueue::GetIsCar(MakeOption(EBuilding::BTX_RusDShKPit)));
+	// Subtypes of different kinds share their numbers.
+	TestFalse(TEXT("A tank is no car"), ShieldRailCarQueue::GetIsCar(FTrainingOption(
+		          EAllUnitType::UNType_Tank, static_cast<uint8>(EBuilding::BTX_RusRailGunCar50MM))));
+	const TMap<FTrainingOption, int32> Queue = {
+		{MakeOption(EBuilding::BTX_RusRailGunCar50MM), 2}, {MakeOption(EBuilding::BTX_RusRailGunCar100MM), 1},
+		{MakeOption(EBuilding::BTX_RusRailDropCart), 1}, {MakeOption(EBuilding::BTX_RusRailWheelCart), 0}
+	};
+	TestEqual(TEXT("All guns share a limit"), ShieldRailCarQueue::CountQueued(Queue, EShieldRailDepotItem::GunCar), 3);
+	TestEqual(TEXT("Carts have their own"), ShieldRailCarQueue::CountQueued(Queue, EShieldRailDepotItem::DropCart), 1);
+	TestEqual(TEXT("None queued"), ShieldRailCarQueue::CountQueued(Queue, EShieldRailDepotItem::WheelCart), 0);
 	return true;
 }
 

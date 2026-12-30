@@ -15,6 +15,7 @@
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "ShieldRailPlayerHQComponent.h"
 
@@ -25,6 +26,37 @@ namespace ShieldRailPlayerStartPrivate
 			"Rus_HQ_Truck.Rus_HQ_Truck_C");
 	// The truck falls onto the ground instead of starting in it.
 	constexpr double SpawnLift = 100.0;
+
+	/** @brief Adds rows to a table in memory; rows it already has stay, also one that an earlier match added. */
+	void AddMissingRows(UDataTable* Shared, const UDataTable* Own)
+	{
+		if (not IsValid(Shared) || not IsValid(Own) || Shared->GetRowStruct() != Own->GetRowStruct())
+		{
+			RTSFunctionLibrary::ReportError(TEXT("Shield (Rails): the menus have no pictures and texts."));
+			return;
+		}
+		for (const TPair<FName, uint8*>& Row : Own->GetRowMap())
+		{
+			if (not Shared->GetRowMap().Contains(Row.Key))
+			{
+				Shared->AddRow(Row.Key, Row.Value, Own->GetRowStruct());
+			}
+		}
+	}
+
+	void AddExtraVehicles(const UWorld& World)
+	{
+		ARTSAsyncSpawner* Spawner = FRTS_Statics::GetAsyncSpawner(&World);
+		if (not IsValid(Spawner))
+		{
+			return;
+		}
+		for (const TPair<ETankSubtype, TSoftClassPtr<AActor>>& Vehicle : GetDefault<UShieldRailSettings>()->ExtraVehicles)
+		{
+			Spawner->AddOptionIfMissing(
+				FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(Vehicle.Key)), Vehicle.Value);
+		}
+	}
 }
 
 bool ShieldRailPlayerStart::GetPlaysShieldRails(const UObject* WorldContext)
@@ -49,29 +81,24 @@ UDataTable* ShieldRailPlayerStart::LoadSharedMenuTexts()
 		nullptr, TEXT("/Game/RTS_Survival/Blueprints/GameUI/TrainingUI/DT_TrainingOptions.DT_TrainingOptions"));
 }
 
+UDataTable* ShieldRailPlayerStart::LoadSharedBuildingItems()
+{
+	return LoadObject<UDataTable>(
+		nullptr, TEXT("/Game/RTS_Survival/Blueprints/GameUI/BuildingUI/ExpansionItems/DT_Items.DT_Items"));
+}
+
 void ShieldRailPlayerStart::AddMenuTexts()
 {
-	UDataTable* Shared = LoadSharedMenuTexts();
-	const UDataTable* Own = GetDefault<UShieldRailSettings>()->MenuTexts.LoadSynchronous();
-	if (not IsValid(Shared) || not IsValid(Own) || Shared->GetRowStruct() != Own->GetRowStruct())
-	{
-		RTSFunctionLibrary::ReportError(TEXT("Shield (Rails): the menus have no pictures and texts."));
-		return;
-	}
-	for (const TPair<FName, uint8*>& Row : Own->GetRowMap())
-	{
-		// A row of the shared table counts, also one that an earlier match added.
-		if (not Shared->GetRowMap().Contains(Row.Key))
-		{
-			Shared->AddRow(Row.Key, Row.Value, Own->GetRowStruct());
-		}
-	}
+	const UShieldRailSettings& Settings = *GetDefault<UShieldRailSettings>();
+	ShieldRailPlayerStartPrivate::AddMissingRows(LoadSharedMenuTexts(), Settings.MenuTexts.LoadSynchronous());
+	ShieldRailPlayerStartPrivate::AddMissingRows(LoadSharedBuildingItems(), Settings.BuildingItems.LoadSynchronous());
 }
 
 ANomadicVehicle* ShieldRailPlayerStart::SpawnHeadquarters(UWorld& World, const FVector& Location)
 {
 	using namespace ShieldRailPlayerStartPrivate;
 	AddMenuTexts();
+	AddExtraVehicles(World);
 	UClass* Class = LoadClass<ANomadicVehicle>(nullptr, HeadquartersClassPath);
 	const FTransform Start(FRotator::ZeroRotator, Location + FVector(0.0, 0.0, SpawnLift));
 	ANomadicVehicle* Headquarters = not IsValid(Class)

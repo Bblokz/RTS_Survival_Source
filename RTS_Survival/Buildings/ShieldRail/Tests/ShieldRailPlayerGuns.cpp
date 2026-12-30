@@ -27,27 +27,27 @@ namespace ShieldRailPlayerGuns
 	// Of the range of the weapon, so that every gun reaches its target.
 	constexpr double TargetShare = 0.7;
 	constexpr int32 WantedDeliveries = 2;
+}
 
-	/** @return The first place that takes the building. */
-	FShieldRailBuildingPlan FindPlan(AShieldRailBase& Base, const FShieldRailBuilding& Design)
+FShieldRailBuildingPlan UShieldRailPlayerTestSubsystem::FindBuildingPlan(
+	AShieldRailBase& Base, const FShieldRailBuilding& Design)
+{
+	Base.BeginPlanning();
+	FShieldRailSiteQuery Query;
+	Query.RegionId = Base.GetState().GetNextRegionId();
+	for (const FShieldRailSite& Site : ShieldRailSites::GetSites(Design, Base.GetState().GetRegions(), Query))
 	{
-		Base.BeginPlanning();
-		FShieldRailSiteQuery Query;
-		Query.RegionId = Base.GetState().GetNextRegionId();
-		for (const FShieldRailSite& Site : ShieldRailSites::GetSites(Design, Base.GetState().GetRegions(), Query))
+		if (not Base.GetIsGroundFree(Site.Region))
 		{
-			if (not Base.GetIsGroundFree(Site.Region))
-			{
-				continue;
-			}
-			const FShieldRailBuildingPlan Plan = Base.PlanBuilding(Design, Site.ActorLocation, Site.ActorYawDegrees);
-			if (Plan.GetIsAllowed())
-			{
-				return Plan;
-			}
+			continue;
 		}
-		return FShieldRailBuildingPlan();
+		const FShieldRailBuildingPlan Plan = Base.PlanBuilding(Design, Site.ActorLocation, Site.ActorYawDegrees);
+		if (Plan.GetIsAllowed())
+		{
+			return Plan;
+		}
 	}
+	return FShieldRailBuildingPlan();
 }
 
 void UShieldRailPlayerTestSubsystem::BuildGuns()
@@ -59,7 +59,7 @@ void UShieldRailPlayerTestSubsystem::BuildGuns()
 		{
 			continue;
 		}
-		const FShieldRailBuildingPlan Plan = ShieldRailPlayerGuns::FindPlan(*Base, Design);
+		const FShieldRailBuildingPlan Plan = FindBuildingPlan(*Base, Design);
 		ABuildingExpansion* Building = UShieldRailConstructionComponent::FindOrAdd(*Base)->StartBuilding(Plan);
 		if (not IsValid(Building))
 		{

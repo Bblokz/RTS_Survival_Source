@@ -21,6 +21,7 @@
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerHQComponent.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "Algo/AnyOf.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
 #include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
@@ -29,8 +30,10 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Buildings/ShieldRail/DropOff/ShieldRailCartComponent.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailBase.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailObstacles.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSettings.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailPathLines.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrackMask.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrafficComponent.h"
@@ -51,6 +54,7 @@
 #include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
@@ -174,7 +178,8 @@ void UShieldRailPlayerTestSubsystem::Tick(float DeltaSeconds)
 		return;
 	}
 	const double GameSeconds = GetWorld()->GetTimeSeconds();
-	if (Now - M_FirstTick > RunLimit || GameSeconds - M_StepStartedAt > (M_Step == EStep::WatchGuns ? GunStepLimit : StepLimit))
+	if (Now - M_FirstTick > RunLimit || GameSeconds - M_StepStartedAt > 
+		(M_Step == EStep::WatchGuns || M_Step == EStep::WatchWorks || M_Step == EStep::WatchSupply ? GunStepLimit : StepLimit))
 	{
 		Finish(false, FString::Printf(TEXT("step %d took too long"), static_cast<int32>(M_Step)));
 		return;
@@ -411,6 +416,18 @@ void UShieldRailPlayerTestSubsystem::DoStep()
 	case EStep::WatchBayCrane:
 		WatchBayCrane();
 		return;
+	case EStep::BuildWorks:
+		BuildWorks();
+		return;
+	case EStep::WatchWorks:
+		WatchWorks();
+		return;
+	case EStep::BuildSupply:
+		BuildSupply();
+		return;
+	case EStep::WatchSupply:
+		WatchSupply();
+		return;
 	}
 }
 
@@ -443,7 +460,7 @@ void UShieldRailPlayerTestSubsystem::CheckHQ()
 		return;
 	}
 	const UTrainerComponent* Trainer = Headquarters->GetTrainerComponent();
-	if (not IsValid(Trainer) || Trainer->GetTrainingSubSections().Num() != 4)
+	if (not IsValid(Trainer) || Trainer->GetTrainingSubSections().Num() != ShieldRailMenus::GetHeadquartersLayout().SubSections.Num())
 	{
 		Finish(false, FString::Printf(TEXT("the Depot menu has %d tabs"),
 		                              IsValid(Trainer) ? Trainer->GetTrainingSubSections().Num() : -1));
@@ -473,7 +490,30 @@ void UShieldRailPlayerTestSubsystem::CheckHQ()
 		EnterStep(EStep::BuyBays);
 		return;
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShieldRailSupply")))
+	{
+		EnterStep(EStep::BuildSupply);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShieldRailWorks")))
+	{
+		EnterStep(EStep::BuildWorks);
+		return;
+	}
 	EnterStep(FParse::Param(FCommandLine::Get(), TEXT("ShieldRailGuns")) ? EStep::BuildGuns : EStep::BuyBarracks);
+}
+
+namespace ShieldRailPlayerTest
+{
+	/** @return Whether this run may miss the unit: -ShieldRailMayMissUnits=Train_Tank_A+Train_Tank_B. */
+	bool GetMayMissUnit(const FString& TrainingName)
+	{
+		FString Names;
+		FParse::Value(FCommandLine::Get(), TEXT("ShieldRailMayMissUnits="), Names);
+		TArray<FString> Units;
+		Names.ParseIntoArray(Units, TEXT("+"));
+		return Units.Contains(TrainingName);
+	}
 }
 
 FString UShieldRailPlayerTestSubsystem::FindOwnerFault() const
@@ -487,21 +527,60 @@ FString UShieldRailPlayerTestSubsystem::FindOwnerFault() const
 	TArray<const FTrainingLayoutBuilding*> Layouts = {&ShieldRailMenus::GetHeadquartersLayout()};
 	for (const EBuildingExpansionType Type : {
 		     EBuildingExpansionType::BTX_RusBarracks, EBuildingExpansionType::BTX_RusFactory,
-		     EBuildingExpansionType::BTX_RusAssemblyYard
+		     EBuildingExpansionType::BTX_RusAssemblyYard, EBuildingExpansionType::BTX_RusRailGunWorks,
+		     EBuildingExpansionType::BTX_RusRailGuardsHouse
 	     })
 	{
 		Layouts.Add(ShieldRailMenus::FindProductionLayout(Type));
 	}
 	for (const FTrainingOption& Option : ShieldRailPlayerTest::GetUnitsOf(Layouts))
 	{
-		if (not Spawner->GetHasClassForTrainingOption(Option))
+		if (Spawner->GetHasClassForTrainingOption(Option))
+		{
+			continue;
+		}
+		if (not ShieldRailPlayerTest::GetMayMissUnit(Option.GetTrainingName()))
 		{
 			return TEXT("the menu sells a unit that does not exist: ") + Option.GetTrainingName();
 		}
+		UE_LOG(LogTemp, Warning, TEXT("RTS_SHIELD_RAIL_PLAYER sold but not in the spawn list yet: %s"),
+		       *Option.GetTrainingName());
 	}
 	if (const FString NoText = ShieldRailPlayerTest::FindMissingText(Layouts); not NoText.IsEmpty())
 	{
 		UE_LOG(LogTemp, Warning, TEXT("RTS_SHIELD_RAIL_PLAYER no picture and texts for %s"), *NoText);
+	}
+	for (const TPair<FName, uint8*>& Row : GetDefault<UShieldRailSettings>()->BuildingItems.LoadSynchronous()->GetRowMap())
+	{
+		if (not ShieldRailPlayerStart::LoadSharedBuildingItems()->GetRowMap().Contains(Row.Key))
+		{
+			return TEXT("the panel has no picture and texts for ") + Row.Key.ToString();
+		}
+	}
+	for (const TPair<ETankSubtype, TSoftClassPtr<AActor>>& Vehicle : GetDefault<UShieldRailSettings>()->ExtraVehicles)
+	{
+		// Loaded first, so that the spawner answers at once.
+		(void)Vehicle.Value.LoadSynchronous();
+		const TSharedRef<bool> bIsPlayers = MakeShared<bool>(false);
+		const FTrainingOption Option(EAllUnitType::UNType_Tank, static_cast<uint8>(Vehicle.Key));
+		(void)Spawner->AsyncSpawnOptionAtLocation(
+			Option, GetPlayer()->GetPawn()->GetActorLocation() + FVector(0.0, 0.0, 3000.0), Spawner, 0,
+			[bIsPlayers, Option](const FTrainingOption&, AActor* Unit, const int32)
+			{
+				const ATankMaster* Tank = Cast<ATankMaster>(Unit);
+				*bIsPlayers = IsValid(Tank) && FRTSPlayers::GetOwningPlayerOfActor(Unit) == RTSPlayers::HumanPlayer &&
+					Tank->GetRTSComponent()->GetSubtypeAsTankSubtype() ==
+					static_cast<ETankSubtype>(Option.SubtypeValue);
+				if (IsValid(Unit))
+				{
+					Unit->Destroy();
+				}
+			}, FRotator::ZeroRotator, RTSPlayers::HumanPlayer);
+		if (not *bIsPlayers)
+		{
+			return TEXT("does not spawn for the player: ") + Option.GetTrainingName();
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_SHIELD_RAIL_PLAYER spawned %s"), *Option.GetTrainingName());
 	}
 	// Loaded first, so that the spawner answers at once.
 	(void)LoadClass<ABuildingExpansion>(nullptr, TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/"
@@ -667,16 +746,140 @@ void UShieldRailPlayerTestSubsystem::TrainSquad()
 	}
 }
 
+int32 UShieldRailPlayerTestSubsystem::GetCarMoney() const
+{
+	const UPlayerResourceManager* Resources = GetPlayer()->GetPlayerResourceManager();
+	return Resources->GetResourceAmount(ERTSResourceType::Resource_Radixite) +
+		Resources->GetResourceAmount(ERTSResourceType::Resource_Metal);
+}
+
+void UShieldRailPlayerTestSubsystem::QueueCars()
+{
+	const auto GetPrice = [](const EBuildingExpansionType Type)
+	{
+		TMap<ERTSResourceType, int32> Costs;
+		(void)ShieldRailDepot::TryGetCosts(Type, Costs);
+		return Costs.FindRef(ERTSResourceType::Resource_Radixite) + Costs.FindRef(ERTSResourceType::Resource_Metal);
+	};
+	UTrainerComponent* Trainer = FindHeadquarters()->GetTrainerComponent();
+	EmptyStorage();
+	M_QueuedGunCars = FindBase()->GetTraffic()->GetGunCarLimit();
+	const FTrainingOption Gun = ShieldRailPlayerTest::MakeOption(EBuildingExpansionType::BTX_RusRailGunCar50MM);
+	const FTrainingOption Cart = ShieldRailPlayerTest::MakeOption(EBuildingExpansionType::BTX_RusRailDropCart);
+	bool bIsLocked = false;
+	// All in one frame, and one gun more than the track has room for.
+	for (int32 Click = 0; Click <= M_QueuedGunCars; ++Click)
+	{
+		GetMenu()->MapTest_ClickTrainingOption(Trainer, Gun, bIsLocked);
+	}
+	GetMenu()->MapTest_ClickTrainingOption(Trainer, Cart, bIsLocked);
+	M_CarPrice = M_QueuedGunCars * GetPrice(EBuildingExpansionType::BTX_RusRailGunCar50MM) +
+		GetPrice(EBuildingExpansionType::BTX_RusRailDropCart);
+	int32 ActiveIndex = INDEX_NONE;
+	int32 SecondsLeft = 0;
+	bool bIsShort = false;
+	const TMap<FTrainingOption, int32> Queue = Trainer->GetCurrentTrainingQueueState(ActiveIndex, SecondsLeft, bIsShort);
+	UE_LOG(LogTemp, Display, TEXT("RTS_SHIELD_RAIL_PLAYER queued guns=%d of %d carts=%d seconds=%d"), Queue.FindRef(Gun),
+	       M_QueuedGunCars, Queue.FindRef(Cart), SecondsLeft);
+	const bool bIsQueued = M_QueuedGunCars > 0 && Queue.FindRef(Gun) == M_QueuedGunCars && Queue.FindRef(Cart) == 1;
+	if (not bIsQueued || SecondsLeft <= 0 || FindBase()->GetTraffic()->GetGunCarCount() > 0)
+	{
+		Finish(false, TEXT("the cars do not wait in the queue"));
+	}
+	constexpr double PoorSeconds = 6.0;
+	M_PoorUntil = GetWorld()->GetTimeSeconds() + PoorSeconds;
+}
+
+void UShieldRailPlayerTestSubsystem::EmptyStorage() const
+{
+	UPlayerResourceManager* Resources = GetPlayer()->GetPlayerResourceManager();
+	TMap<ERTSResourceType, int32> All;
+	for (const ERTSResourceType Resource : {ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal})
+	{
+		All.Add(Resource, Resources->GetResourceAmount(Resource));
+	}
+	Resources->PayForCosts(All);
+}
+
+bool UShieldRailPlayerTestSubsystem::GetIsPoor()
+{
+	if (M_PoorUntil <= 0.0)
+	{
+		return false;
+	}
+	if (GetWorld()->GetTimeSeconds() < M_PoorUntil)
+	{
+		// The harvester goes on bringing some.
+		EmptyStorage();
+		return true;
+	}
+	M_PoorUntil = 0.0;
+	int32 ActiveIndex = INDEX_NONE;
+	int32 SecondsLeft = 0;
+	bool bIsShort = false;
+	const TMap<FTrainingOption, int32> Queue =
+		FindHeadquarters()->GetTrainerComponent()->GetCurrentTrainingQueueState(ActiveIndex, SecondsLeft, bIsShort);
+	const int32 Guns = Queue.FindRef(ShieldRailPlayerTest::MakeOption(EBuildingExpansionType::BTX_RusRailGunCar50MM));
+	const int32 Carts = Queue.FindRef(ShieldRailPlayerTest::MakeOption(EBuildingExpansionType::BTX_RusRailDropCart));
+	UE_LOG(LogTemp, Display, TEXT("RTS_SHIELD_RAIL_PLAYER without resources guns=%d carts=%d seconds=%d short=%d"),
+	       Guns, Carts, SecondsLeft, bIsShort ? 1 : 0);
+	if (Guns != M_QueuedGunCars || Carts != 1 || SecondsLeft <= 0 || not bIsShort)
+	{
+		Finish(false, TEXT("the queued cars do not wait for resources"));
+		return true;
+	}
+	FillStorage();
+	M_CarMoneyBefore = GetCarMoney();
+	return false;
+}
+
 void UShieldRailPlayerTestSubsystem::BuyGunCar()
 {
-	FillStorage();
-	const UShieldRailTrafficComponent* Traffic = FindBase()->GetTraffic();
-	bool bIsLocked = false;
-	GetMenu()->MapTest_ClickTrainingOption(
-		FindHeadquarters()->GetTrainerComponent(),
-		ShieldRailPlayerTest::MakeOption(EBuildingExpansionType::BTX_RusRailGunCar50MM), bIsLocked);
-	// The crane may still be in the hall; the next step tries again.
-	if (Traffic->GetGunCarCount() > 0)
+	if (M_QueuedGunCars == INDEX_NONE)
+	{
+		QueueCars();
+		return;
+	}
+	if (GetIsPoor())
+	{
+		return;
+	}
+	const AShieldRailBase* Base = FindBase();
+	const UShieldRailTrafficComponent* Traffic = Base->GetTraffic();
+	if (not bM_AreCarsOut)
+	{
+		const bool bAreAllThere = Traffic->GetGunCarCount() == M_QueuedGunCars && Base->GetCarts()->GetCartCount() == 1;
+		const bool bIsAnyInHall = Traffic->GetDrivers().ContainsByPredicate(
+			[](const FShieldRailDriver& Driver) { return Driver.bIsLeavingShed; });
+		if (not bAreAllThere || bIsAnyInHall || not FindHeadquarters()->GetTrainerComponent()->GetIsQueueEmpty())
+		{
+			return;
+		}
+		// The harvester may have brought something in between, so less may be missing, but never more.
+		const int32 Paid = M_CarMoneyBefore - GetCarMoney();
+		UE_LOG(LogTemp, Display, TEXT("RTS_SHIELD_RAIL_PLAYER cars out after=%.0f paid=%d price=%d"),
+		       GetWorld()->GetTimeSeconds() - M_StepStartedAt, Paid, M_CarPrice);
+		if (Paid <= 0 || Paid > M_CarPrice)
+		{
+			Finish(false, TEXT("the queued cars cost something else than their price"));
+			return;
+		}
+		bM_AreCarsOut = true;
+		// The next steps are about the crane and one gun.
+		bool bIsFirstGun = true;
+		for (const FShieldRailDriver& Driver : TArray<FShieldRailDriver>(Traffic->GetDrivers()))
+		{
+			const EShieldRailCarKind Kind = Driver.Car->GetKind();
+			const bool bIsSpare = Kind == EShieldRailCarKind::Cart || (Kind == EShieldRailCarKind::Gun && not bIsFirstGun);
+			bIsFirstGun &= Kind != EShieldRailCarKind::Gun;
+			if (bIsSpare)
+			{
+				Driver.Car->GetTurret()->TakeDamage(1.0e7f, FDamageEvent(), nullptr, nullptr);
+			}
+		}
+		return;
+	}
+	if (Traffic->GetGunCarCount() == 1 && Base->GetCarts()->GetCartCount() == 0)
 	{
 		EnterStep(EStep::LayTrack);
 	}
@@ -881,20 +1084,25 @@ void UShieldRailPlayerTestSubsystem::CutTrack()
 			continue;
 		}
 		M_Cut = {Track.Id, Middle};
-		constexpr float Radius = 250.f;
-		constexpr float Damage = 5000.f;
-		AActor* Enemy = nullptr;
-		for (TActorIterator<ASkirmishEnemyController> Controller(GetWorld()); Controller; ++Controller)
-		{
-			Enemy = *Controller;
-		}
-		FRTS_AOE::DealDamageInRadiusAsync(Enemy, Base->GetState().GetSectionLocation(M_Cut), Radius, Damage, 1.f,
-		                                  ERTSDamageType::Kinetic, FAoeInstigator::HostilesOf(RTSPlayers::FirstAIPlayer),
-		                                  EShieldDamageSource::AreaOfEffect);
+		BlastTrack(M_Cut);
 		EnterStep(EStep::RepairTrack);
 		return;
 	}
 	Finish(true, TEXT("the plate has two routes, so one cut does not reach it"));
+}
+
+void UShieldRailPlayerTestSubsystem::BlastTrack(const FShieldRailSectionId& Section) const
+{
+	constexpr float Radius = 250.f;
+	constexpr float Damage = 5000.f;
+	AActor* Enemy = nullptr;
+	for (TActorIterator<ASkirmishEnemyController> Controller(GetWorld()); Controller; ++Controller)
+	{
+		Enemy = *Controller;
+	}
+	FRTS_AOE::DealDamageInRadiusAsync(Enemy, FindBase()->GetState().GetSectionLocation(Section), Radius, Damage, 1.f,
+	                                  ERTSDamageType::Kinetic, FAoeInstigator::HostilesOf(RTSPlayers::FirstAIPlayer),
+	                                  EShieldDamageSource::AreaOfEffect);
 }
 
 void UShieldRailPlayerTestSubsystem::RepairTrack()

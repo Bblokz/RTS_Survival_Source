@@ -47,11 +47,11 @@ namespace ShieldRailMenusPrivate
 				        FSlot::FieldDefense(EBuilding::BTX_RusFactory),
 				        FSlot::FieldDefense(EBuilding::BTX_RusIndustrialRefinery),
 				        FSlot::FieldDefense(EBuilding::BTX_RusResearchCenter),
+				        FSlot::FieldDefense(EBuilding::BTX_RusRailGunWorks),
+				        FSlot::FieldDefense(EBuilding::BTX_RusRailGuardsHouse),
 				        FSlot::FieldDefense(EBuilding::BTX_RusAssemblyYard),
 				        FSlot::FieldDefense(EBuilding::BTX_RusConstructionCrane),
-				        FSlot::Tank(ETankSubtype::Tank_T34_Harvester),
-				        FSlot::FieldDefense(EBuilding::BTX_RusRailRepairBay),
-				        FSlot::FieldDefense(EBuilding::BTX_RusRailMedBay)
+				        FSlot::Tank(ETankSubtype::Tank_T34_Harvester)
 			        }),
 			MakeTab(LOCTEXT("Defenses", "Defenses"), {
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailPlate),
@@ -79,6 +79,10 @@ namespace ShieldRailMenusPrivate
 				        FSlot::FieldDefense(EBuilding::BTX_RusRailSiding),
 				        FSlot::FieldDefense(EBuilding::BTX_GerBarbedWireLine),
 				        FSlot::FieldDefense(EBuilding::BTX_GerHedgehogLine)
+			        }),
+			MakeTab(LOCTEXT("Support", "Support"), {
+				        FSlot::FieldDefense(EBuilding::BTX_RusRailRepairBay),
+				        FSlot::FieldDefense(EBuilding::BTX_RusRailMedBay)
 			        })
 		});
 	}
@@ -97,6 +101,7 @@ namespace ShieldRailMenusPrivate
 				        FSlot::Squad(ESquadSubtype::Squad_Rus_ToxicGuard)
 			        }),
 			MakeTab(LOCTEXT("Guns", "Guns"), {
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_Maxim),
 				        FSlot::Squad(ESquadSubtype::Squad_Rus_53K_45MM),
 				        FSlot::Squad(ESquadSubtype::Squad_Rus_Zis_76MM),
 				        FSlot::Squad(ESquadSubtype::Squad_Rus_Bofors),
@@ -146,6 +151,41 @@ namespace ShieldRailMenusPrivate
 		});
 	}
 
+	// Not sold: SU-152, KS-30 and Ghosts of Stalingrad have no Blueprint of their own yet.
+	FTrainingLayoutBuilding MakeGunWorksLayout()
+	{
+		return MakeLayout({
+			MakeTab(LOCTEXT("HeavyGuns", "Heavy guns"), {
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_120mm_Mortar),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_BS3_100MM),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_M1938_122mm),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_ML20_152mm),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_B4_203mm)
+			        }),
+			MakeTab(LOCTEXT("AssaultGuns", "Assault guns"), {
+				        FSlot::Tank(ETankSubtype::Tank_BM13),
+				        FSlot::Tank(ETankSubtype::Tank_KV_2),
+				        FSlot::Tank(ETankSubtype::Tank_ISU_152),
+				        FSlot::Tank(ETankSubtype::Tank_ISU_130)
+			        })
+		});
+	}
+
+	FTrainingLayoutBuilding MakeGuardsHouseLayout()
+	{
+		return MakeLayout({
+			MakeTab(LOCTEXT("Guards", "Guards"), {
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_ArmoredMosin),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_LargePTRS),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_RedHamerPTRS),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_HazmatBazooka),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_Tucha12T),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_Kvarc77),
+				        FSlot::Squad(ESquadSubtype::Squad_Rus_CortexOfficer)
+			        })
+		});
+	}
+
 	FTrainingLayoutBuilding MakeRoundhouseLayout()
 	{
 		return MakeLayout({
@@ -165,16 +205,18 @@ namespace ShieldRailMenusPrivate
 		{
 			const EBuilding Building = static_cast<EBuilding>(Option.SubtypeValue);
 			return Building == EBuilding::BTX_RusAssemblyYard || Building == EBuilding::BTX_RusRailTurret180 ||
-				Building == EBuilding::BTX_RusRailKatyusha;
+				Building == EBuilding::BTX_RusRailKatyusha || Building == EBuilding::BTX_RusRailGuardsHouse;
 		}
 		if (Option.UnitType == EAllUnitType::UNType_Squad)
 		{
 			const ESquadSubtype Squad = static_cast<ESquadSubtype>(Option.SubtypeValue);
-			return Squad == ESquadSubtype::Squad_Rus_RedHammer || Squad == ESquadSubtype::Squad_Rus_ToxicGuard;
+			return Squad == ESquadSubtype::Squad_Rus_RedHammer || Squad == ESquadSubtype::Squad_Rus_ToxicGuard ||
+				Squad == ESquadSubtype::Squad_Rus_ML20_152mm || Squad == ESquadSubtype::Squad_Rus_B4_203mm;
 		}
 		const ETankSubtype Tank = static_cast<ETankSubtype>(Option.SubtypeValue);
 		return Option.UnitType == EAllUnitType::UNType_Tank && (Tank == ETankSubtype::Tank_T34_85 ||
-			Tank == ETankSubtype::Tank_T34_AA || Tank == ETankSubtype::Tank_SU_85);
+			Tank == ETankSubtype::Tank_T34_AA || Tank == ETankSubtype::Tank_SU_85 || Tank == ETankSubtype::Tank_KV_2 ||
+			Tank == ETankSubtype::Tank_ISU_152 || Tank == ETankSubtype::Tank_ISU_130);
 	}
 
 	/** @return What has to stand first; BXT_Invalid without one. */
@@ -196,7 +238,8 @@ namespace ShieldRailMenusPrivate
 		}
 		const bool bNeedsFactory = Building == EBuilding::BTX_RusResearchCenter || Building == EBuilding::BTX_RusRailMagazine ||
 			Building == EBuilding::BTX_RusRailGunCar100MM || Building == EBuilding::BTX_RusRailB4Mound ||
-			Building == EBuilding::BTX_RusRailBarrelThrower || Building == EBuilding::BTX_RusRailRoundhouse;
+			Building == EBuilding::BTX_RusRailBarrelThrower || Building == EBuilding::BTX_RusRailRoundhouse ||
+			Building == EBuilding::BTX_RusRailGunWorks;
 		return bIsBuilding && bNeedsFactory ? EBuilding::BTX_RusFactory : EBuilding::BXT_Invalid;
 	}
 }
@@ -213,8 +256,14 @@ const FTrainingLayoutBuilding* ShieldRailMenus::FindProductionLayout(const EBuil
 	static const FTrainingLayoutBuilding Factory = ShieldRailMenusPrivate::MakeFactoryLayout();
 	static const FTrainingLayoutBuilding AssemblyYard = ShieldRailMenusPrivate::MakeAssemblyYardLayout();
 	static const FTrainingLayoutBuilding Roundhouse = ShieldRailMenusPrivate::MakeRoundhouseLayout();
+	static const FTrainingLayoutBuilding GunWorks = ShieldRailMenusPrivate::MakeGunWorksLayout();
+	static const FTrainingLayoutBuilding GuardsHouse = ShieldRailMenusPrivate::MakeGuardsHouseLayout();
 	switch (Building)
 	{
+	case EBuildingExpansionType::BTX_RusRailGunWorks:
+		return &GunWorks;
+	case EBuildingExpansionType::BTX_RusRailGuardsHouse:
+		return &GuardsHouse;
 	case EBuildingExpansionType::BTX_RusRailRoundhouse:
 		return &Roundhouse;
 	case EBuildingExpansionType::BTX_RusBarracks:
@@ -257,8 +306,20 @@ TArray<TPair<ESquadSubtype, int32>> ShieldRailMenus::GetSquadSeconds()
 		{ESquadSubtype::Squad_Rus_Mosin, BasicInfantryTrainingTime},
 		{ESquadSubtype::Squad_Rus_Okhotnik, ArmoredInfantryTrainingTime},
 		{ESquadSubtype::Squad_Rus_RedHammer, T2InfantryTrainingTime},
-		{ESquadSubtype::Squad_Rus_ToxicGuard, EliteInfantryTrainingTime}
+		{ESquadSubtype::Squad_Rus_ToxicGuard, EliteInfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_ArmoredMosin, ArmoredInfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_LargePTRS, T2InfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_RedHamerPTRS, T2InfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_HazmatBazooka, T2InfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_Tucha12T, EliteInfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_Kvarc77, EliteInfantryTrainingTime},
+		{ESquadSubtype::Squad_Rus_CortexOfficer, EliteInfantryTrainingTime}
 	};
+}
+
+TArray<TPair<ETankSubtype, int32>> ShieldRailMenus::GetTankSeconds()
+{
+	return {{ETankSubtype::Tank_KV_2, DeveloperSettings::GameBalance::TrainingTime::T3HeavyTankTrainingTime}};
 }
 
 URTSRequirement* ShieldRailMenus::CreateRequirement(const FTrainingOption& Option, UObject* Outer)

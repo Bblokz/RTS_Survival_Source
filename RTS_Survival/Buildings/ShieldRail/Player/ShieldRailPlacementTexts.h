@@ -49,7 +49,6 @@ namespace ShieldRailPlacementTexts
 	FText GetNoMoreWheelCartsText(int32 CartLimit);
 	/** @return Why a bucket wheel cart would have nothing to do. */
 	FText GetNoOreText();
-	FText GetHallTakenText();
 	FText GetBayRefusalText(EShieldRailBayRefusal Refusal);
 	FText GetLooseTrackText();
 	FText GetCostText(const TMap<ERTSResourceType, int32>& Costs);

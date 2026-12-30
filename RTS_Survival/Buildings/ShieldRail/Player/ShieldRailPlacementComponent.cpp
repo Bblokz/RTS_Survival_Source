@@ -25,8 +25,6 @@
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "ShieldRailConstructionComponent.h"
-#include "RTS_Survival/Buildings/ShieldRail/DropOff/ShieldRailCartComponent.h"
-#include "RTS_Survival/Buildings/ShieldRail/Magazine/ShieldRailShellCartComponent.h"
 #include "ShieldRailDepot.h"
 #include "ShieldRailGhost.h"
 #include "ShieldRailMarkers.h"
@@ -97,26 +95,6 @@ bool UShieldRailPlacementComponent::StartPlacement(
 	CancelPlacement();
 	const EShieldRailDepotItem Item = ShieldRailDepot::GetItem(Type);
 	AShieldRailBase* Base = AShieldRailBase::FindForPlayer(GetWorld(), FRTSPlayerStates::GetLocalPlayer(this));
-	if (Item == EShieldRailDepotItem::GunCar && IsValid(Base))
-	{
-		BuyGunCar(*Base, Type, Costs);
-		return false;
-	}
-	if (Item == EShieldRailDepotItem::DropCart && IsValid(Base))
-	{
-		BuyCart(*Base, Costs);
-		return false;
-	}
-	if (Item == EShieldRailDepotItem::WheelCart && IsValid(Base))
-	{
-		BuyWheelCart(*Base, Costs);
-		return false;
-	}
-	if (Item == EShieldRailDepotItem::ShellCart && IsValid(Base))
-	{
-		BuyShellCart(*Base, Costs);
-		return false;
-	}
 	if (Item == EShieldRailDepotItem::HQBay && IsValid(Base))
 	{
 		BuyBay(*Base, Type, Costs);
@@ -153,32 +131,6 @@ bool UShieldRailPlacementComponent::StartPlacement(
 	SpawnHelpers();
 	SetComponentTickEnabled(true);
 	return true;
-}
-
-void UShieldRailPlacementComponent::BuyGunCar(
-	const AShieldRailBase& Base, const EBuildingExpansionType Type, const TMap<ERTSResourceType, int32>& Costs) const
-{
-	ACPPController* Controller = GetPlayerController();
-	UShieldRailTrafficComponent* Traffic = Base.GetTraffic();
-	if (not IsValid(Controller) || not IsValid(Traffic))
-	{
-		return;
-	}
-	if (not Traffic->GetCanAddGunCar())
-	{
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetNoRoomForCarText(
-			Traffic->GetGunCarCount(), Traffic->GetGunCarLimit()));
-		return;
-	}
-	if (not TryPay(Costs))
-	{
-		return;
-	}
-	if (not IsValid(Traffic->AddGunCar(ShieldRailDepot::GetGunDesign(Type))))
-	{
-		Refund(Costs);
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetHallTakenText());
-	}
 }
 
 void UShieldRailPlacementComponent::BuyBay(
@@ -242,87 +194,6 @@ void UShieldRailPlacementComponent::OrderInRoundhouse(
 	if (TryPay(Costs) && not Roundhouse->AddWagon(Kind))
 	{
 		Refund(Costs);
-	}
-}
-
-void UShieldRailPlacementComponent::BuyCart(
-	const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const
-{
-	ACPPController* Controller = GetPlayerController();
-	UShieldRailCartComponent* Carts = Base.GetCarts();
-	if (not IsValid(Controller) || not IsValid(Carts))
-	{
-		return;
-	}
-	if (Carts->GetCartCount() >= Carts->GetCartLimit())
-	{
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetNoMoreCartsText(Carts->GetCartLimit()));
-		return;
-	}
-	if (not TryPay(Costs))
-	{
-		return;
-	}
-	if (not IsValid(Carts->AddCart()))
-	{
-		Refund(Costs);
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetHallTakenText());
-	}
-}
-
-void UShieldRailPlacementComponent::BuyWheelCart(
-	const AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const
-{
-	ACPPController* Controller = GetPlayerController();
-	UShieldRailCartComponent* Carts = Base.GetCarts();
-	if (not IsValid(Controller) || not IsValid(Carts))
-	{
-		return;
-	}
-	if (Carts->GetWheelCartCount() >= UShieldRailCartComponent::GetWheelCartLimit())
-	{
-		Controller->DisplayErrorText(
-			ShieldRailPlacementTexts::GetNoMoreWheelCartsText(UShieldRailCartComponent::GetWheelCartLimit()));
-		return;
-	}
-	if (not Carts->GetHasOreAtTrack())
-	{
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetNoOreText());
-		return;
-	}
-	if (not TryPay(Costs))
-	{
-		return;
-	}
-	if (not IsValid(Carts->AddWheelCart()))
-	{
-		Refund(Costs);
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetHallTakenText());
-	}
-}
-
-void UShieldRailPlacementComponent::BuyShellCart(AShieldRailBase& Base, const TMap<ERTSResourceType, int32>& Costs) const
-{
-	ACPPController* Controller = GetPlayerController();
-	UShieldRailShellCartComponent* Carts = UShieldRailShellCartComponent::FindOrAdd(Base);
-	if (not IsValid(Controller) || not IsValid(Carts))
-	{
-		return;
-	}
-	if (Carts->GetCartCount() >= UShieldRailShellCartComponent::GetCartLimit())
-	{
-		Controller->DisplayErrorText(
-			ShieldRailPlacementTexts::GetNoMoreShellCartsText(UShieldRailShellCartComponent::GetCartLimit()));
-		return;
-	}
-	if (not TryPay(Costs))
-	{
-		return;
-	}
-	if (not IsValid(Carts->AddCart()))
-	{
-		Refund(Costs);
-		Controller->DisplayErrorText(ShieldRailPlacementTexts::GetHallTakenText());
 	}
 }
 

@@ -10,13 +10,14 @@ the HQ truck, a T-34, a Mosin squad and a harvester. Unfold the HQ; the menu ope
 
 | Tab | What it sells |
 |---|---|
-| Buildings | Barracks, vehicle factory, refinery, research centre, assembly yard, fixed crane, harvester |
+| Buildings | Barracks, vehicle factory, refinery, research centre, Gun Works, Guards House (`../Units/ShieldRailWorks.md`), assembly yard, fixed crane, harvester |
 | Defenses | Empty plate, DShK pit, 45 mm gun pit, barrel thrower, 203 mm gun mound, Katyusha turret, 180 mm turret (`../Units/ShieldRailDefensesBuilt.md`) |
 | Rail | 50 mm, autocannon and 100 mm gun car |
 | Barriers | Track by hand, passing bay, siding, barbed wire, hedgehogs |
+| Support | Repair bay, med bay |
 
 - The factory needs the barracks. Research centre and 100 mm gun car need the factory. The assembly yard, T-34/85, T-34 AA,
-  SU-85, Red Hammer and Toxic Guard need the research centre.
+  SU-85, Red Hammer and Toxic Guard need the research centre. The Gun Works needs the factory, the Guards House the research centre.
 - **Placing:** the plate, the building and the track it would get follow the mouse. The panel shows the price of building and
   track, the total, and how many routes to the HQ it would have. Green signs stand where a plate can snap on.
   Where it cannot come, the building and the edge of its plate show in red, with the reason in the panel and
@@ -29,6 +30,10 @@ the HQ truck, a T-34, a Mosin squad and a harvester. Unfold the HQ; the menu ope
 - **Prices:** track and gun cars cost Radixite and metal.
 - **Repair:** a cut shows as red track with its price. One click pays, and the track is repaired.
 - **Sell** an empty plate with the usual sell mode. The HQ cannot pack up any more: the rails start there.
+- **Gun cars and carts** go into the queue of the HQ like units (`ShieldRailCarQueue`): Shift queues five, a right click holds
+  and then cancels, they are paid while they are built, 15 s each (`PlayerCarBuildSeconds`). They can be queued
+  without the resources for them: the queue waits until there are some. A finished car waits until the one
+  before it has left the hall. Queued cars count for the limit; when track is lost and a finished car has no room, it is refunded.
 - **Gun cars:** select one and right click; it drives along the track to the nearest point.
 - **Drop-off cart** (Rail tab) and **crane yard** (Buildings tab): see `../Units/ShieldRailDropOff.md`. An order moves the stop of the cart.
 - **Bucket wheel cart** (Rail tab): see `../Units/ShieldRailHarvestCart.md`. An order chooses where it digs or parks.
