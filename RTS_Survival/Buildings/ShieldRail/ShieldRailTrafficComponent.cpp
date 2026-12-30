@@ -18,6 +18,7 @@
 #include "ShieldRailSettings.h"
 #include "ShieldRailShed.h"
 #include "ShieldRailSpur.h"
+#include "SupplyLine/ShieldRailSupplyRun.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogShieldRailTraffic, Log, All);
@@ -189,6 +190,10 @@ TArray<FShieldRailObstacle> UShieldRailTrafficComponent::GetTrainTracks() const
 		if (Platform != nullptr && IsValid(Building) && Building->GetIsStanding())
 		{
 			Areas.Append(ShieldRailTrainRightOfWay::GetExitsKeptFree(State.GetNetwork(), Platform->Region));
+			if (Platform->Region.bHasSupplyLine)
+			{
+				Areas.Append(ShieldRailSpur::GetAllKeptFree(Platform->Region));
+			}
 		}
 	}
 	return Areas;
@@ -1231,7 +1236,8 @@ void UShieldRailTrafficComponent::KeepDistance(const double Seconds)
 			Driver.Car->SetIsHeld(true);
 			continue;
 		}
-		if (GetMustLetIn(Driver) || GetMustWaitForDoor(Driver))
+		Driver.bIsHeldBySupplyTrain = GetMustWaitForSupplyTrain(Driver);
+		if (Driver.bIsHeldBySupplyTrain || GetMustLetIn(Driver) || GetMustWaitForDoor(Driver))
 		{
 			Driver.Car->SetIsHeld(true);
 			continue;
@@ -1437,7 +1443,63 @@ void UShieldRailTrafficComponent::HoldTrain() const
 		bMustLetIn |= Driver.bMakesWayForTrain && M_TrainPresence.GetIsThere() &&
 			ShieldRailMeetings::GetMustLetIn(TrainMover, Cars.Last().Mover);
 	}
-	Train->SetRoomAhead(bMustLetIn ? 0.0 : ShieldRailTrainRightOfWay::GetRoomAhead(M_TrainPresence, Cars));
+	Train->SetRoomAhead(bMustLetIn ? 0.0 : FMath::Min(
+		ShieldRailTrainRightOfWay::GetRoomAhead(M_TrainPresence, Cars), GetTrainRoomToSupplyTrain()));
+}
+
+void UShieldRailTrafficComponent::SetHeldCrossings(const UObject* SupplyTrain, const TArray<FVector2D>& Crossings)
+{
+	if (Crossings.IsEmpty())
+	{
+		M_HeldCrossings.Remove(SupplyTrain);
+		return;
+	}
+	M_HeldCrossings.Add(SupplyTrain, Crossings);
+}
+
+bool UShieldRailTrafficComponent::GetIsCrossingTaken(const FVector2D& Crossing) const
+{
+	const bool bIsTakenByCar = M_Drivers.ContainsByPredicate([this, &Crossing](const FShieldRailDriver& Driver)
+	{
+		return IsValid(Driver.Car) && not GetIsInHall(Driver) &&
+			ShieldRailSupplyCrossing::GetIsTakenBy(MakeMover(Driver), Crossing, Driver.Car->GetSpeed());
+	});
+	const TOptional<double> TrainRoom = ShieldRailSupplyCrossing::GetTrainRoom(M_TrainPresence, Crossing);
+	return bIsTakenByCar ||
+		(TrainRoom.IsSet() && TrainRoom.GetValue() < ShieldRailSupplyCrossing::RoomForArmouredTrain);
+}
+
+bool UShieldRailTrafficComponent::GetMustWaitForSupplyTrain(const FShieldRailDriver& Driver) const
+{
+	if (M_HeldCrossings.IsEmpty())
+	{
+		return false;
+	}
+	const FShieldRailMover Mover = MakeMover(Driver);
+	for (const TPair<TWeakObjectPtr<const UObject>, TArray<FVector2D>>& Held : M_HeldCrossings)
+	{
+		for (const FVector2D& Crossing : Held.Value)
+		{
+			if (ShieldRailSupplyCrossing::GetMustHold(Mover, Crossing, Driver.Car->GetSpeed()))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+double UShieldRailTrafficComponent::GetTrainRoomToSupplyTrain() const
+{
+	double Room = UE_DOUBLE_BIG_NUMBER;
+	for (const TPair<TWeakObjectPtr<const UObject>, TArray<FVector2D>>& Held : M_HeldCrossings)
+	{
+		for (const FVector2D& Crossing : Held.Value)
+		{
+			Room = FMath::Min(Room, ShieldRailSupplyCrossing::GetTrainRoom(M_TrainPresence, Crossing).Get(Room));
+		}
+	}
+	return Room;
 }
 
 void UShieldRailTrafficComponent::HoldBehind(FShieldRailDriver& Driver, FShieldRailDriver& Other, const double Seconds)
@@ -1457,7 +1519,7 @@ void UShieldRailTrafficComponent::HoldBehind(FShieldRailDriver& Driver, FShieldR
 	// One that made way for the train goes on as soon as that is by.
 	const bool bIsBeingSolved = Driver.bIsWaiting || Other.bIsWaiting || bGoesAside || GetIsWaitedFor(Other);
 	// Its train seconds run down slowly, so that this does not end the moment the train is by.
-	const bool bIsKeptByTrain = Other.bIsHeldByTrain || Other.bMakesWayForTrain || Other.TrainSeconds > 0.0;
+	const bool bIsKeptByTrain = Other.bIsHeldByTrain || Other.bIsHeldBySupplyTrain || Other.bMakesWayForTrain || Other.TrainSeconds > 0.0;
 	const double Patience = bIsKeptByTrain ? HeldWhileTrainPasses
 		: Other.bIsBusy ? HeldWhileBusy
 		: bIsBeingSolved ? HeldWhileOthersWait : HeldBeforePassing;

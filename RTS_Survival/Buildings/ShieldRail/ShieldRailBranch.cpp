@@ -5,6 +5,7 @@
 #include "ShieldRailJunctions.h"
 #include "ShieldRailNetwork.h"
 #include "ShieldRailPaths.h"
+#include "SupplyLine/ShieldRailSupplyRoute.h"
 
 namespace ShieldRailBranchPrivate
 {
@@ -102,6 +103,8 @@ EShieldRailRefusal ShieldRailBranches::Lay(
 	FShieldRailNewTrack NewTrack;
 	NewTrack.Source = Branch.Source;
 	NewTrack.EndJoin = Meeting.Join;
+	// A supply line that ends there stays when the loop and this branch are laid anew.
+	NewTrack.StartJoin = ShieldRailSupplyRoute::FindOpenEnd(InOutNetwork, Branch.InnerEnd);
 	FShieldRailNetwork Changed = InOutNetwork;
 	int32 TrackId = INDEX_NONE;
 	const EShieldRailRefusal Refusal = Changed.AddTrack(Curve, NewTrack, TrackId);

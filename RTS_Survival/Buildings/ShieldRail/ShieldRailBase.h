@@ -204,9 +204,14 @@ private:
 	TSharedPtr<FShieldRailGround> M_Ground;
 	// As it was at the last BeginPlanning, without the platforms.
 	FShieldRailTerrain M_Terrain;
+	TArray<TWeakObjectPtr<const AActor>> M_IgnoredActors;
+	mutable TSharedPtr<const FShieldRailWholeMap> M_WholeMap;
+	mutable double M_WholeMapTime = 0.0;
 
 	bool bM_IsPlanShown = false;
 
+	/** @return How far the map goes and what stands on it; null on a map without fog of war. */
+	TSharedPtr<const FShieldRailWholeMap> GetWholeMap() const;
 	bool GetIsValidTrackActor() const;
 	bool GetIsValidPlateActor() const;
 	void SpawnViews();

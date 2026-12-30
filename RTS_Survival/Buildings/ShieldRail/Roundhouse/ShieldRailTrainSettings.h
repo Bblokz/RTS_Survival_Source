@@ -34,6 +34,10 @@ struct FShieldRailWagonDesign
 	UPROPERTY(Config, EditAnywhere, Category = "Wagon")
 	TSoftObjectPtr<UMaterialInterface> TurretPaint;
 
+	// For a gun whose stand is part of its own vehicle and hidden in its Blueprint; without it the gun floats above the roof.
+	UPROPERTY(Config, EditAnywhere, Category = "Wagon")
+	bool bShowGunStand = false;
+
 	// One turret on each, in the axes of the hull.
 	UPROPERTY(Config, EditAnywhere, Category = "Wagon")
 	TArray<FVector> Mounts;

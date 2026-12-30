@@ -15,9 +15,10 @@ public:
 	void Add(const TArray<FShieldRailObstacle>& Obstacles, double Clearance);
 	/**
 	 * @brief Adds track that is there already, so that a detour does not run into it.
-	 * Track that the wanted curve crosses anyway is left out, and so is what lies near its ends, where it may join.
+	 * What lies near the ends of the wanted curve is left out, because it may join there.
+	 * @param bWithCrossed Whether track that the wanted curve crosses is in the way too.
 	 */
-	void AddTrack(const FShieldRailNetwork& Network, const FShieldRailCurve& Wanted);
+	void AddTrack(const FShieldRailNetwork& Network, const FShieldRailCurve& Wanted, bool bWithCrossed = false);
 
 	bool GetIsFree(const FVector2D& Point) const;
 	/** @return How much more room there is at a point than needed; negative when it is not free. Never more than a bucket. */

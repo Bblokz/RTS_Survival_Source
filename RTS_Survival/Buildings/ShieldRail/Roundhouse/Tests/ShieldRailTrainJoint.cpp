@@ -229,23 +229,26 @@ bool UShieldRailTrainTestSubsystem::BuyCarsAndBays()
 			return false;
 		}
 	}
-	// One at a time: each comes out of the same hall.
+	// All at once: they wait in the queue of the HQ.
+	const bool bIsMissing = Traffic->GetGunCarCount() == 0 || ShellCarts->GetCartCount() == 0 ||
+		not IsValid(Base->GetCarts()) || Base->GetCarts()->GetCartCount() == 0;
+	if (bIsMissing && not Trainer->GetIsQueueEmpty())
+	{
+		return false;
+	}
 	if (Traffic->GetGunCarCount() == 0)
 	{
 		ClickMenu(Trainer, EBuildingExpansionType::BTX_RusRailGunCar50MM);
-		return false;
 	}
 	if (ShellCarts->GetCartCount() == 0)
 	{
 		ClickMenu(Trainer, EBuildingExpansionType::BTX_RusRailShellCart);
-		return false;
 	}
 	if (not IsValid(Base->GetCarts()) || Base->GetCarts()->GetCartCount() == 0)
 	{
 		ClickMenu(Trainer, EBuildingExpansionType::BTX_RusRailDropCart);
-		return false;
 	}
-	return true;
+	return not bIsMissing;
 }
 
 bool UShieldRailTrainTestSubsystem::StartEverything()

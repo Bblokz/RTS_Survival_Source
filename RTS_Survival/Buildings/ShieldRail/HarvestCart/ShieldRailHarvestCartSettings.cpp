@@ -26,8 +26,8 @@ UShieldRailHarvestCartSettings::UShieldRailHarvestCartSettings()
 	Car.Chassis = GetOwnMesh(TEXT("SM_RailWheel_Body"));
 	// The small gun of the drop-off cart, on the roof of the machine house.
 	Car.Turret = TSoftClassPtr<AStandaloneTurret>(FSoftObjectPath(
-		TEXT("/Game/RTS_Survival/Blueprints/Turrets/StandaloneTurrets/RusAutoTurret/"
-			"BP_StandaloneTurret_RusAuto.BP_StandaloneTurret_RusAuto_C")));
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/Turrets/"
+			"BP_ShieldRail_Turret_Auto.BP_ShieldRail_Turret_Auto_C")));
 	Car.TurretScale = 0.24f;
 	Car.TurretOffset = FVector(-95.0, 55.0, 392.0);
 	Car.Speed = 1000.f;

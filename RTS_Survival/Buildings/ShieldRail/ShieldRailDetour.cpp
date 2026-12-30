@@ -625,7 +625,8 @@ void FShieldRailClearances::Add(const TArray<FShieldRailObstacle>& Obstacles, co
 	}
 }
 
-void FShieldRailClearances::AddTrack(const FShieldRailNetwork& Network, const FShieldRailCurve& Wanted)
+void FShieldRailClearances::AddTrack(
+	const FShieldRailNetwork& Network, const FShieldRailCurve& Wanted, const bool bWithCrossed)
 {
 	constexpr double PieceLength = 400.0;
 	constexpr double JoinReach = 2.0 * ShieldRailKit::SmallestRadius;
@@ -634,7 +635,7 @@ void FShieldRailClearances::AddTrack(const FShieldRailNetwork& Network, const FS
 	TArray<FShieldRailObstacle> Pieces;
 	for (const FShieldRailStretch& Stretch : Network.GetStretches())
 	{
-		if (not FShieldRailCurve::GetCrossings(Wanted, Stretch.Curve).IsEmpty())
+		if (not bWithCrossed && not FShieldRailCurve::GetCrossings(Wanted, Stretch.Curve).IsEmpty())
 		{
 			continue;
 		}

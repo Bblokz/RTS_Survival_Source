@@ -279,6 +279,9 @@ FShieldRailPurchase FShieldRailBaseState::PlanRegion(
 	Purchase.Refusal = Report->bIsLinkedToHQ
 		                   ? EShieldRailRefusal::None
 		                   : ShieldRailBaseStatePrivate::GetRefusal(*Report);
+	Purchase.Refusal = Purchase.GetIsAllowed() && Result.RegionsWithoutSupplyLine.Contains(Platform.Region.Id)
+		                   ? EShieldRailRefusal::NoSupplyLine
+		                   : Purchase.Refusal;
 	// A loop that gives way to the new platform can squeeze a junction that was fine.
 	const bool bSpoilsJunction = Purchase.Refusal == EShieldRailRefusal::None &&
 		ShieldRailBaseStatePrivate::GetBadJunctionCount(Purchase.Network) >
@@ -490,6 +493,15 @@ void FShieldRailBaseState::SetNetwork(const FShieldRailNetwork& Network)
 			M_TrackQueue.AddUnique(Track.Id);
 		}
 	}
+	// It is long, and the base needs its own track first.
+	M_TrackQueue.StableSort([this](const int32 Left, const int32 Right)
+	{
+		const auto GetIsSupply = [this](const int32 TrackId)
+		{
+			return M_Network.FindTrack(TrackId)->Source == EShieldRailTrackSource::Supply;
+		};
+		return not GetIsSupply(Left) && GetIsSupply(Right);
+	});
 	for (auto It = M_Damage.CreateIterator(); It; ++It)
 	{
 		const FShieldRailTrack* Track = M_Network.FindTrack(It.Key().TrackId);
@@ -758,7 +770,8 @@ double FShieldRailBaseState::GetBuiltTrackLength() const
 	TArray<int32> BuiltTracks;
 	for (const FShieldRailTrack& Track : M_Network.GetTracks())
 	{
-		if (Track.bIsBuilt)
+		// No car of the base drives on the supply line.
+		if (Track.bIsBuilt && Track.Source != EShieldRailTrackSource::Supply)
 		{
 			BuiltTracks.Add(Track.Id);
 		}

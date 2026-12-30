@@ -55,7 +55,7 @@ namespace ShieldRailTrainRoutesPrivate
 		bool GetMayUse(const FShieldRailStretch& Stretch) const
 		{
 			const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
-			if (Track == nullptr || not Track->bIsBuilt)
+			if (Track == nullptr || not Track->bIsBuilt || Track->Source == EShieldRailTrackSource::Supply)
 			{
 				return false;
 			}

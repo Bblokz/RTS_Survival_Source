@@ -99,6 +99,25 @@ Each of these does nothing for a side without rails.
 | `FRTS_AOE` | Tells track about explosions. |
 | `RTSNetRuntimeActorKinds` and records, `RTSStartupAssets`, `WorldBuilderCoopDirector` | Co-op. Protocol 29. |
 
+## Look (2026-12-29)
+
+- Gun cars, crane car and crane boom: master `M_ShieldRail_CarDeck` with the set `T_ShieldRail_CarSteel_BC/_N/_ORM/_Wear` (6 x 6 m, 2048; in
+  `Roundhouse/Materials`). Shield camouflage with the blots of the wagons on riveted plates. The deck is worn to bare steel where the crew walks and round
+  the turret; where that is, is set in the instances (`RingX`, `RingR`, `WalkX`, `WalkY` in cm of the car): `MI_ShieldRail_GunCarDeck`,
+  `MI_ShieldRail_CraneCarDeck`; `MI_ShieldRail_CarSteel` (boom) has no worn deck. The text of the node is `_AssetSource/ShieldRail/Look/units/decks.hlsl`.
+  Slot names are still those of the kit; to go back, put `MI_ShieldRail_Steel` in the slot of that name.
+- Turrets: `BP_ShieldRail_Turret_Ball50`, `_Auto`, `_Ball100` in `ShieldRail/Turrets`, children of the ordinary Soviet standalone turrets
+  (`BP_StandaloneTurret_RusBall_50MM`, `_RusAuto`, `_RusBall`): weapon, stats and logic are inherited, only mesh and materials are their own. Also on the
+  crane car, the drop-off cart and the wheel cart. Never paint the shared turrets for this faction: the ordinary Soviet walls use them.
+- Their meshes `SK_ShieldRail_BallTurret` and `SK_ShieldRail_AutoTurret` are copies of the shared ones with a first UV set of their own (the shared one overlaps,
+  nothing can be baked on it). Skeleton, physics and animation are the shared assets. If a shared mesh changes its shape, make the copy again.
+- Hazard edges, wood, lamps and team colour are those of the track kit: see `ShieldRailTrackKit.md`, section Look.
+- Build again (`_AssetSource/ShieldRail/Look/units/`, Unreal through `run_locked.py ue`): `carsteel.py`, then `STEPS=decks apply_guns.sh`, also after
+  `ue_import_kit.py` has made the cars again. Turrets: `bake.py -- do=unfold names=BallTurret,AutoTurret`, the same with `do=bake size=2048`, then
+  `STEPS=again,meshes apply_guns.sh` (new pictures, new UVs, new deck text; it checks every triangle against the shared mesh). Writing a skeletal mesh needs a
+  whole editor (`ue_edit.sh`): in a commandlet the engine stops.
+- `WorldVariation` stays off: the cars move, and the pattern would swim over them.
+
 ## Known limits
 
 - The refinery often finds no place on rails (SK_Domruine, SK_Greenhouse, SK_Wrack): the ore is too far from the HQ for

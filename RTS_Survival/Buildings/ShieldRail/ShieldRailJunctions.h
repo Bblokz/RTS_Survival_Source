@@ -26,6 +26,8 @@ struct FShieldRailArm
 	// Where the arm ends; none when that is too far away to matter.
 	int32 FarNodeId = INDEX_NONE;
 	FShieldRailStretchEnd FarEnd;
+	// Goes straight over the other track here and nowhere else: a supply line, or a passing track at a plain crossing.
+	bool bOnlyCrosses = false;
 };
 
 /** @brief A way through a junction: straight on, or over a bend that leaves both arms at the same distance. */
@@ -63,6 +65,18 @@ struct FShieldRailJunction
 	int32 FindArm(const FShieldRailStretchEnd& End) const;
 };
 
+/** @brief A passing track that goes straight over an arm of a junction, so near that the junction has to draw it. */
+struct FShieldRailCrossingOver
+{
+	int32 NodeId = INDEX_NONE;
+	// The arm of the junction that it crosses, and where along that arm.
+	int32 ArmIndex = INDEX_NONE;
+	double ArmDistance = 0.0;
+	// Both ways along the passing track, seen from the crossing, and how much of each the junction draws.
+	TArray<FShieldRailArm> PassingArms;
+	TArray<double> Reaches;
+};
+
 /** @brief A spot where a new track can end on the network. */
 struct FShieldRailJoinSpot
 {
@@ -88,6 +102,12 @@ public:
 	const TArray<FShieldRailStretchEnd>& GetEnds(int32 NodeId) const;
 	/** @return Per arm how far the junction decides where sleepers go; never overlaps the junction at the far end. */
 	TArray<double> GetSleeperZones(const FShieldRailJunction& Junction) const;
+	/** @return The plain crossings that a junction draws together with its own bends. */
+	TArray<FShieldRailCrossingOver> GetCrossingsOver(const FShieldRailJunction& Junction) const;
+	/** @return Whether a node is a plain crossing that a junction near it draws; it has no pieces of its own then. */
+	bool GetIsDrawnByOther(int32 NodeId) const;
+	/** @return Whether a passing track goes straight over other track at a node. */
+	bool GetIsPlainCrossing(int32 NodeId) const;
 
 	/**
 	 * @brief Where on a stretch another track can join without getting in the way of the junctions at its ends.
@@ -120,8 +140,15 @@ private:
 	// Without the bends that leave no room for what the far end cannot do without.
 	mutable FJunctionMap M_WithLikelyBends;
 	mutable FJunctionMap M_Solved;
+	mutable TMap<int32, bool> M_PlainCrossings;
+	mutable TMap<int32, int32> M_CrossingOwners;
 
 	bool GetIsJoint(int32 NodeId) const;
+	/** @return The end where track runs straight on over a joint or a plain crossing; unset at any other node. */
+	TOptional<FShieldRailStretchEnd> FindStraightOn(int32 NodeId, const FShieldRailStretchEnd& Arrival) const;
+	/** @return The junction that draws a plain crossing: the nearest one along the track that is crossed; none when all are far. */
+	int32 FindCrossingOwner(int32 NodeId) const;
+	bool GetIsSupply(int32 StretchId) const;
 	FShieldRailArm MakeArm(int32 NodeId, const FShieldRailStretchEnd& End) const;
 	const FShieldRailJunction* FindWithAllBends(int32 NodeId) const;
 	const FShieldRailJunction* FindWithLikelyBends(int32 NodeId) const;

@@ -42,6 +42,18 @@ namespace ShieldRailTrainPrivate
 	constexpr double LongestHold = 30.0;
 	constexpr double HeldRoom = 60.0;
 	constexpr double SecondsBeforeNextTryHome = 25.0;
+
+	/** @brief The stand of the gun is hidden in its Blueprint, because the vehicle it was made for has one of its own. */
+	void ShowStand(const ACPPTurretsMaster& Turret)
+	{
+		TArray<UStaticMeshComponent*> Parts;
+		Turret.GetComponents<UStaticMeshComponent>(Parts);
+		for (UStaticMeshComponent* Part : Parts)
+		{
+			Part->SetHiddenInGame(false);
+			Part->SetVisibility(true);
+		}
+	}
 }
 
 AShieldRailTrain::AShieldRailTrain(const FObjectInitializer& ObjectInitializer)
@@ -219,6 +231,10 @@ void AShieldRailTrain::AddTurrets(FShieldRailTrainWagon& Wagon)
 			}
 			// Does nothing without a paint.
 			Turret->ApplyMaterialToAllMeshComponents(Paint);
+			if (Design.bShowGunStand)
+			{
+				ShieldRailTrainPrivate::ShowStand(*Turret);
+			}
 			Turret->DisableTurret();
 		}
 	}

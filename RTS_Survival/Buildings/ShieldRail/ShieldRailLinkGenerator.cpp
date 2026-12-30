@@ -10,6 +10,7 @@
 #include "ShieldRailJunctions.h"
 #include "ShieldRailLoopOutline.h"
 #include "ShieldRailPaths.h"
+#include "SupplyLine/ShieldRailSupplyRoute.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogShieldRailLinks, Log, All);
 
@@ -684,8 +685,14 @@ namespace ShieldRailLinkGeneratorPrivate
 	{
 		const double Length = Curve.GetLength();
 		const double From = bM_StartsOnPlatform ? 0.0 : JoinedEndLength;
-		return M_Network.GetStretches().ContainsByPredicate([&Curve, From, Length](const FShieldRailStretch& Stretch)
+		return M_Network.GetStretches().ContainsByPredicate([this, &Curve, From, Length](const FShieldRailStretch& Stretch)
 		{
+			const FShieldRailTrack* Track = M_Network.FindTrack(Stretch.TrackId);
+			if (Track != nullptr && Track->Source == EShieldRailTrackSource::Supply)
+			{
+				// A supply line cuts the map in two; links may go straight over it.
+				return false;
+			}
 			return FShieldRailCurve::GetCrossings(Curve, Stretch.Curve).ContainsByPredicate(
 				[From, Length](const FShieldRailCurveCrossing& Crossing)
 				{
@@ -817,7 +824,10 @@ namespace ShieldRailLinkGeneratorPrivate
 		}
 		FShieldRailNewTrack NewTrack;
 		NewTrack.Source = EShieldRailTrackSource::Link;
-		NewTrack.StartJoin = Exit.Join;
+		// A supply line may wait there for its link already.
+		NewTrack.StartJoin = bIsSpur && not Exit.Join.GetIsJoined()
+			                     ? ShieldRailSupplyRoute::FindOpenEnd(M_Network, OutRoute.Curve.GetPoint(0.0))
+			                     : Exit.Join;
 		NewTrack.EndJoin = Approach.Join;
 		OutRoute.Join = Approach.Join;
 		OutRoute.LengthOnPlatform = Exit.LengthOnPlatform;

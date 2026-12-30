@@ -54,6 +54,7 @@ UShieldRailTrainSettings::UShieldRailTrainSettings()
 	Motor.TurretPaint = GetPaint(TEXT("MI_ShieldTrain_GunMotor"));
 	Rocket = MakeDesign(TEXT("Rocket"), TEXT("GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BM13/Rus_EmbTurret_BM13"),
 	                    {FVector(0.0, 0.0, 312.0)});
+	Rocket.TurretPaint = GetPaint(TEXT("MI_ShieldTrain_GunRocket"));
 	Flak = MakeDesign(TEXT("Flak"), TEXT("Turrets/Russian/Medium/T34Turrets/T34AA/Rus_Turret_T34AA"),
 	                  {FVector(200.0, 0.0, 210.0), FVector(-200.0, 0.0, 210.0)});
 	Flak.TurretPaint = GetPaint(TEXT("MI_ShieldTrain_GunFlak"));
@@ -62,6 +63,7 @@ UShieldRailTrainSettings::UShieldRailTrainSettings()
 	                   {FVector(0.0, 0.0, 372.0)});
 	Troop.Health = 2000.f;
 	Troop.TurretPaint = GetPaint(TEXT("MI_ShieldTrain_GunTroop"));
+	Troop.bShowGunStand = true;
 }
 
 const FShieldRailWagonDesign& UShieldRailTrainSettings::GetDesign(const EShieldRailWagonKind Kind) const

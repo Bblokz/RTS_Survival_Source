@@ -9,6 +9,7 @@
 #include "ShieldRailSettings.generated.h"
 
 enum class EBuildingExpansionType : uint8;
+enum class ETankSubtype : uint8;
 class ACPPTurretsMaster;
 class UDataTable;
 class UMaterialInterface;
@@ -107,6 +108,13 @@ public:
 	// Pictures and texts of what a player of this side can buy, with the rows of DT_TrainingOptions.
 	UPROPERTY(Config, EditAnywhere, Category = "Assets")
 	TSoftObjectPtr<UDataTable> MenuTexts;
+
+	// Pictures and texts of the rail buildings for the panel of a selected building, with the rows of DT_Items.
+	UPROPERTY(Config, EditAnywhere, Category = "Assets")
+	TSoftObjectPtr<UDataTable> BuildingItems;
+
+	// Vehicles the menus sell that the shared spawner may not list; added for the match when it does not.
+	TMap<ETankSubtype, TSoftClassPtr<AActor>> ExtraVehicles;
 
 	// Metres of new track that come free with a building; attaching to the base then costs little or nothing extra.
 	UPROPERTY(Config, EditAnywhere, Category = "Buying", meta = (ClampMin = "0"))
@@ -232,6 +240,10 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Cars", meta = (ClampMin = "0"))
 	float GunCarBuildSeconds = 25.f;
+
+	// For a player, per gun car or cart in the queue of the HQ; the AI has GunCarBuildSeconds.
+	UPROPERTY(Config, EditAnywhere, Category = "Cars", meta = (ClampMin = "3"))
+	float PlayerCarBuildSeconds = 15.f;
 
 	// For the AI. Unreviewed.
 	UPROPERTY(Config, EditAnywhere, Category = "Buying", meta = (ClampMin = "0"))

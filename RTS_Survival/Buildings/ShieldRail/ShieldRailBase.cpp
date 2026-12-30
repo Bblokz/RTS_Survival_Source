@@ -19,7 +19,9 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+#include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "ShieldRailBuildings.h"
 #include "ShieldRailGround.h"
@@ -36,6 +38,7 @@
 #include "ShieldRailNetPart.h"
 #include "ShieldRailTrackActor.h"
 #include "ShieldRailTrafficComponent.h"
+#include "SupplyLine/ShieldRailSupplyTrain.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogShieldRailBase, Log, All);
 
@@ -235,6 +238,8 @@ void AShieldRailBase::BeginPlanning(
 	Query.Height = HQ->TopHeight;
 	Query.IgnoredActors = IgnoredActors;
 	M_Terrain.BlockedAreas = ExtraBlockedAreas;
+	M_IgnoredActors.Reset();
+	Algo::Transform(IgnoredActors, M_IgnoredActors, [](const AActor* Actor) { return MakeWeakObjectPtr(Actor); });
 	ShieldRailObstacles::AddFromWorld(*GetWorld(), Query, M_Terrain);
 }
 
@@ -329,8 +334,52 @@ FShieldRailBuildingPlan AShieldRailBase::PlanBuilding(
 	Plan.Site = FTransform(FRotator(0.0, ActorYawDegrees, 0.0),
 	                       FVector(ActorLocation, Platform.TopHeight
 	                               - (Building.bIsOriginOnPlate ? 0.0 : ShieldRailBasePrivate::PlateTop)));
-	Plan.Purchase = M_State.PlanRegion(Platform, M_Terrain, Options);
+	FShieldRailTerrain Terrain = M_Terrain;
+	if (Building.GetHasSupplyLine())
+	{
+		Terrain.WholeMap = GetWholeMap();
+	}
+	Plan.Purchase = M_State.PlanRegion(Platform, Terrain, Options);
 	return Plan;
+}
+
+TSharedPtr<const FShieldRailWholeMap> AShieldRailBase::GetWholeMap() const
+{
+	// Previews plan while the mouse moves, and this looks at everything on the map.
+	constexpr double KeptSeconds = 5.0;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (M_WholeMap.IsValid() && Now - M_WholeMapTime < KeptSeconds)
+	{
+		return M_WholeMap;
+	}
+	const AFowManager* FowManager = FRTS_Statics::GetFowManager(this);
+	const FShieldRailPlatform* HQ = M_State.FindHQ();
+	if (HQ == nullptr || not IsValid(FowManager) || FowManager->GetMapExtent() <= 0.f)
+	{
+		return nullptr;
+	}
+	const double StartTime = FPlatformTime::Seconds();
+	const TSharedRef<FShieldRailWholeMap> Map = MakeShared<FShieldRailWholeMap>();
+	const FVector2D Centre(FowManager->GetActorLocation());
+	const FVector2D Half(FowManager->GetMapExtent());
+	Map->PlayArea = FBox2D(Centre - Half, Centre + Half);
+	FShieldRailObstacleQuery Query;
+	Query.Regions = M_State.GetRegions();
+	Query.Area = Map->PlayArea;
+	Query.Height = HQ->TopHeight;
+	for (const TWeakObjectPtr<const AActor>& Actor : M_IgnoredActors)
+	{
+		Query.IgnoredActors.Add(Actor.Get());
+	}
+	FShieldRailTerrain Terrain;
+	Terrain.GroundHeight = M_Terrain.GroundHeight;
+	ShieldRailObstacles::AddFromWorld(*GetWorld(), Query, Terrain);
+	Map->BlockedAreas = MoveTemp(Terrain.BlockedAreas);
+	UE_LOG(LogShieldRailBase, Verbose, TEXT("SHIELD_RAIL_WHOLE_MAP metres=%.0f obstacles=%d ms=%.1f"),
+	       Half.X / 50.0, Map->BlockedAreas.Num(), (FPlatformTime::Seconds() - StartTime) * 1000.0);
+	M_WholeMap = Map;
+	M_WholeMapTime = Now;
+	return M_WholeMap;
 }
 
 bool AShieldRailBase::CommitPlate(const FShieldRailBuildingPlan& Plan)
@@ -387,6 +436,10 @@ bool AShieldRailBase::CommitBuilding(const FShieldRailBuildingPlan& Plan, AActor
 	if (Design != nullptr && Design->GetHasOwnAmmoCar())
 	{
 		UShieldRailAmmoComponent::FindOrAdd(Building, *this, RegionId);
+	}
+	if (Design != nullptr && Design->GetHasSupplyLine())
+	{
+		(void)AShieldRailSupplyTrain::FindOrSpawn(*this, RegionId);
 	}
 	if (Plan.Type == EBuildingExpansionType::BTX_RusRailCraneYard)
 	{

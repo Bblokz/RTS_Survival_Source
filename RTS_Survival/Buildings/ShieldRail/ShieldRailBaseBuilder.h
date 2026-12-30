@@ -28,6 +28,8 @@ struct FShieldRailBaseResult
 	TArray<FShieldRailRegionReport> Regions;
 	// How many ways the island of the route choice could be linked; zero when it needs no link.
 	int32 RouteCount = 0;
+	// Regions that should have track from the edge of the map and got none.
+	TArray<int32> RegionsWithoutSupplyLine;
 
 	double GetNewTrackLength() const;
 	const FShieldRailRegionReport* FindRegion(int32 RegionId) const;

@@ -137,6 +137,13 @@ public:
 	TArray<FShieldRailStretchEnd> GetEndsAtNode(int32 NodeId) const;
 	/** @return The yaw at which a stretch leaves the node at one of its ends. */
 	double GetOutwardYaw(const FShieldRailStretchEnd& End) const;
+	/**
+	 * @brief Whether a passing track goes straight over another track at a node. No car can turn there from one to the
+	 * other, so it takes no room and may lie in the middle of the bends of a junction.
+	 * @param Ends All stretch ends at the node.
+	 */
+	bool GetIsPlainCrossing(const TArray<FShieldRailStretchEnd>& Ends) const;
+	bool GetIsPassing(int32 StretchId) const;
 	/** @return Height of the track where a join is; the fallback for a free end. */
 	double GetJoinHeight(const FShieldRailJoin& Join, double Fallback) const;
 
@@ -232,6 +239,18 @@ private:
 		int32& OutTrackId);
 	void CleanNode(int32 NodeId);
 	void RemoveNode(int32 NodeId);
+	/**
+	 * @brief Every node of a stretch as routes see it. The passing track of a plain crossing gets a node of its own there,
+	 * because nobody can turn onto it.
+	 */
+	struct FRouteEnds
+	{
+		int32 StretchIndex = INDEX_NONE;
+		int32 StartNodeId = INDEX_NONE;
+		int32 EndNodeId = INDEX_NONE;
+	};
+	/** @return The ends of all stretches that routes may use; a node made for a passing track has a negative id. */
+	TArray<FRouteEnds> GetRouteEnds(EShieldRailCutRule CutRule) const;
 	/** @return Whether a cut on the stretch stops cars. */
 	bool GetIsStretchClosed(const FShieldRailStretch& Stretch) const;
 	bool GetIsAnyNodeInRegion(const TArray<int32>& SortedNodeIds, int32 RegionId) const;

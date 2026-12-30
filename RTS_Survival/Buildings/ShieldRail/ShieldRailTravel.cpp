@@ -42,7 +42,7 @@ namespace ShieldRailTravelPrivate
 	bool GetIsBuilt(const FShieldRailNetwork& Network, const FShieldRailStretch& Stretch)
 	{
 		const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
-		return Track != nullptr && Track->bIsBuilt;
+		return Track != nullptr && Track->bIsBuilt && Track->Source != EShieldRailTrackSource::Supply;
 	}
 
 	bool GetIsOpen(const FShieldRailNetwork& Network, const FShieldRailStretch& Stretch, const double From, const double To)
@@ -151,8 +151,14 @@ namespace ShieldRailTravelPrivate
 			const FShieldRailStretch* Stretch = Network.FindStretch(Arrival.End.StretchId);
 			const int32 NodeId = Arrival.End.bAtStart ? Stretch->StartNodeId : Stretch->EndNodeId;
 			const double ArrivingYaw = Network.GetOutwardYaw(Arrival.End) + UE_DOUBLE_PI;
-			for (const FShieldRailStretchEnd& Exit : Network.GetEndsAtNode(NodeId))
+			const TArray<FShieldRailStretchEnd> Exits = Network.GetEndsAtNode(NodeId);
+			const bool bIsPlainCrossing = Network.GetIsPlainCrossing(Exits);
+			for (const FShieldRailStretchEnd& Exit : Exits)
 			{
+				if (bIsPlainCrossing && Network.GetIsPassing(Exit.StretchId) != Network.GetIsPassing(Arrival.End.StretchId))
+				{
+					continue;
+				}
 				const double Turn = FMath::RadiansToDegrees(FMath::Abs(
 					ShieldRailMath::WrapAngle(Network.GetOutwardYaw(Exit) - ArrivingYaw)));
 				const FShieldRailStretch* Next = Network.FindStretch(Exit.StretchId);
@@ -227,13 +233,44 @@ namespace ShieldRailTravelPrivate
 		}
 	}
 
-	/** Adds a part of a stretch, its last point included. */
-	void AddPart(const FShieldRailCurve& Curve, const double From, const double To, FShieldRailWay& InOutRoute)
+	/** @brief Legs that follow straight on over plain crossings, so that a bend at either end can take more than one of them. */
+	struct FRun
+	{
+		TArray<FLeg, TInlineAllocator<2>> Legs;
+
+		double GetLength() const
+		{
+			double Length = 0.0;
+			for (const FLeg& Leg : Legs)
+			{
+				Length += FMath::Abs(Leg.To - Leg.From);
+			}
+			return Length;
+		}
+
+		FVector GetLocation(const FShieldRailNetwork& Network, double Along) const
+		{
+			for (const FLeg& Leg : Legs)
+			{
+				const double Length = FMath::Abs(Leg.To - Leg.From);
+				if (Along <= Length || &Leg == &Legs.Last())
+				{
+					return Network.FindStretch(Leg.StretchId)->Curve.GetLocation(
+						Leg.From + (Leg.To < Leg.From ? -Along : Along));
+				}
+				Along -= Length;
+			}
+			return FVector::ZeroVector;
+		}
+	};
+
+	/** Adds a part of a run, its last point included. */
+	void AddPart(const FShieldRailNetwork& Network, const FRun& Run, const double From, const double To, FShieldRailWay& InOutRoute)
 	{
 		const int32 StepCount = FMath::Max(1, FMath::CeilToInt32(FMath::Abs(To - From) / PointSpacing));
 		for (int32 StepIndex = 0; StepIndex <= StepCount; ++StepIndex)
 		{
-			AddPoint(Curve.GetLocation(FMath::Lerp(From, To, static_cast<double>(StepIndex) / StepCount)), InOutRoute);
+			AddPoint(Run.GetLocation(Network, FMath::Lerp(From, To, static_cast<double>(StepIndex) / StepCount)), InOutRoute);
 		}
 	}
 
@@ -249,9 +286,11 @@ namespace ShieldRailTravelPrivate
 		}
 	}
 
-	/** @return How much of both legs the bend between them takes; zero when they run straight on. */
-	double GetBendLength(const FShieldRailNetwork& Network, const FLeg& Before, const FLeg& After)
+	/** @return How much of both runs the bend between them takes; zero when they run straight on. */
+	double GetBendLength(const FShieldRailNetwork& Network, const FRun& RunBefore, const FRun& RunAfter)
 	{
+		const FLeg& Before = RunBefore.Legs.Last();
+		const FLeg& After = RunAfter.Legs[0];
 		const FShieldRailStretch& First = *Network.FindStretch(Before.StretchId);
 		const FShieldRailStretch& Second = *Network.FindStretch(After.StretchId);
 		const double FirstYaw = First.Curve.GetYawAt(Before.To) + (Before.To < Before.From ? UE_DOUBLE_PI : 0.0);
@@ -259,7 +298,7 @@ namespace ShieldRailTravelPrivate
 		const double Turn = FMath::RadiansToDegrees(FMath::Abs(ShieldRailMath::WrapAngle(SecondYaw - FirstYaw)));
 		return Turn < SmallestBendDegrees
 			       ? 0.0
-			       : FMath::Min3(BendLength, FMath::Abs(Before.To - Before.From) * 0.5, FMath::Abs(After.To - After.From) * 0.5);
+			       : FMath::Min3(BendLength, RunBefore.GetLength() * 0.5, RunAfter.GetLength() * 0.5);
 	}
 
 	/** @return Whether a car drives back over the stretch it is on. */
@@ -269,28 +308,43 @@ namespace ShieldRailTravelPrivate
 			(Before.To > Before.From) != (After.To > After.From);
 	}
 
+	TArray<FRun> MakeRuns(const FShieldRailNetwork& Network, const TArray<FLeg>& Legs)
+	{
+		TArray<FRun> Runs;
+		for (const FLeg& Leg : Legs)
+		{
+			const FShieldRailStretch& Stretch = *Network.FindStretch(Leg.StretchId);
+			const int32 StartNodeId = Leg.To < Leg.From ? Stretch.EndNodeId : Stretch.StartNodeId;
+			const bool bRunsOn = not Runs.IsEmpty() && not GetTurnsBack(Runs.Last().Legs.Last(), Leg) &&
+				Network.GetIsPlainCrossing(Network.GetEndsAtNode(StartNodeId));
+			if (not bRunsOn)
+			{
+				Runs.AddDefaulted();
+			}
+			Runs.Last().Legs.Add(Leg);
+		}
+		return Runs;
+	}
+
 	void MakePoints(const FShieldRailNetwork& Network, const TArray<FLeg>& Legs, FShieldRailWay& OutRoute)
 	{
+		const TArray<FRun> Runs = MakeRuns(Network, Legs);
 		double TakenAtStart = 0.0;
-		for (int32 Index = 0; Index < Legs.Num(); ++Index)
+		for (int32 Index = 0; Index < Runs.Num(); ++Index)
 		{
-			const FLeg& Leg = Legs[Index];
-			const FShieldRailCurve& Curve = Network.FindStretch(Leg.StretchId)->Curve;
-			const double Forward = Leg.To < Leg.From ? -1.0 : 1.0;
-			const bool bIsLast = Index == Legs.Num() - 1;
-			const bool bTurnsBack = not bIsLast && GetTurnsBack(Leg, Legs[Index + 1]);
-			const double Bend = bIsLast || bTurnsBack ? 0.0 : GetBendLength(Network, Leg, Legs[Index + 1]);
-			AddPart(Curve, Leg.From + Forward * TakenAtStart, Leg.To - Forward * Bend, OutRoute);
+			const FRun& Run = Runs[Index];
+			const double Length = Run.GetLength();
+			const bool bIsLast = Index == Runs.Num() - 1;
+			const bool bTurnsBack = not bIsLast && GetTurnsBack(Run.Legs.Last(), Runs[Index + 1].Legs[0]);
+			const double Bend = bIsLast || bTurnsBack ? 0.0 : GetBendLength(Network, Run, Runs[Index + 1]);
+			AddPart(Network, Run, TakenAtStart, Length - Bend, OutRoute);
 			if (bTurnsBack)
 			{
 				OutRoute.Turns.Add(OutRoute.GetLength());
 			}
 			if (Bend > 0.0)
 			{
-				const FLeg& Next = Legs[Index + 1];
-				const double NextForward = Next.To < Next.From ? -1.0 : 1.0;
-				AddBend(Curve.GetLocation(Leg.To),
-				        Network.FindStretch(Next.StretchId)->Curve.GetLocation(Next.From + NextForward * Bend), OutRoute);
+				AddBend(Run.GetLocation(Network, Length), Runs[Index + 1].GetLocation(Network, Bend), OutRoute);
 			}
 			TakenAtStart = Bend;
 		}

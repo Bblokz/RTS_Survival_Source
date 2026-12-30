@@ -212,6 +212,39 @@ double FShieldRailNetwork::GetOutwardYaw(const FShieldRailStretchEnd& End) const
 		       : Stretch->Curve.GetYawAt(Stretch->Curve.GetLength()) + UE_DOUBLE_PI;
 }
 
+bool FShieldRailNetwork::GetIsPassing(const int32 StretchId) const
+{
+	const FShieldRailStretch* Stretch = FindStretch(StretchId);
+	const FShieldRailTrack* Track = Stretch == nullptr ? nullptr : FindTrack(Stretch->TrackId);
+	return Track != nullptr && Track->Source == EShieldRailTrackSource::Passing;
+}
+
+bool FShieldRailNetwork::GetIsPlainCrossing(const TArray<FShieldRailStretchEnd>& Ends) const
+{
+	constexpr double StraightOnDegrees = 2.0;
+	if (Ends.Num() != 4)
+	{
+		return false;
+	}
+	TArray<FShieldRailStretchEnd, TInlineAllocator<4>> Passing;
+	TArray<FShieldRailStretchEnd, TInlineAllocator<4>> Others;
+	for (const FShieldRailStretchEnd& End : Ends)
+	{
+		const FShieldRailTrack* Track = FindTrack(FindStretch(End.StretchId)->TrackId);
+		if (Track == nullptr || Track->Source == EShieldRailTrackSource::Supply)
+		{
+			return false;
+		}
+		(Track->Source == EShieldRailTrackSource::Passing ? Passing : Others).Add(End);
+	}
+	const auto GetRunsOn = [this](const TArray<FShieldRailStretchEnd, TInlineAllocator<4>>& Pair)
+	{
+		return Pair.Num() == 2 && FMath::Abs(ShieldRailMath::WrapAngle(
+			GetOutwardYaw(Pair[0]) - GetOutwardYaw(Pair[1]) - UE_DOUBLE_PI)) < FMath::DegreesToRadians(StraightOnDegrees);
+	};
+	return GetRunsOn(Passing) && GetRunsOn(Others);
+}
+
 double FShieldRailNetwork::GetJoinHeight(const FShieldRailJoin& Join, const double Fallback) const
 {
 	if (Join.Kind == EShieldRailJoinKind::Node)
@@ -799,17 +832,52 @@ bool FShieldRailNetwork::GetIsStretchClosed(const FShieldRailStretch& Stretch) c
 	});
 }
 
+TArray<FShieldRailNetwork::FRouteEnds> FShieldRailNetwork::GetRouteEnds(const EShieldRailCutRule CutRule) const
+{
+	TMap<int32, TArray<FShieldRailStretchEnd>> EndsByNode;
+	for (const FShieldRailStretch& Stretch : M_Stretches)
+	{
+		EndsByNode.FindOrAdd(Stretch.StartNodeId).Add({Stretch.Id, true});
+		EndsByNode.FindOrAdd(Stretch.EndNodeId).Add({Stretch.Id, false});
+	}
+	TSet<int32> PlainCrossings;
+	for (const TPair<int32, TArray<FShieldRailStretchEnd>>& Node : EndsByNode)
+	{
+		if (GetIsPlainCrossing(Node.Value))
+		{
+			PlainCrossings.Add(Node.Key);
+		}
+	}
+	TArray<FRouteEnds> Routes;
+	for (int32 StretchIndex = 0; StretchIndex < M_Stretches.Num(); ++StretchIndex)
+	{
+		const FShieldRailStretch& Stretch = M_Stretches[StretchIndex];
+		const FShieldRailTrack* Track = FindTrack(Stretch.TrackId);
+		const EShieldRailTrackSource Source = Track == nullptr ? EShieldRailTrackSource::Loop : Track->Source;
+		if (Source == EShieldRailTrackSource::Supply ||
+			(CutRule == EShieldRailCutRule::ClosesRoute && GetIsStretchClosed(Stretch)))
+		{
+			continue;
+		}
+		const auto GetRouteNode = [&PlainCrossings, Source](const int32 NodeId)
+		{
+			const bool bIsApart = Source == EShieldRailTrackSource::Passing && PlainCrossings.Contains(NodeId);
+			// Never the same as INDEX_NONE, because ids start at one.
+			return bIsApart ? -NodeId - 1 : NodeId;
+		};
+		Routes.Add({StretchIndex, GetRouteNode(Stretch.StartNodeId), GetRouteNode(Stretch.EndNodeId)});
+	}
+	return Routes;
+}
+
 TArray<int32> FShieldRailNetwork::GetNodesReachableFrom(
 	const TArray<int32>& NodeIds, const EShieldRailCutRule CutRule) const
 {
 	TMap<int32, TArray<int32>> Neighbours;
-	for (const FShieldRailStretch& Stretch : M_Stretches)
+	for (const FRouteEnds& Route : GetRouteEnds(CutRule))
 	{
-		if (CutRule == EShieldRailCutRule::Ignored || not GetIsStretchClosed(Stretch))
-		{
-			Neighbours.FindOrAdd(Stretch.StartNodeId).Add(Stretch.EndNodeId);
-			Neighbours.FindOrAdd(Stretch.EndNodeId).Add(Stretch.StartNodeId);
-		}
+		Neighbours.FindOrAdd(Route.StartNodeId).Add(Route.EndNodeId);
+		Neighbours.FindOrAdd(Route.EndNodeId).Add(Route.StartNodeId);
 	}
 	TSet<int32> Seen(NodeIds);
 	TArray<int32> Reached = NodeIds;
@@ -829,6 +897,7 @@ TArray<int32> FShieldRailNetwork::GetNodesReachableFrom(
 			}
 		}
 	}
+	Reached.RemoveAll([](const int32 NodeId) { return NodeId < 0; });
 	Reached.Sort();
 	return Reached;
 }
@@ -879,12 +948,9 @@ int32 FShieldRailNetwork::GetRouteCountToHQ(const int32 RegionId, const int32 La
 		return 0;
 	}
 	TArray<ShieldRailNetworkPrivate::FFlowEdge> Edges;
-	for (const FShieldRailStretch& Stretch : M_Stretches)
+	for (const FRouteEnds& Route : GetRouteEnds(EShieldRailCutRule::ClosesRoute))
 	{
-		if (not GetIsStretchClosed(Stretch))
-		{
-			Edges.Add({Stretch.StartNodeId, Stretch.EndNodeId, 0});
-		}
+		Edges.Add({Route.StartNodeId, Route.EndNodeId, 0});
 	}
 	int32 Count = 0;
 	while (Count < LargestCount && ShieldRailNetworkPrivate::AddFlow(Region->NodeIds, HQ->NodeIds, Edges))

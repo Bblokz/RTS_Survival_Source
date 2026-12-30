@@ -2,6 +2,8 @@
 
 #include "ShieldRailPassing.h"
 
+#include "ShieldRailJunctions.h"
+
 namespace ShieldRailPassingPrivate
 {
 	// Between the middles of both tracks; a car is 532 wide.
@@ -18,12 +20,22 @@ namespace ShieldRailPassingPrivate
 	constexpr double LargestShift = 2000.0;
 	constexpr double LineTolerance = 5.0;
 	constexpr double LineToleranceDegrees = 1.0;
+	// Track of a branch may cross it this far from its switches, where it lies beside the line and not in a switch.
+	constexpr double SwitchToCrossing = 1300.0;
+	constexpr double CrossingToBufferStop = 700.0;
+	// A switch of its own looks best this far from where the bends of a junction on the line begin.
+	constexpr double SwitchToBend = 600.0;
+	// What a waiting car needs; the same as in ShieldRailMeetings.
+	constexpr double WaitingEndRoom = 620.0;
+	constexpr double WaitingHalfCar = 500.0;
+	constexpr double WaitingClearance = 580.0;
 
 	bool GetIsLine(const FShieldRailNetwork& Network, const FShieldRailStretch& Stretch, const bool bOnlyLinks)
 	{
 		const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
 		if (Track == nullptr || Track->Source == EShieldRailTrackSource::Exit ||
-			Track->Source == EShieldRailTrackSource::Spur || Track->Source == EShieldRailTrackSource::Passing)
+			Track->Source == EShieldRailTrackSource::Spur || Track->Source == EShieldRailTrackSource::Passing ||
+			Track->Source == EShieldRailTrackSource::Supply)
 		{
 			return false;
 		}
@@ -53,6 +65,15 @@ namespace ShieldRailPassingPrivate
 		double Side = 1.0;
 	};
 
+	/** @brief How a passing track meets the other track beside the line. */
+	enum class ECrossing : uint8
+	{
+		None,
+		// Goes straight over the branch of a junction.
+		Plain,
+		NotAllowed
+	};
+
 	class FPlanner
 	{
 	public:
@@ -72,29 +93,54 @@ namespace ShieldRailPassingPrivate
 		const FShieldRailTerrain& M_Terrain;
 		FLinePose M_Line;
 
-		bool FindLine();
+		/** @return The lines within reach, the nearest first; near a junction there is more than one. */
+		TArray<FLinePose> FindLines() const;
+		/** Slides along the line; false when it fits nowhere, with the refusal that tells most. */
+		bool TryLine(FShieldRailTrackPlan& OutPlan) const;
 		bool GetIsStraight(const FTry& Try) const;
 		TOptional<FShieldRailJoin> FindJoin(const FVector2D& Point) const;
-		bool GetDoesCrossTrack(const FShieldRailCurve& Curve) const;
+		ECrossing FindCrossing(const FShieldRailCurve& Curve) const;
+		/** @return Whether a car on the new track leaves room for one on the line, without standing on a crossing. */
+		bool GetHasPlaceToWait(const FShieldRailTrackPlan& Plan) const;
+		/** @return Whether no junction that was there has to give up one of its bends. */
+		bool GetKeepsBends(const FShieldRailNetwork& Changed) const;
+		/** @return Whether the switches stand clear of the bends of the junctions next to them. */
+		bool GetHasFreeSwitches(const FShieldRailTrackPlan& Plan) const;
 		FShieldRailTrackPlan PlanAt(const FTry& Try) const;
 	};
 
-	bool FPlanner::FindLine()
+	TArray<FLinePose> FPlanner::FindLines() const
 	{
-		double SmallestGap = M_Request.Reach;
-		bool bHasLine = false;
+		TArray<TPair<double, FLinePose>> Found;
 		for (const FShieldRailStretch& Stretch : M_Network.GetStretches())
 		{
 			double Gap = 0.0;
 			const double Distance = Stretch.Curve.GetNearestDistance(M_Request.Point, Gap);
-			if (Gap < SmallestGap && GetIsLine(M_Network, Stretch, M_Request.bOnlyLinks))
+			if (Gap < M_Request.Reach && GetIsLine(M_Network, Stretch, M_Request.bOnlyLinks))
 			{
-				SmallestGap = Gap;
-				M_Line = {Stretch.Curve.GetPoint(Distance), Stretch.Curve.GetYawAt(Distance)};
-				bHasLine = true;
+				Found.Emplace(Gap, FLinePose{Stretch.Curve.GetPoint(Distance), Stretch.Curve.GetYawAt(Distance)});
 			}
 		}
-		return bHasLine;
+		Found.StableSort([](const TPair<double, FLinePose>& Left, const TPair<double, FLinePose>& Right)
+		{
+			return Left.Key < Right.Key;
+		});
+		TArray<FLinePose> Lines;
+		for (const TPair<double, FLinePose>& Candidate : Found)
+		{
+			// Two stretches of one straight line are the same line.
+			const bool bIsKnown = Lines.ContainsByPredicate([&Candidate](const FLinePose& Known)
+			{
+				const FVector2D Between = Candidate.Value.Origin - Known.Origin;
+				return FMath::Abs(FVector2D::CrossProduct(ShieldRailMath::GetDirection(Known.Yaw), Between)) < LineTolerance &&
+					FMath::Abs(FMath::Sin(Candidate.Value.Yaw - Known.Yaw)) < FMath::Sin(FMath::DegreesToRadians(LineToleranceDegrees));
+			});
+			if (not bIsKnown)
+			{
+				Lines.Add(Candidate.Value);
+			}
+		}
+		return Lines;
 	}
 
 	/** @return The join on the line at a point that has to lie on it and run along it; unset where it does not. */
@@ -131,19 +177,94 @@ namespace ShieldRailPassingPrivate
 		return true;
 	}
 
-	bool FPlanner::GetDoesCrossTrack(const FShieldRailCurve& Curve) const
+	ECrossing FPlanner::FindCrossing(const FShieldRailCurve& Curve) const
 	{
 		constexpr double JoinRoom = 50.0;
 		const double Length = Curve.GetLength();
-		const double Last = M_Request.Kind == EShieldRailPassingKind::Bay ? Length - JoinRoom : Length;
-		return M_Network.GetStretches().ContainsByPredicate([&Curve, JoinRoom, Last](const FShieldRailStretch& Stretch)
+		const bool bIsBay = M_Request.Kind == EShieldRailPassingKind::Bay;
+		const double Last = bIsBay ? Length - JoinRoom : Length;
+		const double LastPlain = Length - (bIsBay ? SwitchToCrossing : CrossingToBufferStop);
+		ECrossing Found = ECrossing::None;
+		for (const FShieldRailStretch& Stretch : M_Network.GetStretches())
 		{
-			return FShieldRailCurve::GetCrossings(Curve, Stretch.Curve).ContainsByPredicate(
-				[JoinRoom, Last](const FShieldRailCurveCrossing& Crossing)
+			for (const FShieldRailCurveCrossing& Crossing : FShieldRailCurve::GetCrossings(Curve, Stretch.Curve))
+			{
+				if (Crossing.FirstDistance <= JoinRoom || Crossing.FirstDistance >= Last)
 				{
-					return Crossing.FirstDistance > JoinRoom && Crossing.FirstDistance < Last;
-				});
-		});
+					continue;
+				}
+				if (Crossing.FirstDistance < SwitchToCrossing || Crossing.FirstDistance > LastPlain ||
+					not GetIsLine(M_Network, Stretch, false))
+				{
+					return ECrossing::NotAllowed;
+				}
+				Found = ECrossing::Plain;
+			}
+		}
+		return Found;
+	}
+
+	bool FPlanner::GetHasPlaceToWait(const FShieldRailTrackPlan& Plan) const
+	{
+		constexpr double Step = 50.0;
+		const FVector2D Forward = ShieldRailMath::GetDirection(M_Line.Yaw);
+		for (const FShieldRailStretch& Stretch : Plan.Network.GetStretches())
+		{
+			const double Last = Stretch.Curve.GetLength() - WaitingEndRoom;
+			for (double Along = WaitingEndRoom; Stretch.TrackId == Plan.TrackId && Along <= Last; Along += Step)
+			{
+				const auto GetIsClear = [this, &Stretch, &Forward](const double Distance)
+				{
+					const FVector2D FromLine = Stretch.Curve.GetPoint(Distance) - M_Line.Origin;
+					return FMath::Abs(FVector2D::CrossProduct(Forward, FromLine)) >= WaitingClearance;
+				};
+				if (GetIsClear(Along - WaitingHalfCar) && GetIsClear(Along) && GetIsClear(Along + WaitingHalfCar))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	bool FPlanner::GetKeepsBends(const FShieldRailNetwork& Changed) const
+	{
+		const FShieldRailJunctionSolver Before(M_Network);
+		const FShieldRailJunctionSolver After(Changed);
+		for (const FShieldRailNode& Node : M_Network.GetNodes())
+		{
+			const FShieldRailJunction* Old = Before.FindJunction(Node.Id);
+			const FShieldRailJunction* New = Old == nullptr ? nullptr : After.FindJunction(Node.Id);
+			if (Old != nullptr && (New == nullptr || New->Routes.Num() < Old->Routes.Num()))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool FPlanner::GetHasFreeSwitches(const FShieldRailTrackPlan& Plan) const
+	{
+		const FShieldRailJunctionSolver Solver(Plan.Network);
+		for (const FShieldRailNode& Node : Plan.Network.GetNodes())
+		{
+			const FShieldRailJunction* Switch = M_Network.FindNode(Node.Id) == nullptr ? Solver.FindJunction(Node.Id) : nullptr;
+			if (Switch == nullptr || Solver.GetIsPlainCrossing(Node.Id))
+			{
+				continue;
+			}
+			for (const FShieldRailArm& Arm : Switch->GetArms())
+			{
+				const FShieldRailJunction* Far = Arm.FarNodeId == INDEX_NONE ? nullptr : Solver.FindJunction(Arm.FarNodeId);
+				const int32 FarArm = Far == nullptr ? INDEX_NONE : Far->FindArm(Arm.FarEnd);
+				if (FarArm != INDEX_NONE && not Plan.Network.GetIsPassing(Arm.End.StretchId) &&
+					Arm.Length - Far->LargestTrims[FarArm] < SwitchToBend)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	FShieldRailTrackPlan FPlanner::PlanAt(const FTry& Try) const
@@ -179,7 +300,8 @@ namespace ShieldRailPassingPrivate
 			bIsBay ? TOptional<double>(M_Network.GetJoinHeight(Plan.EndJoin, 0.0)) : TOptional<double>();
 		ShieldRailPaths::SetHeights(
 			M_Terrain, M_Network.GetJoinHeight(Plan.StartJoin, 0.0), EndHeight, Plan.Curve, Plan.Failures);
-		if (not Plan.Failures.IsEmpty() || GetDoesCrossTrack(Plan.Curve))
+		const ECrossing Crossing = FindCrossing(Plan.Curve);
+		if (not Plan.Failures.IsEmpty() || Crossing == ECrossing::NotAllowed)
 		{
 			Plan.Refusal = Plan.Failures.IsEmpty() ? EShieldRailRefusal::TooCloseToTrack : Plan.Failures[0].Reason;
 			return Plan;
@@ -195,17 +317,17 @@ namespace ShieldRailPassingPrivate
 		{
 			Plan.Refusal = EShieldRailRefusal::Blocked;
 		}
+		if (Plan.GetIsAllowed() && Crossing == ECrossing::Plain &&
+			(not GetHasPlaceToWait(Plan) || not GetKeepsBends(Plan.Network)))
+		{
+			Plan.Refusal = EShieldRailRefusal::NoRoomForJunction;
+		}
 		return Plan;
 	}
 
-	FShieldRailTrackPlan FPlanner::Run()
+	bool FPlanner::TryLine(FShieldRailTrackPlan& OutPlan) const
 	{
-		FShieldRailTrackPlan First;
-		First.Refusal = EShieldRailRefusal::NotConnected;
-		if (not FindLine())
-		{
-			return First;
-		}
+		FShieldRailTrackPlan& First = OutPlan;
 		const FVector2D Forward = ShieldRailMath::GetDirection(M_Line.Yaw);
 		const FVector2D ToPoint = M_Request.Point - M_Line.Origin;
 		const double MouseSide = FVector2D::DotProduct(ToPoint, FVector2D(-Forward.Y, Forward.X)) < 0.0 ? -1.0 : 1.0;
@@ -216,6 +338,8 @@ namespace ShieldRailPassingPrivate
 		bool bHasFirst = false;
 		for (const double Side : {MouseSide, -MouseSide})
 		{
+			// Fits, but with its switches among the bends of a junction; only taken when nothing on this side is better.
+			TOptional<FShieldRailTrackPlan> Crowded;
 			for (int32 Index = 0; Index <= 2 * LargestStep; ++Index)
 			{
 				// Nearest to the mouse first: 0, 1, -1, 2, -2.
@@ -228,7 +352,13 @@ namespace ShieldRailPassingPrivate
 				const FShieldRailTrackPlan Plan = PlanAt(Try);
 				if (Plan.GetIsAllowed())
 				{
-					return Plan;
+					if (FindCrossing(Plan.Curve) == ECrossing::None || GetHasFreeSwitches(Plan))
+					{
+						OutPlan = Plan;
+						return true;
+					}
+					Crowded = Crowded.IsSet() ? Crowded : Plan;
+					continue;
 				}
 				// What is wrong where there is a straight line tells more than that there is none.
 				const bool bTellsMore = bHasFirst && First.Refusal == EShieldRailRefusal::NoStraightTrack &&
@@ -239,6 +369,31 @@ namespace ShieldRailPassingPrivate
 					bHasFirst = true;
 				}
 			}
+			if (Crowded.IsSet())
+			{
+				OutPlan = Crowded.GetValue();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	FShieldRailTrackPlan FPlanner::Run()
+	{
+		FShieldRailTrackPlan First;
+		First.Refusal = EShieldRailRefusal::NotConnected;
+		bool bHasFirst = false;
+		for (const FLinePose& Line : FindLines())
+		{
+			M_Line = Line;
+			FShieldRailTrackPlan Plan;
+			if (TryLine(Plan))
+			{
+				return Plan;
+			}
+			// What is wrong with the nearest line is what the player wants to know.
+			First = bHasFirst ? First : Plan;
+			bHasFirst = true;
 		}
 		return First;
 	}

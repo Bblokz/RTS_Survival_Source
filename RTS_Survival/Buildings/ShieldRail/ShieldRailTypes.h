@@ -87,7 +87,9 @@ enum class EShieldRailRefusal : uint8
 	// A passing track needs a long straight piece.
 	NoStraightTrack,
 	// The armoured train could not drive out of its roundhouse, a new one or the one that is there.
-	NoWayOutForTrain
+	NoWayOutForTrain,
+	// No way for the track that brings goods from outside the map.
+	NoSupplyLine
 };
 
 /** Where a track comes from. The loop generator only ever replaces its own track. */
@@ -102,7 +104,9 @@ enum class EShieldRailTrackSource : uint8
 	// Where one car lets another one by; see ShieldRailPassing. No car is parked there.
 	Passing,
 	// From the loop into the plate of a gun, for its ammunition car alone; see ShieldRailSpur.
-	Spur
+	Spur,
+	// From the edge of the map, for the supply train alone; see ShieldRailSupplyRoute.
+	Supply
 };
 
 /** What a part of a track lies on or in, instead of plain gravel. */
@@ -170,6 +174,13 @@ struct FShieldRailObstacle
 	bool GetDoesOverlap(const FShieldRailObstacle& Other, double Clearance) const;
 };
 
+/** @brief The whole map, for track that leaves it. */
+struct FShieldRailWholeMap
+{
+	FBox2D PlayArea = FBox2D(ForceInit);
+	TArray<FShieldRailObstacle> BlockedAreas;
+};
+
 /**
  * @brief The ground the track is planned on. The caller collects it once per preview; the planning itself never touches
  * the world.
@@ -180,6 +191,8 @@ struct FShieldRailTerrain
 	// Ground height at a point; flat at zero when it is not set. Has to give the same answer for the same point. On a
 	// platform it is the height of the platform's top, because track set in a platform lies on that.
 	TFunction<double(const FVector2D&)> GroundHeight;
+	// Only set while a building with a supply line is planned.
+	TSharedPtr<const FShieldRailWholeMap> WholeMap;
 
 	double GetGroundHeight(const FVector2D& Point) const
 	{
@@ -229,6 +242,8 @@ struct FShieldRailRegion
 	double SpurOffset = 0.0;
 	// Only for a plate that has the first one.
 	FShieldRailSecondSpur SecondSpur;
+	// Goods come in from the edge of the map, to the inner end of the first spur.
+	bool bHasSupplyLine = false;
 
 	bool GetHasSecondSpur() const { return SecondSpur.Length > 0.0; }
 	bool GetIsForTrain() const { return SecondSpur.bIsForTrain; }

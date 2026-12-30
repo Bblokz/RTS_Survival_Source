@@ -559,7 +559,10 @@ void UShieldRailMagazineTestSubsystem::BuyGunCar()
 	const UShieldRailTrafficComponent* Traffic = GetBase()->GetTraffic();
 	if (Traffic->GetGunCarCount() == 0)
 	{
-		ClickMenu(EBuildingExpansionType::BTX_RusRailGunCar50MM);
+		if (M_Headquarters->GetTrainerComponent()->GetIsQueueEmpty())
+		{
+			ClickMenu(EBuildingExpansionType::BTX_RusRailGunCar50MM);
+		}
 		return;
 	}
 	EnterStep(EStep::BuyCart);
@@ -569,7 +572,10 @@ void UShieldRailMagazineTestSubsystem::BuyCart()
 {
 	if (GetCarts()->GetCartCount() == 0)
 	{
-		ClickMenu(EBuildingExpansionType::BTX_RusRailShellCart);
+		if (M_Headquarters->GetTrainerComponent()->GetIsQueueEmpty())
+		{
+			ClickMenu(EBuildingExpansionType::BTX_RusRailShellCart);
+		}
 		return;
 	}
 	Check(GetIsPutAway(), TEXT("it stays shut while the cart is far"));

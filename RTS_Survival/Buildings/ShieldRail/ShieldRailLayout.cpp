@@ -364,9 +364,16 @@ namespace ShieldRailLayoutPrivate
 		for (const FShieldRailNode& Node : Network.GetNodes())
 		{
 			const FShieldRailJunction* Junction = Solver.FindJunction(Node.Id);
-			if (Junction == nullptr)
+			if (Junction == nullptr || Solver.GetIsDrawnByOther(Node.Id))
 			{
 				continue;
+			}
+			for (const FShieldRailCrossingOver& Crossing : Solver.GetCrossingsOver(*Junction))
+			{
+				for (int32 ArmIndex = 0; ArmIndex < Crossing.PassingArms.Num(); ++ArmIndex)
+				{
+					AddClaim(Crossing.PassingArms[ArmIndex], 0.0, Crossing.Reaches[ArmIndex], Claims.Sleepers);
+				}
 			}
 			const TArray<double> Zones = Solver.GetSleeperZones(*Junction);
 			for (int32 ArmIndex = 0; ArmIndex < Zones.Num(); ++ArmIndex)
@@ -532,14 +539,20 @@ TArray<FShieldRailPiece> ShieldRailLayout::MakeLayout(
 		}
 		const FStretchStyle Style = MakeStyle(Network, Solver, Stretch, *Track, Claims);
 		AddStretchPieces(Style, Options, Pieces);
-		AddDeadEnd(Solver, Stretch, Style, true, Pieces);
+		// A supply line comes out of a tunnel, without a buffer stop.
+		if (Track->Source != EShieldRailTrackSource::Supply)
+		{
+			AddDeadEnd(Solver, Stretch, Style, true, Pieces);
+		}
 		AddDeadEnd(Solver, Stretch, Style, false, Pieces);
 	}
 	for (const FShieldRailNode& Node : Network.GetNodes())
 	{
-		if (const FShieldRailJunction* Junction = Solver.FindJunction(Node.Id))
+		const FShieldRailJunction* Junction = Solver.FindJunction(Node.Id);
+		if (Junction != nullptr && not Solver.GetIsDrawnByOther(Node.Id))
 		{
-			FShieldRailJunctionLayout JunctionLayout(Network, *Junction, Solver.GetSleeperZones(*Junction));
+			FShieldRailJunctionLayout JunctionLayout(
+				Network, *Junction, Solver.GetSleeperZones(*Junction), Solver.GetCrossingsOver(*Junction));
 			JunctionLayout.AddPieces(Pieces);
 		}
 	}

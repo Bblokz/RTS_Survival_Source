@@ -95,4 +95,5 @@ Three Katyusha meshes have no edge data (their double-sided parts would lose the
 
 **A new import of a mesh removes the channels, and the import scripts put old parents back.** So after any import, as the last step, in `_AssetSource/ShieldRail/Look/bays/`:
 `job_apply.sh` (materials), `job_edges.sh` (edge data; set `EDGE_ONLY` to the mesh names), `ue_verify.py` (checks both in a fresh process).
+The pictures it imports come from `tiles.py`, `bakes.py` (guns), `rocket.py` and `floors.py` (Katyusha rockets, turntable floors) and `planks.py` (floor of the 203 mm mound; reads `T_ShieldRail_Timber_*.png` of `Look/track`), in `Tex/`.
 All through `run_locked.py`. Numbers of every material: `presets.py`; `preview.py` draws them without Unreal. Pictures: `shots.sh <folder>`.

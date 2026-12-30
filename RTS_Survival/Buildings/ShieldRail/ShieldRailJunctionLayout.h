@@ -14,9 +14,16 @@
 class FShieldRailJunctionLayout
 {
 public:
-	/** @param SleeperZones Per arm how far this junction lays the sleepers. */
+	/**
+	 * @param Network The track.
+	 * @param Junction The junction.
+	 * @param SleeperZones Per arm how far this junction lays the sleepers.
+	 * @param Crossings Passing tracks that go straight over its arms; they get their frogs and sleepers here, because the
+	 * bends of the junction can lie over them.
+	 */
 	FShieldRailJunctionLayout(
-		const FShieldRailNetwork& Network, const FShieldRailJunction& Junction, const TArray<double>& SleeperZones);
+		const FShieldRailNetwork& Network, const FShieldRailJunction& Junction, const TArray<double>& SleeperZones,
+		const TArray<FShieldRailCrossingOver>& Crossings);
 
 	void AddPieces(TArray<FShieldRailPiece>& OutPieces);
 
@@ -65,7 +72,10 @@ private:
 
 	const FShieldRailNetwork& M_Network;
 	const FShieldRailJunction& M_Junction;
-	const TArray<double> M_SleeperZones;
+	// The arms of the junction, and after them those of the passing tracks that cross it.
+	TArray<FShieldRailArm> M_Arms;
+	TArray<double> M_SleeperZones;
+	TArray<double> M_SmallestTrims;
 	TArray<int32> M_MainArms;
 	TArray<FLine> M_Lines;
 	TArray<FFootprint> M_Footprints;

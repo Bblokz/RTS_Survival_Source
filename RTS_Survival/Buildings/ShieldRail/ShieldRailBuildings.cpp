@@ -52,6 +52,7 @@ FShieldRailRegion FShieldRailBuilding::MakeRegion(
 	Region.SpurLength = SpurLength;
 	Region.SpurOffset = SpurLength > 0.0 ? -Plate.GetCenter().Y : 0.0;
 	Region.SecondSpur = SecondSpur;
+	Region.bHasSupplyLine = GetHasSupplyLine();
 	return Region;
 }
 
@@ -71,7 +72,9 @@ const TArray<FShieldRailBuilding>& ShieldRailBuildings::GetAll()
 		// With the crane platform. Harvesters dock past the open side.
 		{EType::BTX_RusIndustrialRefinery, TEXT("RusBuildings/SovietRefinery/Rus_Building_SovietRefinery_G2"),
 		 {1372.0, 75.0}, {2130.0, 1085.0}, 3},
-		{EType::BTX_RusResearchCenter, TEXT("RusBuildings/Rus_Building_ResearchCenter"), {-60.0, 18.0}, {1445.0, 1465.0}, 3},
+		// Its track runs right through: the supply train comes in from the edge of the map, and the spur is the other half.
+		{EType::BTX_RusResearchCenter, TEXT("RusBuildings/RailDishDrum/Rus_Building_RailDishDrum"),
+		 {305.0, 0.0}, {1600.0, 1250.0}, 2, 2255.0},
 		{EType::BTX_RusAssemblyYard, TEXT("RusBuildings/AssemblyYard/Rus_Building_AssemblyYard"),
 		 {165.0, 0.0}, {2200.0, 1625.0}, 2},
 		// With room for its boom.
@@ -101,15 +104,22 @@ const TArray<FShieldRailBuilding>& ShieldRailBuildings::GetAll()
 		 {0.0, 40.0}, {1100.0, 730.0}, 3},
 		// Carts are filled on its dead end, see ShieldRailMagazineLayout; the bunker lies beside the track.
 		{EType::BTX_RusRailMagazine, TEXT("RusBuildings/RailMagazine/Rus_Bxp_RailMagazine"),
-		 {305.0, -600.0}, {995.0, 1100.0}, 2, ShieldRailMagazineLayout::SpurLength}
+		 {305.0, -600.0}, {995.0, 1100.0}, 2, ShieldRailMagazineLayout::SpurLength},
+		{EType::BTX_RusRailGunWorks, TEXT("RusBuildings/RailGunWorks/Rus_Bxp_RailGunWorks"), {-7.0, -16.0}, {985.0, 702.0}, 2},
+		{EType::BTX_RusRailGuardsHouse, TEXT("RusBuildings/RailGuardsHouse/Rus_Bxp_RailGuardsHouse"), {0.0, 0.0}, {800.0, 700.0}, 2}
 	};
 	return Buildings;
 }
 
 bool FShieldRailBuilding::GetHasOwnAmmoCar() const
 {
-	return GetHasSpur() && Type != EBuildingExpansionType::BTX_RusRailMagazine &&
+	return GetHasSpur() && not GetHasSupplyLine() && Type != EBuildingExpansionType::BTX_RusRailMagazine &&
 		Type != EBuildingExpansionType::BTX_RusRailRoundhouse;
+}
+
+bool FShieldRailBuilding::GetHasSupplyLine() const
+{
+	return Type == EBuildingExpansionType::BTX_RusResearchCenter;
 }
 
 const FShieldRailBuilding* ShieldRailBuildings::Find(const EBuildingExpansionType Type)

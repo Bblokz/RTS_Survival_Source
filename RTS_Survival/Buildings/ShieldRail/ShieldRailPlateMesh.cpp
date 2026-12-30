@@ -120,7 +120,8 @@ namespace ShieldRailPlateMeshPrivate
 		{
 			const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
 			const bool bIsExit = Track != nullptr && (
-				Track->Source == EShieldRailTrackSource::Exit || Track->Source == EShieldRailTrackSource::Spur);
+				Track->Source == EShieldRailTrackSource::Exit || Track->Source == EShieldRailTrackSource::Spur ||
+				Track->Source == EShieldRailTrackSource::Supply);
 			const double HalfWidth = bIsExit ? ShieldRailExit::KerbGapHalfWidth : ShieldRailPlateMesh::EntryHalfWidth;
 			const double Length = Stretch.Curve.GetLength();
 			const int32 StepCount = FMath::Max(1, FMath::CeilToInt32(Length / Step));

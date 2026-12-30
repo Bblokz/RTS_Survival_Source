@@ -8,6 +8,7 @@
 #include "ShieldRailLoopGenerator.h"
 #include "ShieldRailLoopOutline.h"
 #include "ShieldRailSpur.h"
+#include "SupplyLine/ShieldRailSupplyRoute.h"
 
 namespace ShieldRailBaseBuilderPrivate
 {
@@ -30,6 +31,7 @@ namespace ShieldRailBaseBuilderPrivate
 		void MakeExit();
 		void MakeSpurs();
 		void MakeLinks();
+		void MakeSupplyLines();
 		void MakeReports();
 
 	private:
@@ -293,6 +295,20 @@ namespace ShieldRailBaseBuilderPrivate
 		}
 	}
 
+	/** One that is there stays as it is. The owner does not pay for this track. */
+	void FBaseUpdate::MakeSupplyLines()
+	{
+		ShieldRailSupplyRoute::RemoveLoose(Regions, Result.Network);
+		for (const FShieldRailRegion& Region : Regions)
+		{
+			if (Region.bHasSupplyLine && not LinkRefusals.Contains(Region.Id) &&
+				ShieldRailSupplyRoute::Lay(Region, Regions, Terrain, Result.Network) != EShieldRailRefusal::None)
+			{
+				Result.RegionsWithoutSupplyLine.Add(Region.Id);
+			}
+		}
+	}
+
 	void FBaseUpdate::UpdateAnchors()
 	{
 		TArray<FShieldRailAnchor> Anchors;
@@ -378,6 +394,7 @@ FShieldRailBaseResult ShieldRailBaseBuilder::UpdateBase(
 	Update.MakeExit();
 	Update.MakeSpurs();
 	Update.MakeLinks();
+	Update.MakeSupplyLines();
 	Update.MakeReports();
 	return MoveTemp(Update.Result);
 }

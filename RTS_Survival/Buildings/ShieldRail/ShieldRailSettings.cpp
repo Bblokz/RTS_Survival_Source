@@ -5,6 +5,8 @@
 #include "Magazine/ShieldRailMagazineSettings.h"
 #include "MedBay/ShieldRailMedBaySettings.h"
 #include "RepairBay/ShieldRailRepairSettings.h"
+#include "SupplyLine/ShieldRailSupplyTrainSettings.h"
+#include "Works/ShieldRailWorksSettings.h"
 
 #include "DropOff/ShieldRailDropOffSettings.h"
 #include "HarvestCart/ShieldRailHarvestCartSettings.h"
@@ -17,6 +19,7 @@
 #include "Misc/Paths.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "ShieldRailBuildings.h"
 #include "ShieldRailHQBays.h"
 #include "Storage/ShieldRailStorageSettings.h"
@@ -31,10 +34,19 @@ namespace ShieldRailSettingsPrivate
 			FPaths::GetCleanFilename(Asset));
 	}
 
+	TSoftClassPtr<AActor> GetHalftrack(const FString& Name)
+	{
+		const FString Blueprint = TEXT("Rus_ArmoredCar_") + Name;
+		return TSoftClassPtr<AActor>(FSoftObjectPath(
+			TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/Halftracks/") + Name +
+			TEXT("/") + Blueprint + TEXT(".") + Blueprint + TEXT("_C")));
+	}
+
 	FShieldRailCarDesign MakeCar(const TCHAR* Chassis, const TCHAR* Turret, const float TurretScale)
 	{
 		const FString MeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/Meshes/");
-		const FString TurretFolder = TEXT("/Game/RTS_Survival/Blueprints/Turrets/StandaloneTurrets/");
+		// The Soviet turrets in the camouflage of Shield; the shared ones wear the paint of Forge.
+		const FString TurretFolder = TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/Turrets/");
 		FShieldRailCarDesign Design;
 		Design.Chassis = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(MeshFolder + Chassis + TEXT(".") + Chassis));
 		Design.Turret = TSoftClassPtr<AStandaloneTurret>(FSoftObjectPath(TurretFolder + Turret));
@@ -64,9 +76,17 @@ UShieldRailSettings::UShieldRailSettings()
 	HQHatchSoldiers = {Rifle, Bazooka, Rifle, Rifle};
 	MarkerSign = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_MarkerSign")));
 	MenuTexts = TSoftObjectPtr<UDataTable>(GetAssetPath(TEXT("UI/DT_ShieldRailTrainingOptions")));
-	const TCHAR* AutoCannon = TEXT("RusAutoTurret/BP_StandaloneTurret_RusAuto.BP_StandaloneTurret_RusAuto_C");
-	const TCHAR* Gun50 = TEXT("RusBallTurret/BP_StandaloneTurret_RusBall_50MM.BP_StandaloneTurret_RusBall_50MM_C");
-	const TCHAR* Gun100 = TEXT("RusBallTurret/BP_StandaloneTurret_RusBall.BP_StandaloneTurret_RusBall_C");
+	BuildingItems = TSoftObjectPtr<UDataTable>(GetAssetPath(TEXT("UI/DT_ShieldRailItems")));
+	ExtraVehicles = {
+		{ETankSubtype::Tank_ZiS42, GetHalftrack(TEXT("ZiS42"))},
+		{ETankSubtype::Tank_ZiS42_AA, GetHalftrack(TEXT("ZiS42AA"))},
+		{ETankSubtype::Tank_M3_Halftrack, GetHalftrack(TEXT("M3"))},
+		{ETankSubtype::Tank_SU_57, GetHalftrack(TEXT("SU57"))},
+		{ETankSubtype::Tank_M17, GetHalftrack(TEXT("M17"))}
+	};
+	const TCHAR* AutoCannon = TEXT("BP_ShieldRail_Turret_Auto.BP_ShieldRail_Turret_Auto_C");
+	const TCHAR* Gun50 = TEXT("BP_ShieldRail_Turret_Ball50.BP_ShieldRail_Turret_Ball50_C");
+	const TCHAR* Gun100 = TEXT("BP_ShieldRail_Turret_Ball100.BP_ShieldRail_Turret_Ball100_C");
 	GunCars = {
 		MakeCar(TEXT("SM_ShieldRail_GunCar"), Gun50, 0.7f),
 		MakeCar(TEXT("SM_ShieldRail_GunCar"), AutoCannon, 0.85f),
@@ -107,6 +127,9 @@ UShieldRailSettings::UShieldRailSettings()
 		{EType::BTX_RusRailMagazine, 500, 300, 45.f},
 		{EType::BTX_RusRailRoundhouse, 800, 400, 50.f},
 		// Unreviewed, both.
+		{EType::BTX_RusRailGunWorks, 700, 450, 45.f},
+		{EType::BTX_RusRailGuardsHouse, 600, 300, 40.f},
+		// Unreviewed, both.
 		{EType::BTX_RusRailRepairBay, 400, 300, 40.f},
 		{EType::BTX_RusRailMedBay, 300, 150, 30.f}
 	};
@@ -139,6 +162,8 @@ TArray<FSoftObjectPath> UShieldRailSettings::GetAssets() const
 	Paths.Append(GetDefault<UShieldRailMedBaySettings>()->GetAssets());
 	Paths.Append(GetDefault<UShieldRailRepairSettings>()->GetAssets());
 	Paths.Append(GetDefault<UShieldRailTrainSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailWorksSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailSupplyTrainSettings>()->GetAssets());
 	TArray<FShieldRailCarDesign> Cars = GunCars;
 	Cars.Add(CraneCar);
 	Cars.Add(AmmoCar);

@@ -56,15 +56,26 @@ for every plate.
 | `MI_ShieldRail_ShedConcrete`, child `_DropConcrete` | bare concrete with formwork joints | pillars, roofs, floors |
 | `MI_ShieldRail_ShedDoor` | painted corrugated steel | shutters of HQ, roundhouse, 180 mm turret, B-4 mound |
 | `MI_ShieldRail_Sandbag` | sacking | HQ |
+| `Storage/MI_CraneTeam_RailStore` | crane beams in the colour of the owner, posts in dark steel; parent `M_ShieldRail_PaintedTeam` | storage crane |
+| `MI_ShieldRail_CargoMetal` | bare steel plates with rust | metal cargo of cart and storage |
+| `MI_ShieldRail_BuildingWindow_Lit`, `_BuildingWindow_Dark` | windows, parent `M_ShieldRail_Window` | HQ, its crane cabin, old hall, roundhouse, crane yard (walls and cabin), cart |
+
+- Windows: steel frame, panes of about 55 by 60 cm, dirt in the corners. Every pane has its own glow or reflection; a few are painted black or broken.
+  They fit any size, because they read the edge channels of the mesh (below). Values: `PaneSize`, `BarWidth`, `Glow`, `DirtAmount`, `DarkPanes`, `BrokenPanes`.
+  `MI_ShieldRail_Window_Lit` and `_Window_Dark` stay for lamps, the train, the rail trolley and the turrets: do not change them for a building.
+  No code or Blueprint swaps the window slots.
+- `CamoCells` (switch, on for `DropCamo`): the camouflage is read in wavy patches of about 6 m, each at a place of its own, so that it does not
+  come back every 3.6 m on a long wall. Off for `_RotundaCamo`, whose blots are twice as big.
 
 - Values to change: `ChipAmount` (0 = none), `EdgeWear`, `RustAmount`, `RunAmount`, `FootAmount`, `DustAmount`, `Fade`, `PanelVariation`,
   `BareMetal` (1 = steel below the paint, 0 = concrete), `BareRoughness`. The old names `SandStrength` and `Metallic_Multiplier` do nothing here.
 - Textures: `ShieldRail/Textures/T_RailPaint_*`. `_N` normal (DirectX), `_M`: R where paint chips first, G roughness, B rust, A dirt in joints.
   `Macro`: large clouds and water runs.
 - The meshes have two extra UV channels: metres to the top and bottom edge of the face, and to its two sides. The chips and runs need them.
-  **A new import of a mesh takes them away, and puts the concrete camouflage back on the steel parts: run `ue_apply.py` after it.**
-- Files, in `_AssetSource/ShieldRail/Look/buildings/`: `bake.py` (textures), `painted.hlsl` (the shader), `inputs.py` (all values),
+  **A new import of a mesh takes them away, and may put the old materials back on windows, steel parts and metal cargo: run `ue_apply.py` after it.** `ue_import_storage.py` also gives the crane its old parent back; `ue_apply.py` repairs that too.
+- Files, in `_AssetSource/ShieldRail/Look/buildings/`: `bake.py` (textures), `painted.hlsl`, `camo_cells.hlsl`, `window.hlsl` (the shaders), `inputs.py` (all values),
   `ue_build.py` (textures and master), `ue_apply.py` (instances and meshes), `ue_verify.py` (check), `preview.py` (a wall without the editor).
+  The `ue_` scripts run headless (`-run=pythonscript`): first `ue_build.py`, then `ue_apply.py`. `add_edges.py` borrows numpy from `E:/Python11`.
 
 ## Tests
 

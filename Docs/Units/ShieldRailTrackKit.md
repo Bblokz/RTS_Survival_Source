@@ -109,14 +109,23 @@ The rail materials got new masters with real metal, varied roughness and correct
   rail profile (`TilingV` 5.48), so only the running surface is bright. Other profiles must use `MI_ShieldRail_Steel`.
 - Base colour alpha of `Steel`, `Paint` and `Rail` tells where `Tint` works, so chips and rust keep their own colour.
   Old `Tint` values give about the old colour. In `Ballast` and `Timber` that alpha is the roughness.
+- Steel is one calm grey-brown oxide coat with small bare spots (base colour .15 to .215, metallic 1, roughness about .6). Smoother bare spots
+  (.35) mirror the bright sky and turn into white blotches; a darker colour does not cure that. Large spots look like granite.
+- `ue_look.py` says `FAILED, not saved: ...` when another editor holds a file. Run the step again.
 - Vertex colour R = rubbed by wheels, G = dirt. On timber, G below 1 means tar: darker and glossier.
 - `WorldVariation` on the metal master varies tone over the map. Only for things that never move: on a car it would swim.
 - Ballast stays world aligned, so junctions show no seam. Rust beside the rails and oil in the middle come from the UV of the beds.
-- Every sleeper takes its own stretch of plank and tone from `PerInstanceRandom`.
+- `never_stream` is set on the `Ballast`, `Paint` and `Rail` textures (about 31 MB in all): no density is stored for them, so the streamer
+  picks mips that are too low. Set it again with step `stay` of `ue_look.py`.
+- Picture scripts: start the editor with `-NoTextureStreaming`. `r.TextureStreaming 0` inside the script can leave a texture stuck at 64 px
+  for the whole run (blurred ballast, 2026-12-29).
+- Every sleeper takes its own stretch of plank and tone from `PerInstanceRandom`. Only the planks shift (U below .5), not the end grain.
 
 **Build again** (sources in `_AssetSource/ShieldRail/Look/track/`): `python metal.py`, `stone.py`, `wood.py` paint the textures;
 `check_maps.py` prints the normal-map numbers; `ue_run.sh ue_look.py <steps>` (through `run_locked.py`) imports and builds.
-Steps: `textures`, `masters`, `switch`, `check`. A second argument `1` makes the four new masters again.
+Steps: `textures`, `stay`, `masters`, `switch`, `check`, `users` (lists child instances). A second argument `1` gives the four new masters a new graph in place; they are live,
+so change values on the instances instead, or patch the graph step by step as `patch` does. `preview.py` shows the textures on the kit meshes in Blender, without the graphics card.
+Checks: `Saved/ShieldRailPbr/track/checks.md`. Pixel instructions went from 306-331 to 325-355, samplers from 4-7 to 5-7.
 
 **Traps:** `ue_make_plates.py` sets `PlateTop` and `PlateKerb` back to `M_RusFootprint` with the old textures, whose normal maps
 were upside down (`paint_plates.py` wrote green for OpenGL). After it, run `ue_look.py` with `switch`. The same goes for

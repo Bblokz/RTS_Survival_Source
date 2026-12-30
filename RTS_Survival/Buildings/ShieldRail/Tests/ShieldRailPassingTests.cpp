@@ -259,6 +259,24 @@ bool FShieldRailPassingMeetTest::RunTest(const FString& Parameters)
 			Check(Name + TEXT(" parked"), Parked);
 		}
 	}
+	FShieldRailNetwork Branched = MakeLine();
+	const FVector2D Switch(LineLength * 0.5, 0.0);
+	ShieldRailTestHelpers::AddStraight(
+		Branched, Switch, Switch + FVector2D(0.0, 7000.0), FShieldRailJoin::MakeTrack(Branched.GetTracks()[0].Id, Switch.X));
+	FShieldRailTrackPlan OverBranch = PlanAt(Branched, EKind::Bay, Switch + FVector2D(0.0, 300.0));
+	if (TestTrue(TEXT("A bay fits over a branch"), OverBranch.GetIsAllowed()))
+	{
+		OverBranch.Network.SetTrackBuilt(OverBranch.TrackId, true);
+		const FVector2D BranchEnd = Switch + FVector2D(0.0, 6000.0);
+		const TPair<FVector2D, FVector2D> Trips[] = {{Left, Right}, {Left, BranchEnd}, {BranchEnd, Right}};
+		for (const TPair<FVector2D, FVector2D>& Trip : Trips)
+		{
+			FDrive Drive{OverBranch.Network};
+			Drive.Put(0, Trip.Key, Trip.Value);
+			Drive.Put(1, Trip.Value, Trip.Key);
+			Check(FString::Printf(TEXT("Over a branch from %s to %s"), *Trip.Key.ToString(), *Trip.Value.ToString()), Drive);
+		}
+	}
 	const FShieldRailNetwork Line = MakeLine();
 	FDrive Follow{Line};
 	Follow.Put(0, Left, FVector2D(15000.0, 0.0));

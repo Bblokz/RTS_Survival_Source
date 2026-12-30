@@ -21,11 +21,19 @@ namespace ShieldRailJunctionsPrivate
 	// Track kept clear at a dead end for its buffer stop.
 	constexpr double DeadEndRoom = 100.0;
 	constexpr double OpenEndSnapDistance = 400.0;
+	// A junction draws a crossing that is no further along its arm than this.
+	constexpr double FarthestOwnCrossing = 2400.0;
+	// How much of the track on both sides of a crossing belongs to it: over the passing track, where the bends of the
+	// junction come over it beside the crossing, and along the track that is crossed.
+	constexpr double PassingReach = 900.0;
+	constexpr double CrossedReach = 500.0;
 
-	bool GetIsConnected(const int32 ArmCount, const TArray<FShieldRailRoute>& Routes, const int32 SkippedRoute = INDEX_NONE)
+	/** @return Whether every arm can be reached from every other; track that only crosses counts apart. */
+	bool GetIsConnected(
+		const TArray<FShieldRailArm>& Arms, const TArray<FShieldRailRoute>& Routes, const int32 SkippedRoute = INDEX_NONE)
 	{
 		TArray<int32> Groups;
-		for (int32 ArmIndex = 0; ArmIndex < ArmCount; ++ArmIndex)
+		for (int32 ArmIndex = 0; ArmIndex < Arms.Num(); ++ArmIndex)
 		{
 			Groups.Add(ArmIndex);
 		}
@@ -42,7 +50,18 @@ namespace ShieldRailJunctionsPrivate
 				Group = Group == Replaced ? Kept : Group;
 			}
 		}
-		return not Groups.ContainsByPredicate([&Groups](const int32 Group) { return Group != Groups[0]; });
+		for (int32 ArmIndex = 0; ArmIndex < Arms.Num(); ++ArmIndex)
+		{
+			const int32 FirstOfKind = Arms.IndexOfByPredicate([&Arms, ArmIndex](const FShieldRailArm& Arm)
+			{
+				return Arm.bOnlyCrosses == Arms[ArmIndex].bOnlyCrosses;
+			});
+			if (Groups[ArmIndex] != Groups[FirstOfKind])
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	bool GetComesFirst(const FShieldRailRoute& Left, const FShieldRailRoute& Right)
@@ -56,7 +75,7 @@ namespace ShieldRailJunctionsPrivate
 
 	/** Drops bends, longest first, that a test points out and that no arm needs to stay connected. */
 	template <typename PredicateType>
-	void DropSpareBends(const int32 ArmCount, TArray<FShieldRailRoute>& InOutRoutes, PredicateType GetShouldDrop)
+	void DropSpareBends(const TArray<FShieldRailArm>& Arms, TArray<FShieldRailRoute>& InOutRoutes, PredicateType GetShouldDrop)
 	{
 		TArray<FShieldRailRoute> Bends = InOutRoutes.FilterByPredicate([](const FShieldRailRoute& Route)
 		{
@@ -73,7 +92,7 @@ namespace ShieldRailJunctionsPrivate
 			{
 				return Route.FirstArm == Bend.FirstArm && Route.SecondArm == Bend.SecondArm;
 			});
-			if (GetIsConnected(ArmCount, InOutRoutes, RouteIndex))
+			if (GetIsConnected(Arms, InOutRoutes, RouteIndex))
 			{
 				InOutRoutes.RemoveAt(RouteIndex);
 			}
@@ -107,7 +126,7 @@ namespace ShieldRailJunctionsPrivate
 	double GetEssentialRoom(const FShieldRailJunction& Junction, const int32 ArmIndex)
 	{
 		TArray<FShieldRailRoute> Routes = Junction.Routes;
-		DropSpareBends(Junction.GetArms().Num(), Routes, [ArmIndex](const FShieldRailRoute& Route)
+		DropSpareBends(Junction.GetArms(), Routes, [ArmIndex](const FShieldRailRoute& Route)
 		{
 			return Route.GetUsesArm(ArmIndex);
 		});
@@ -147,7 +166,7 @@ namespace ShieldRailJunctionsPrivate
 			OutRoutes.Add(Route);
 			return;
 		}
-		if (Route.TurnDegrees > ShieldRailRules::LargestTurnDegrees)
+		if (Route.TurnDegrees > ShieldRailRules::LargestTurnDegrees || First.bOnlyCrosses != Second.bOnlyCrosses)
 		{
 			return;
 		}
@@ -223,10 +242,116 @@ bool FShieldRailJunctionSolver::GetIsJoint(const int32 NodeId) const
 	return FMath::Abs(Turn) < FMath::DegreesToRadians(ShieldRailJunctionsPrivate::StraightOnDegrees);
 }
 
+bool FShieldRailJunctionSolver::GetIsPlainCrossing(const int32 NodeId) const
+{
+	if (const bool* bIsKnown = M_PlainCrossings.Find(NodeId))
+	{
+		return *bIsKnown;
+	}
+	return M_PlainCrossings.Add(NodeId, M_Network.GetIsPlainCrossing(GetEnds(NodeId)));
+}
+
+TOptional<FShieldRailStretchEnd> FShieldRailJunctionSolver::FindStraightOn(
+	const int32 NodeId, const FShieldRailStretchEnd& Arrival) const
+{
+	const bool bIsPlainCrossing = GetIsPlainCrossing(NodeId);
+	if (not bIsPlainCrossing && not GetIsJoint(NodeId))
+	{
+		return {};
+	}
+	const bool bIsPassing = M_Network.GetIsPassing(Arrival.StretchId);
+	for (const FShieldRailStretchEnd& End : GetEnds(NodeId))
+	{
+		if (not (End == Arrival) && (not bIsPlainCrossing || M_Network.GetIsPassing(End.StretchId) == bIsPassing))
+		{
+			return End;
+		}
+	}
+	return {};
+}
+
+int32 FShieldRailJunctionSolver::FindCrossingOwner(const int32 NodeId) const
+{
+	if (const int32* Known = M_CrossingOwners.Find(NodeId))
+	{
+		return *Known;
+	}
+	int32 Owner = INDEX_NONE;
+	if (GetIsPlainCrossing(NodeId))
+	{
+		double Nearest = ShieldRailJunctionsPrivate::FarthestOwnCrossing;
+		for (const FShieldRailArm& Arm : FindWithAllBends(NodeId)->GetArms())
+		{
+			const bool bIsNearer = not Arm.bOnlyCrosses && Arm.FarNodeId != INDEX_NONE && Arm.FarNodeId != NodeId &&
+				Arm.Length < Nearest && GetEnds(Arm.FarNodeId).Num() > 2;
+			if (bIsNearer)
+			{
+				Nearest = Arm.Length;
+				Owner = Arm.FarNodeId;
+			}
+		}
+	}
+	return M_CrossingOwners.Add(NodeId, Owner);
+}
+
+bool FShieldRailJunctionSolver::GetIsDrawnByOther(const int32 NodeId) const
+{
+	return FindCrossingOwner(NodeId) != INDEX_NONE;
+}
+
+TArray<FShieldRailCrossingOver> FShieldRailJunctionSolver::GetCrossingsOver(const FShieldRailJunction& Junction) const
+{
+	TArray<FShieldRailCrossingOver> Crossings;
+	const TArray<FShieldRailArm>& Arms = Junction.GetArms();
+	for (int32 ArmIndex = 0; ArmIndex < Arms.Num(); ++ArmIndex)
+	{
+		for (const FShieldRailArmSpan& Span : Arms[ArmIndex].Spans)
+		{
+			const FShieldRailStretch* Stretch = M_Network.FindStretch(Span.StretchId);
+			const int32 NodeId = Span.bRunsOutward ? Stretch->EndNodeId : Stretch->StartNodeId;
+			const bool bIsKnown = Crossings.ContainsByPredicate(
+				[NodeId](const FShieldRailCrossingOver& Known) { return Known.NodeId == NodeId; });
+			if (bIsKnown || FindCrossingOwner(NodeId) != Junction.NodeId)
+			{
+				continue;
+			}
+			FShieldRailCrossingOver Crossing;
+			Crossing.NodeId = NodeId;
+			Crossing.ArmIndex = ArmIndex;
+			Crossing.ArmDistance = Span.ArmStart + Span.Length;
+			for (const FShieldRailArm& Arm : FindWithAllBends(NodeId)->GetArms())
+			{
+				if (not Arm.bOnlyCrosses)
+				{
+					continue;
+				}
+				// The switch at the end of the passing track draws its own part.
+				const FShieldRailJunction* Far = Arm.FarNodeId == INDEX_NONE ? nullptr : FindJunction(Arm.FarNodeId);
+				const int32 FarArm = Far == nullptr ? INDEX_NONE : Far->FindArm(Arm.FarEnd);
+				const double FarZone =
+					FarArm == INDEX_NONE ? 0.0 : FMath::Max(Far->LargestTrims[FarArm], Far->Separations[FarArm]);
+				Crossing.PassingArms.Add(Arm);
+				Crossing.Reaches.Add(
+					FMath::Clamp(Arm.Length - FarZone, 0.0, ShieldRailJunctionsPrivate::PassingReach));
+			}
+			Crossings.Add(MoveTemp(Crossing));
+		}
+	}
+	return Crossings;
+}
+
+bool FShieldRailJunctionSolver::GetIsSupply(const int32 StretchId) const
+{
+	const FShieldRailStretch* Stretch = M_Network.FindStretch(StretchId);
+	const FShieldRailTrack* Track = Stretch == nullptr ? nullptr : M_Network.FindTrack(Stretch->TrackId);
+	return Track != nullptr && Track->Source == EShieldRailTrackSource::Supply;
+}
+
 FShieldRailArm FShieldRailJunctionSolver::MakeArm(const int32 NodeId, const FShieldRailStretchEnd& End) const
 {
 	FShieldRailArm Arm;
 	Arm.End = End;
+	Arm.bOnlyCrosses = GetIsSupply(End.StretchId) || (GetIsPlainCrossing(NodeId) && M_Network.GetIsPassing(End.StretchId));
 	FShieldRailStretchEnd NextEnd = End;
 	while (Arm.Length <= ShieldRailJunctionsPrivate::LongestArm)
 	{
@@ -241,14 +366,15 @@ FShieldRailArm FShieldRailJunctionSolver::MakeArm(const int32 NodeId, const FShi
 		Arm.Length += StretchLength;
 		const int32 NextNodeId = NextEnd.bAtStart ? Stretch->EndNodeId : Stretch->StartNodeId;
 		const FShieldRailStretchEnd ArrivalEnd = {Stretch->Id, not NextEnd.bAtStart};
-		if (NextNodeId == NodeId || not GetIsJoint(NextNodeId))
+		const TOptional<FShieldRailStretchEnd> StraightOn =
+			NextNodeId == NodeId ? TOptional<FShieldRailStretchEnd>() : FindStraightOn(NextNodeId, ArrivalEnd);
+		if (not StraightOn.IsSet())
 		{
 			Arm.FarNodeId = NextNodeId;
 			Arm.FarEnd = ArrivalEnd;
 			return Arm;
 		}
-		const TArray<FShieldRailStretchEnd>& JointEnds = GetEnds(NextNodeId);
-		NextEnd = JointEnds[0] == ArrivalEnd ? JointEnds[1] : JointEnds[0];
+		NextEnd = StraightOn.GetValue();
 	}
 	return Arm;
 }
@@ -304,7 +430,7 @@ const FShieldRailJunction* FShieldRailJunctionSolver::FindWithLikelyBends(const 
 		const int32 FarArm = Far == nullptr ? INDEX_NONE : Far->FindArm(Arm.FarEnd);
 		Rooms.Add(FarArm == INDEX_NONE ? TNumericLimits<double>::Max() : Arm.Length - GetEssentialRoom(*Far, FarArm));
 	}
-	DropSpareBends(Rooms.Num(), Junction->Routes, [&Rooms](const FShieldRailRoute& Route)
+	DropSpareBends(Junction->GetArms(), Junction->Routes, [&Rooms](const FShieldRailRoute& Route)
 	{
 		return Route.Trim > FMath::Min(Rooms[Route.FirstArm], Rooms[Route.SecondArm]) + RoomTolerance;
 	});
@@ -376,7 +502,7 @@ TUniquePtr<FShieldRailJunction> FShieldRailJunctionSolver::Solve(
 	using namespace ShieldRailJunctionsPrivate;
 	TUniquePtr<FShieldRailJunction> Junction = MakeUnique<FShieldRailJunction>(Likely);
 	const TArray<FShieldRailArm>& Arms = Junction->GetArms();
-	Junction->bIsConnected = GetIsConnected(Arms.Num(), Junction->Routes);
+	Junction->bIsConnected = GetIsConnected(Arms, Junction->Routes);
 	TArray<double> Rooms;
 	for (int32 ArmIndex = 0; ArmIndex < Arms.Num(); ++ArmIndex)
 	{
@@ -388,7 +514,7 @@ TUniquePtr<FShieldRailJunction> FShieldRailJunctionSolver::Solve(
 	};
 	if (Junction->bIsConnected)
 	{
-		DropSpareBends(Arms.Num(), Junction->Routes, [&GetRoom](const FShieldRailRoute& Route)
+		DropSpareBends(Arms, Junction->Routes, [&GetRoom](const FShieldRailRoute& Route)
 		{
 			return Route.Trim > GetRoom(Route) + RoomTolerance;
 		});
@@ -421,11 +547,19 @@ TArray<double> FShieldRailJunctionSolver::GetSleeperZones(const FShieldRailJunct
 {
 	TArray<double> Zones;
 	const TArray<FShieldRailArm>& Arms = Junction.GetArms();
+	const TArray<FShieldRailCrossingOver> Crossings = GetCrossingsOver(Junction);
 	for (int32 ArmIndex = 0; ArmIndex < Arms.Num(); ++ArmIndex)
 	{
 		const FShieldRailArm& Arm = Arms[ArmIndex];
 		const double LargestTrim = Junction.LargestTrims[ArmIndex];
-		double Zone = FMath::Min(FMath::Max(LargestTrim, Junction.Separations[ArmIndex]), Arm.Length);
+		double Zone = FMath::Max(LargestTrim, Junction.Separations[ArmIndex]);
+		for (const FShieldRailCrossingOver& Crossing : Crossings)
+		{
+			Zone = Crossing.ArmIndex == ArmIndex
+				       ? FMath::Max(Zone, Crossing.ArmDistance + ShieldRailJunctionsPrivate::CrossedReach)
+				       : Zone;
+		}
+		Zone = FMath::Min(Zone, Arm.Length);
 		const FShieldRailJunction* Far = Arm.FarNodeId == INDEX_NONE ? nullptr : FindJunction(Arm.FarNodeId);
 		const int32 FarArm = Far == nullptr ? INDEX_NONE : Far->FindArm(Arm.FarEnd);
 		if (FarArm != INDEX_NONE)
@@ -440,7 +574,8 @@ TArray<double> FShieldRailJunctionSolver::GetSleeperZones(const FShieldRailJunct
 
 double FShieldRailJunctionSolver::GetRoomTakenAtEnd(const FShieldRailStretchEnd& End, const int32 NodeId) const
 {
-	const FShieldRailJunction* Junction = FindJunction(NodeId);
+	const TOptional<FShieldRailStretchEnd> StraightOn = FindStraightOn(NodeId, End);
+	const FShieldRailJunction* Junction = StraightOn.IsSet() ? nullptr : FindJunction(NodeId);
 	if (Junction != nullptr)
 	{
 		const int32 ArmIndex = Junction->FindArm(End);
@@ -451,12 +586,12 @@ double FShieldRailJunctionSolver::GetRoomTakenAtEnd(const FShieldRailStretchEnd&
 	{
 		return ShieldRailJunctionsPrivate::DeadEndRoom;
 	}
-	if (Ends.Num() != 2 || Ends[0].StretchId == Ends[1].StretchId)
+	if (not StraightOn.IsSet() || StraightOn->StretchId == End.StretchId)
 	{
 		return 0.0;
 	}
 	// The track runs on, so the next stretch gives room as well.
-	const FShieldRailArm Beyond = MakeArm(NodeId, Ends[0] == End ? Ends[1] : Ends[0]);
+	const FShieldRailArm Beyond = MakeArm(NodeId, StraightOn.GetValue());
 	const FShieldRailJunction* Far = Beyond.FarNodeId == INDEX_NONE ? nullptr : FindJunction(Beyond.FarNodeId);
 	const int32 FarArm = Far == nullptr ? INDEX_NONE : Far->FindArm(Beyond.FarEnd);
 	return (FarArm == INDEX_NONE ? 0.0 : Far->LargestTrims[FarArm]) - Beyond.Length;
@@ -466,7 +601,7 @@ bool FShieldRailJunctionSolver::GetJoinRange(
 	const int32 StretchId, const double RoomTowardsStart, const double RoomTowardsEnd, FVector2D& OutRange) const
 {
 	const FShieldRailStretch* Stretch = M_Network.FindStretch(StretchId);
-	if (Stretch == nullptr)
+	if (Stretch == nullptr || GetIsSupply(StretchId))
 	{
 		return false;
 	}
@@ -487,7 +622,7 @@ bool FShieldRailJunctionSolver::FindOpenEnd(
 	{
 		const TArray<FShieldRailStretchEnd>& Ends = GetEnds(Node.Id);
 		const double Distance = FVector2D::Distance(FVector2D(Node.Location), Point);
-		if (Ends.Num() != 1 || Distance > Nearest || (bIsFound && Distance == Nearest))
+		if (Ends.Num() != 1 || Distance > Nearest || (bIsFound && Distance == Nearest) || GetIsSupply(Ends[0].StretchId))
 		{
 			continue;
 		}
@@ -517,7 +652,7 @@ EShieldRailRefusal FShieldRailJunctionSolver::FindJoinSpot(
 	{
 		double Gap = 0.0;
 		const double Wanted = Stretch.Curve.GetNearestDistance(Point, Gap);
-		if (Gap > SnapDistance)
+		if (Gap > SnapDistance || GetIsSupply(Stretch.Id))
 		{
 			continue;
 		}

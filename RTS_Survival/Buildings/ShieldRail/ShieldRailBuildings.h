@@ -31,6 +31,8 @@ struct FShieldRailBuilding
 	bool GetHasSpur() const { return SpurLength > 0.0; }
 	/** @return Whether it is a gun that reloads from an ammunition car of its own. */
 	bool GetHasOwnAmmoCar() const;
+	/** @return Whether track from the edge of the map comes to it, see ShieldRailSupplyRoute. */
+	bool GetHasSupplyLine() const;
 	/** @return The platform, in the actor's own axes. */
 	FBox2D GetPlate() const;
 	/** @return The platform of this building when its actor stands there. */

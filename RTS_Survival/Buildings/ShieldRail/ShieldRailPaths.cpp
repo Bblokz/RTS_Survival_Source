@@ -800,14 +800,23 @@ namespace ShieldRailPathsPrivate
 		bool GetIsComplete() const { return Plan.GetIsAllowed() && not Plan.bStopsAtObstacle; }
 	};
 
+	/** Which track a detour stays clear of. */
+	enum class ETrackAvoidance : uint8
+	{
+		None,
+		// All but what the line crosses anyway.
+		NotCrossed,
+		All
+	};
+
 	/** @brief Turns a line whose ends are joined already into track; one instance per try. */
 	class FDragPlanner
 	{
 	public:
-		FDragPlanner(const FShieldRailNetwork& Network, const FShieldRailTerrain& Terrain, const bool bAvoidsTrack)
+		FDragPlanner(const FShieldRailNetwork& Network, const FShieldRailTerrain& Terrain, const ETrackAvoidance Avoidance)
 			: M_Network(Network)
 			, M_Terrain(Terrain)
-			, bM_AvoidsTrack(bAvoidsTrack)
+			, M_Avoidance(Avoidance)
 		{
 		}
 
@@ -816,7 +825,7 @@ namespace ShieldRailPathsPrivate
 	private:
 		const FShieldRailNetwork& M_Network;
 		const FShieldRailTerrain& M_Terrain;
-		const bool bM_AvoidsTrack;
+		const ETrackAvoidance M_Avoidance;
 		FPlatformRun M_StartRun;
 		FPlatformRun M_EndRun;
 		FDragTry M_Try;
@@ -927,9 +936,9 @@ namespace ShieldRailPathsPrivate
 		Rules.bCanTurnEnd = not Plan.EndJoin.GetIsJoined();
 		FShieldRailClearances Clearances;
 		Clearances.Add(M_Terrain.BlockedAreas, ShieldRailDetour::Clearance);
-		if (bM_AvoidsTrack)
+		if (M_Avoidance != ETrackAvoidance::None)
 		{
-			Clearances.AddTrack(M_Network, Plan.Curve);
+			Clearances.AddTrack(M_Network, Plan.Curve, M_Avoidance == ETrackAvoidance::All);
 		}
 		const double Length = Plan.Curve.GetLength();
 		for (const FShieldRailFailure& Failure : GetBlockedParts())
@@ -1028,17 +1037,35 @@ namespace ShieldRailPathsPrivate
 		return M_Try;
 	}
 
+	bool GetDoesCrossTrack(const FShieldRailNetwork& Network, const FShieldRailCurve& Curve)
+	{
+		return Network.GetStretches().ContainsByPredicate([&Curve](const FShieldRailStretch& Stretch)
+		{
+			return not FShieldRailCurve::GetCrossings(Curve, Stretch.Curve).IsEmpty();
+		});
+	}
+
 	/** @brief Tries a line clear of other track first; where that is impossible it may cross track. */
 	FDragTry TryLine(
 		const FShieldRailNetwork& Network, const FLine& Line, const FShieldRailTerrain& Terrain, const double SnapDistance)
 	{
-		FDragTry First = FDragPlanner(Network, Terrain, true).Try(Line, SnapDistance);
+		FDragTry First = FDragPlanner(Network, Terrain, ETrackAvoidance::NotCrossed).Try(Line, SnapDistance);
 		if (First.GetIsComplete() || not First.bWentRound || Network.GetStretches().IsEmpty())
 		{
 			return First;
 		}
-		FDragTry Second = FDragPlanner(Network, Terrain, false).Try(Line, SnapDistance);
-		return Second.GetIsComplete() || (Second.Plan.GetIsAllowed() && not First.Plan.GetIsAllowed()) ? Second : First;
+		FDragTry Second = FDragPlanner(Network, Terrain, ETrackAvoidance::None).Try(Line, SnapDistance);
+		if (Second.GetIsComplete() || (Second.Plan.GetIsAllowed() && not First.Plan.GetIsAllowed()))
+		{
+			return Second;
+		}
+		if (First.Plan.Refusal != EShieldRailRefusal::Blocked || not GetDoesCrossTrack(Network, First.Plan.Curve))
+		{
+			return First;
+		}
+		// The shortest way round met track where no crossing fits; the other side may be free.
+		FDragTry Third = FDragPlanner(Network, Terrain, ETrackAvoidance::All).Try(Line, SnapDistance);
+		return Third.GetIsComplete() ? Third : First;
 	}
 
 	/** Moves the end of a line along the track that it joins. @return Whether that track goes on there. */

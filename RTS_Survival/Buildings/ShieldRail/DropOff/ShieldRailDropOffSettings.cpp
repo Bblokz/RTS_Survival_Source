@@ -20,8 +20,8 @@ UShieldRailDropOffSettings::UShieldRailDropOffSettings()
 	CartCar.Chassis = GetMesh(TEXT("SM_RailCart_Body"));
 	// It guards itself with the small gun of the crane car.
 	CartCar.Turret = TSoftClassPtr<AStandaloneTurret>(FSoftObjectPath(
-		TEXT("/Game/RTS_Survival/Blueprints/Turrets/StandaloneTurrets/RusAutoTurret/"
-			"BP_StandaloneTurret_RusAuto.BP_StandaloneTurret_RusAuto_C")));
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/Turrets/"
+			"BP_ShieldRail_Turret_Auto.BP_ShieldRail_Turret_Auto_C")));
 	CartCar.TurretScale = 0.3f;
 	CartCar.TurretOffset = FVector(404.0, 0.0, 234.0);
 	CartCar.Speed = 1000.f;

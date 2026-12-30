@@ -32,7 +32,7 @@ namespace ShieldRailMeetingsPrivate
 	{
 		const FShieldRailTrack* Track = Network.FindTrack(Stretch.TrackId);
 		return Track != nullptr && Track->bIsBuilt && Track->Source != EShieldRailTrackSource::Exit &&
-			Track->Source != EShieldRailTrackSource::Spur;
+			Track->Source != EShieldRailTrackSource::Spur && Track->Source != EShieldRailTrackSource::Supply;
 	}
 
 	bool GetIsCarClear(const FShieldRailCurve& Curve, const double Distance, const FShieldRailMover& Passer)

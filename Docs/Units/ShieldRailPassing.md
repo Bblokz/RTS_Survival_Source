@@ -16,6 +16,12 @@ Pictures: `Saved/Concepts/ShieldRailPassing/`. How the base works today: [Shield
 - **Placing** (Depot, tab Barriers): move the mouse along your track; the bay slides to the nearest place where it fits, on the side
   of the mouse, or on the other side when there is no room. One click buys it. `<` and `>` turn a siding round.
 - It needs straight track. Bends, the track out of the HQ and other passing tracks do not count.
+- **Across a branch (2026-12-30):** a bay or siding may cross the branch of a Y, T or X junction. The two tracks cross with plain
+  frogs: a cart drives straight over and cannot turn there. The junction beside it draws the crossing together with its own bends,
+  from the pieces of the kit; there is no extra mesh.
+  - Still refused: crossing the track out of the HQ, a spur, the supply line or another passing track; a crossing less than 13 m from
+    the switches of the bay; and any place where a junction would lose a bend or no cart could wait clear of the crossing.
+  - Near a junction every line within reach of the mouse is tried, the nearest first.
 - **Carts look ahead.** Every second the traffic drives all carts 60 seconds ahead in thought. When two would meet head-on, or
   one stands in the way of the other, one gets a place to wait: the nearest one in time that is off the other cart's way. That can be a bay,
   a siding, or any other track, such as the far side of a loop.
@@ -44,7 +50,7 @@ Pictures: `Saved/Concepts/ShieldRailPassing/`. How the base works today: [Shield
 - **The enemy AI** lays a bay where its carts met without a place to wait, or a siding when a bay does not fit. Only beside
   links to islands, at most 4, and only when it can pay for it.
 
-Code: `ShieldRailPassing` (shape and place), `ShieldRailMeetings` (who meets whom, and where to wait),
+Code: `ShieldRailPassing` (shape and place), `GetIsPlainCrossing` and `GetCrossingsOver` in `ShieldRailJunctions` (the crossing), `ShieldRailMeetings` (who meets whom, and where to wait),
 `ShieldRailTrafficComponent` (the carts), `SkirmishShieldRailComponent::ThinkPassing` (the AI). Log: `SHIELD_RAIL_WAIT`,
 `SHIELD_RAIL_THROUGH`, `SKIRMISH_RAIL_PASSING`. Tests: `RTS.ShieldRail.Passing...`, and the player match sends two carts past each other.
 

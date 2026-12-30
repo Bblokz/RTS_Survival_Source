@@ -57,6 +57,8 @@ struct FShieldRailDriver
 	// It stands until the train is by.
 	bool bIsHeldByTrain = false;
 	double TrainSeconds = 0.0;
+	// It stands before a crossing that a supply train has.
+	bool bIsHeldBySupplyTrain = false;
 };
 
 /**
@@ -136,6 +138,11 @@ public:
 	/** @return Whether a crane stands at a building that is under construction. */
 	bool GetIsCraneAt(const AActor& Building) const;
 
+	/** @param Crossings Where a supply train goes over the track of the base now: cars and the armoured train wait there. */
+	void SetHeldCrossings(const UObject* SupplyTrain, const TArray<FVector2D>& Crossings);
+	/** @return Whether something stands on a crossing, or can no longer stop before it. */
+	bool GetIsCrossingTaken(const FVector2D& Crossing) const;
+
 	virtual void TickComponent(
 		float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -168,7 +175,11 @@ private:
 	// The track with the part under the train closed; unset without a train.
 	TOptional<FShieldRailNetwork> M_ClosedNetwork;
 
+	TMap<TWeakObjectPtr<const UObject>, TArray<FVector2D>> M_HeldCrossings;
+
 	const AShieldRailBase* GetBase() const;
+	bool GetMustWaitForSupplyTrain(const FShieldRailDriver& Driver) const;
+	double GetTrainRoomToSupplyTrain() const;
 	void Think();
 	void KeepCrane();
 	void LookForThreats();

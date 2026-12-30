@@ -91,11 +91,23 @@ namespace ShieldRailJunctionLayoutPrivate
 }
 
 FShieldRailJunctionLayout::FShieldRailJunctionLayout(
-	const FShieldRailNetwork& Network, const FShieldRailJunction& Junction, const TArray<double>& SleeperZones)
+	const FShieldRailNetwork& Network, const FShieldRailJunction& Junction, const TArray<double>& SleeperZones,
+	const TArray<FShieldRailCrossingOver>& Crossings)
 	: M_Network(Network)
 	, M_Junction(Junction)
+	, M_Arms(Junction.GetArms())
 	, M_SleeperZones(SleeperZones)
+	, M_SmallestTrims(Junction.SmallestTrims)
 {
+	for (const FShieldRailCrossingOver& Crossing : Crossings)
+	{
+		for (int32 PassingIndex = 0; PassingIndex < Crossing.PassingArms.Num(); ++PassingIndex)
+		{
+			M_Arms.Add(Crossing.PassingArms[PassingIndex]);
+			M_SleeperZones.Add(Crossing.Reaches[PassingIndex]);
+			M_SmallestTrims.Add(0.0);
+		}
+	}
 	MakeLines();
 }
 
@@ -149,7 +161,7 @@ TArray<int32> FShieldRailJunctionLayout::GetSortedRoutes() const
 
 void FShieldRailJunctionLayout::MakeLines()
 {
-	const TArray<FShieldRailArm>& Arms = M_Junction.GetArms();
+	const TArray<FShieldRailArm>& Arms = M_Arms;
 	const TArray<int32> SortedRoutes = GetSortedRoutes();
 	TArray<int32> ArmOrder;
 	for (const int32 RouteIndex : SortedRoutes)
@@ -171,7 +183,7 @@ void FShieldRailJunctionLayout::MakeLines()
 	}
 	for (const int32 ArmIndex : ArmOrder)
 	{
-		const double From = M_Junction.SmallestTrims[ArmIndex];
+		const double From = M_SmallestTrims[ArmIndex];
 		if (M_SleeperZones[ArmIndex] - From <= ShieldRailJunctionLayoutPrivate::SmallestLine)
 		{
 			continue;
@@ -216,7 +228,7 @@ void FShieldRailJunctionLayout::AddBendLine(const FShieldRailRoute& Route, const
 const FShieldRailStretch* FShieldRailJunctionLayout::FindStretchUnder(
 	const int32 ArmIndex, const double ArmDistance, double& OutDistance) const
 {
-	for (const FShieldRailArmSpan& Span : M_Junction.GetArms()[ArmIndex].Spans)
+	for (const FShieldRailArmSpan& Span : M_Arms[ArmIndex].Spans)
 	{
 		if (ArmDistance <= Span.ArmStart + Span.Length + 1.0e-6)
 		{
@@ -230,7 +242,7 @@ const FShieldRailStretch* FShieldRailJunctionLayout::FindStretchUnder(
 
 EShieldRailLook FShieldRailJunctionLayout::GetArmLook(const int32 ArmIndex) const
 {
-	const FShieldRailStretch* Stretch = M_Network.FindStretch(M_Junction.GetArms()[ArmIndex].End.StretchId);
+	const FShieldRailStretch* Stretch = M_Network.FindStretch(M_Arms[ArmIndex].End.StretchId);
 	const FShieldRailTrack* Track = Stretch == nullptr ? nullptr : M_Network.FindTrack(Stretch->TrackId);
 	return Track != nullptr && Track->bIsBuilt ? EShieldRailLook::Built : EShieldRailLook::Planned;
 }
@@ -423,7 +435,7 @@ TArray<FShieldRailJunctionLayout::FSleeper> FShieldRailJunctionLayout::GetSleepe
 	TArray<FSleeper> Sleepers;
 	if (Line.ArmIndex != INDEX_NONE)
 	{
-		for (const FShieldRailArmSpan& Span : M_Junction.GetArms()[Line.ArmIndex].Spans)
+		for (const FShieldRailArmSpan& Span : M_Arms[Line.ArmIndex].Spans)
 		{
 			AddArmSleepers(Line, Span, Sleepers);
 		}
