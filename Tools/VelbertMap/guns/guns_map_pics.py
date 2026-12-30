@@ -22,6 +22,18 @@ def say(m):
     unreal.log_warning('VELGUNS ' + m)
 
 
+def swap(old, new, on):
+    """Every section that wears the live or the trial material gets the one that is wanted. Gives back how many."""
+    n = 0
+    for a in AT.values():
+        for c in a.get_components_by_class(unreal.StaticMeshComponent):
+            for i, m in enumerate(c.get_materials() if c.static_mesh else []):
+                if m in (old, new):
+                    c.set_material(i, new if on else old)
+                    n += 1
+    return n
+
+
 def build():
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
     if not unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_path_name().startswith(MAP):
@@ -48,9 +60,8 @@ def build():
     if os.environ.get('VG_MATS'):                                                            # VG_MATS=Works: the maps of this atlas from the trial folder, for the shots new_*
         n = 'MI_VEL_GUN_' + os.environ['VG_MATS']
         new, old = [unreal.load_asset('/Game/RTS_Survival/Blueprints/Environment/Velbert/Guns/%s/%s' % (f, n)) for f in ('Trial', 'Materials')]
-        parts = [(c, i) for a in AT.values() for c in a.get_components_by_class(unreal.StaticMeshComponent) if c.static_mesh for i, m in enumerate(c.get_materials()) if m == old]
-        S['swap'] = lambda on: [c.set_material(i, new if on else old) for c, i in parts]
-        say('MATS %s: %d sections, trial %s' % (n, len(parts), bool(new)))
+        S['swap'] = lambda on: swap(old, new, on)
+        say('MATS %s: %d sections, trial %s' % (n, swap(old, new, False), bool(new)))
     bare = []
     for k, a in AT.items():
         parts = a.get_components_by_class(unreal.StaticMeshComponent)
@@ -101,7 +112,7 @@ def build():
             for arm, pitch in ((1500, 48), (4500, 57)):
                 p = AT['GunPlace_2'].get_actor_location()
                 jobs.append((OUT + 'map_stores_%s_%d.png' % (tag, arm // 100),) + vel_pics.orbit(p.x + 520, p.y - 680, p.z + 40, arm, pitch, 0)
-                            + ((lambda on=on: (AT['GunPlace_2'].call_method('SetVelbertState', args=(1, True)), S['swap'](on))),))
+                            + ((lambda on=on: (AT['GunPlace_2'].call_method('SetVelbertState', args=(1, True)), say('swapped %s %d' % (on, S['swap'](on))))),))
     say('%d pictures' % len(jobs))
     S['defer'] = vel_pics.start(jobs)
 

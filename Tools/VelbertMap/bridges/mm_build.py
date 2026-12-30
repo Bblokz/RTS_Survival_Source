@@ -99,8 +99,10 @@ elif os.environ.get('MM_CHECK'):                                          # seco
     cls = EAL.load_blueprint_class(HOME + '/BP_VEL_MapLayer')
     a = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).spawn_actor_from_class(cls, unreal.Vector(0, 0, HEIGHT))
     c = a.get_components_by_class(unreal.StaticMeshComponent)[0]
-    used = [x.get_path_name() for x in MEL.get_used_textures(m)]
-    ok = c.get_editor_property('visible_in_scene_capture_only') and not c.get_editor_property('cast_shadow') and c.get_material(0) == m and used == [t.get_path_name()] and str(c.get_collision_profile_name()) == 'NoCollision'
+    # get_used_textures() is empty without a renderer: read the saved references instead
+    reg = unreal.AssetRegistryHelpers.get_asset_registry(); reg.scan_paths_synchronous([HOME], True)
+    used = [str(x) for x in reg.get_dependencies(m.get_outermost().get_name(), unreal.AssetRegistryDependencyOptions()) or [] if 'T_VEL_' in str(x)]
+    ok = c.get_editor_property('visible_in_scene_capture_only') and not c.get_editor_property('cast_shadow') and c.get_material(0) == m and used == [t.get_outermost().get_name()] and str(c.get_collision_profile_name()) == 'NoCollision'
     log('DONE check', bool(ok), used)
 else:
     ok = check(blueprint(material(texture())))

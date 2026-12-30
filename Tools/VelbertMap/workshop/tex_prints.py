@@ -9,13 +9,13 @@ from PIL import Image
 from tex_decals import N, R, X, Y, cell
 from tex_gen import OUT, blur, fbm, mix, rgb, rng, step
 
-DRY, MUD, WET, CINDER = (rgb(66, 55, 43), rgb(84, 70, 54)), (rgb(40, 33, 26), rgb(58, 47, 36)), rgb(30, 25, 20), rgb(30, 28, 28)
+DRY, MUD, WET, CINDER = (rgb(66, 55, 43), rgb(84, 70, 54)), (rgb(52, 42, 31), rgb(72, 58, 43)), rgb(39, 31, 23), rgb(38, 34, 31)          # the yard film q2: darker mud lay there as black holes
 
 
 def ground(seed):
     """Colour and relief of turned earth."""
     g, f = fbm(N, 70, seed, 4), fbm(N, 9, seed + 1, 5)
-    clods = step(.57, .66, fbm(N, 30, seed + 2, 3)) * step(.35, .6, f)
+    clods = blur(step(.47, .78, fbm(N, 26, seed + 2, 5, .6)), 1.2) * step(.35, .6, f) * 1.3      # soft flanks: steep ones were thin black cracks in the yard film q2
     cinder = step(.62, .70, fbm(N, 95, seed + 3, 2)) * step(.45, .62, fbm(N, 6, seed + 4, 4))
     return g, f, clods, cinder
 
@@ -71,8 +71,9 @@ def turn(seed):
         at, half = r.uniform(.75, 2.0), r.uniform(.14, .26)
         drag = fbm(N, 5, seed + 3 * k, 4)
         m = step(1.15, .4, np.abs(rad - at) / half + .8 * (drag - .5)) * step(1.2, .5, np.abs(ang - r.uniform(-.25, .25)) / r.uniform(.35, .6))
-        lines = .5 + .5 * np.sin((rad - at) * r.uniform(60, 95) + 5 * drag)       # scraped by the ends of the links
-        a, depth = np.maximum(a, m * (.55 + .3 * lines)), np.maximum(depth, m * (.4 + .5 * lines))
+        lines = blur(r.random((N, N)), .8)[np.clip((rad * 95 + 2.2 * drag).astype(int), 0, N - 1), np.clip((ang * 14 + 60 + 6 * drag).astype(int), 0, N - 1)]
+        lines = step(.40, .62, blur(lines, 2.2)) * fbm(N, 9, seed + 60 + k, 4) * 1.5                       # scratches of uneven width that begin and end anywhere: even waves looked like a comb
+        a, depth = np.maximum(a, m * (.50 + .28 * lines)), np.maximum(depth, m * (.38 + .34 * lines))
     rim = step(1.0, .62, R + .35 * (fbm(N, 6, seed + 30, 5) - .5))
     wet = depth * step(.60, .75, fbm(N, 6, seed + 31, 4)) * rim
     return paint(a * rim, seed + 32, depth * rim, wet)
@@ -94,7 +95,7 @@ def churned(seed):
     depth = np.clip(blur(depth, 5) * .8 + .28 * fbm(N, 22, seed + 5, 4), 0, 1)     # trodden and rained on: soft banks, no comb
     wet = step(.62, .80, fbm(N, 7, seed + 2, 5)) * step(.7, .35, R) * depth
     a = rim * (.72 + .28 * np.clip(depth + .4 * fbm(N, 16, seed + 3, 4), 0, 1))
-    return paint(a, seed + 4, (.30 + .55 * depth) * rim, wet * rim * .55, bars * rim * .28)
+    return paint(a, seed + 4, (.30 + .55 * depth) * rim, wet * rim * .55)                       # no bars of links: ribs in the mud
 
 
 def thrown(seed):

@@ -378,15 +378,15 @@ def leather():
 
 def silk():
     """Parachute of a target flare: gores with double seams, folds that run to the crown, soot of the flare, mud, burnt holes with brown rims."""
-    cell = Cell((196, 190, 174), 0.60, 0.0, 0.10, 431)
+    cell = Cell((118, 112, 98), 0.66, 0.0, 0.10, 431)      # weathered silk. 196 was the brightest thing in its views at night (round 7 pictures)
     seam = np.abs((XX * 5) % 1.0 - 0.5) * 2
     folds = np.abs(np.sin(XX * 44 + (noise(120, 432, 3, (1, 3)) - 0.5) * 16))
     cell.h += folds * 5.0 + noise(18, 433, 3, (1, 4)) * 4.0
     cell.dark(1 - ramp(folds, 0.0, 0.55), 0.26)
-    cell.layer(ramp(seam, 0.90, 0.93), (158, 150, 132), 0.72, 0.0, 2.6, 0.15, 434)
+    cell.layer(ramp(seam, 0.90, 0.93), (97, 91, 78), 0.76, 0.0, 2.6, 0.15, 434)
     cell.crevice(ramp(np.abs(seam - 0.88), 0.022, 0.006), 1.2, 0.4)
     cell.crevice(((np.abs(seam - 0.965) < 0.012) & ((YY * 90) % 1.0 < 0.55)).astype(float), 0.8, 0.35)
-    cell.layer(ramp(noise(90, 435), 0.55, 0.72) * 0.55, (118, 100, 76), 0.92, 0.0, 0.3, 0.25, 436)      # mud
+    cell.layer(ramp(noise(90, 435), 0.55, 0.72) * 0.55, (84, 70, 52), 0.92, 0.0, 0.3, 0.25, 436)      # mud
     cell.layer(ramp(noise(130, 437) + 0.5 * YY, 0.86, 1.1) * 0.7, (70, 64, 60), 0.94, 0.0, 0.2, 0.25, 438)      # soot at the lower hem
     burnt = noise(46, 439, 4)
     cell.layer(ramp(burnt, 0.70, 0.735), (92, 58, 34), 0.95, 0.0, 0.8, 0.2, 440)

@@ -5,7 +5,7 @@
 #   DBG=1 uses the DebugGame editor.
 source D:/UE5Projects/RTS_Survival/Source/Tools/VelbertMap/mission/content/unreal_run.sh
 PIE=/Script/RTS_Survival.RTSGameInstancePIEDeveloperSettings
-FLAT=/Game/RTS_Survival/Maps/GerMissions/Ger_Velbert/Ger_Velbert_Flat
+FLAT=/Game/RTS_Survival/Maps/GerMissions/Ger_Velbert_Test/Ger_Velbert_Flat
 # While this file exists nothing of the mission starts, so that another agent can save the map or its assets.
 HOLD=V:/RR_Velbert/mission/HOLD
 if [ -z "$VELBERT_IN_SLOT" ]; then
@@ -31,7 +31,7 @@ for STEP in "$@"; do
     nav) bash $C/flat_nav.sh || { echo "nav failed"; exit 1; };;
     realcopy)
       # Our own copy of the real map: saving over an old one fails, so the old one goes first.
-      rm -f "$R/Content/RTS_Survival/Maps/GerMissions/Ger_Velbert/Ger_Velbert_Mission.umap"
+      rm -f "$R/Content/RTS_Survival/Maps/GerMissions/Ger_Velbert_Test/Ger_Velbert_Mission.umap"
       commandlet content_realcopy $C/make_real_copy.py || { echo "real copy failed"; exit 1; }
       VELBERT_NAV_MAP=Ger_Velbert_Mission bash $C/flat_nav.sh || { echo "nav failed"; exit 1; };;
     py:*) commandlet "$(basename "${STEP#py:}" .py)" "${STEP#py:}" || { echo "py failed"; exit 1; };;

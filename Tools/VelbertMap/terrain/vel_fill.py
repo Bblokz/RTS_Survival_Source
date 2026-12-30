@@ -5,7 +5,7 @@ import math
 import os
 
 HAND = [(8600.0, -3800.0)]                              # fought over without a route: the foot of hill 1 at ravine 1
-INTENSITY, RADIUS, UP = 0.42, 1350.0, 520.0             # linear falloff, so the number compares with the moon's 3.0 lux; the ground gets about a sixth of it at most
+INTENSITY, RADIUS, UP = 1.5, 1350.0, 520.0              # linear falloff, so the number compares with the moon's 3.0 lux. Tried in the game in round 8 (V:/RR_Velbert/main/fill.jpg): at 0.42 only the rings show, from 2.0 on the grass gets a pale patch
 
 
 def find():

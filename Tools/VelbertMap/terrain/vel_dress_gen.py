@@ -38,7 +38,8 @@ GROUPS = {"wall": [(VIL + "DryWall_Gap", -260, 60, 82, 0, 3, 22, 1.0), (HEA + "F
           "tree": [(HEA + "Tree_Root_a", -330, 120, 12, 0, 0, 24, 1.0), (HEA + "Block_c", 60, -190, 40, 0, 0, 14, 0.9), (HEA + "Tree_Stump_b", 330, 330, 0, 0, 0, 8, 1.0), (HEA + "Boulder_d", 420, -60, 130, 0, 0, 24, 0.75)],
           "logs": [(VIL + "LogPile", 0, 160, 86, 0, 0, 30, 0.75), (HEA + "Tree_Fallen_b", 420, -60, 150, 0, 0, 10, 1.0), (HEA + "Tree_Stump_a", -330, -130, 70, 0, 0, 5, 1.1), (HEA + "Tree_Stump_d", 230, 380, 170, 0, 0, 5, 1.0)]}
 # what sticks out of the scrap (critic, round 6: wheel, girder, plate): round the big piece, no collision, so harvesting stays as it is
-SCRAP_PARTS = [(YARD + "Wheels", -560, -250, 25, 22, 10, 26, 1.25), ("/Game/RTS_Survival/Blueprints/Environment/Paris/Tower/Mesh/SM_ParisTower_GirderA", 40, 600, 250, 16, 20, 50, 0.72), ("/Game/RTS_Survival/Blueprints/Environment/Paris/Tower/Mesh/SM_ParisTower_Plates", -430, 430, 70, 0, 0, 22, -480.0)]      # a scale below 0: the longest side in cm
+SCRAP_IRON = {"SM_VEL_ScrapPlates": "MI_VEL_IronPile", "SM_ParisTower_GirderA": "MI_VEL_IronGirders"}      # mesh: material from Terrain/Scrap
+SCRAP_PARTS = [(YARD + "Wheels", -560, -250, 25, 22, 10, 26, 1.25), ("/Game/RTS_Survival/Blueprints/Environment/Paris/Tower/Mesh/SM_ParisTower_GirderA", 40, 600, 250, 16, 20, 50, 0.72), ("/Game/RTS_Survival/Blueprints/Environment/Velbert/Terrain/Meshes/SM_VEL_ScrapPlates", -430, 430, 70, 0, 0, 12, 1.1)]      # a scale below 0: the longest side in cm
 
 
 def film_edges():
@@ -405,6 +406,9 @@ class Dress:
             c, s = (1.0, 0.0) if fid == "metal" else (-0.5, 0.866)
             for i, (path, dx, dy, yaw, pitch, roll, sunk, scale) in enumerate(SCRAP_PARTS):
                 self.add("SCRAP_%s_%d" % (fid, i), path, x0 + c * dx - s * dy, y0 + s * dx + c * dy, yaw + math.degrees(math.atan2(s, c)), pitch, roll, sunk, scale)
+                iron = SCRAP_IRON.get(path.rsplit("/", 1)[1])
+                if iron:
+                    self.things[-1]["material"] = "/Game/RTS_Survival/Blueprints/Environment/Velbert/Terrain/Scrap/" + iron
 
     def dry(self):
         """Nothing grows in the water (critic, round 6)."""

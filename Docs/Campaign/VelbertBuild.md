@@ -7,6 +7,10 @@ build it, list it under "Decisions" in your hand-back.
 **Warsaw was built the same way three days ago. Learn from it, do not reinvent it:** `Source/Tools/WarsawMap/`, `Source/Docs/Campaign/WarsawBuild.md`,
 `Saved/Warsaw/<package>/handback.md`. Copy method and code, not the look. Where this page differs from Warsaw's, this page wins.
 
+**Built by 2026-12-29.** What is left for the owner: [VelbertHandOver.md](VelbertHandOver.md). The trial folders that this page and the tools name
+(`*Trial*`, `*_Work`, the copies in `Death/Tests`, the map folder's `Scratch`) were moved to `V:/RR_Velbert/trial_archive/`; the tools make their own again.
+The flat map for runs without a graphics card lies in `Maps/GerMissions/Ger_Velbert_Test/`, because everything in `Ger_Velbert/` is packaged.
+
 Layout, positions and footprints: `MapDesigner/MissionIdeas/decoy/decoy_C.layout.json` (already Unreal order: x = north, y = east, cm), picture
 `decoy/out_C/look.png`, generator function `C()` in `MapDesigner/MissionIdeas/gen_decoy.py` (there: metres, (east, north)). Read-only.
 

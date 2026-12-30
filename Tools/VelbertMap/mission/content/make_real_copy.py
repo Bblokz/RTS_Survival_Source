@@ -19,7 +19,7 @@ import wire_map                 # noqa: E402
 import vel_common as terrain    # noqa: E402
 
 REAL = "/Game/RTS_Survival/Maps/GerMissions/Ger_Velbert"
-COPY = REAL + "/Ger_Velbert_Mission"
+COPY = REAL + "_Test/Ger_Velbert_Mission"  # outside the folder that is always packaged
 CONTENT = "D:/UE5Projects/RTS_Survival/Content/"
 DROP = "V:/RR_Velbert/"
 # Those without any tag or class of ours stay with the map agent.

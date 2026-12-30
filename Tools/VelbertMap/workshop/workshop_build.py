@@ -581,8 +581,9 @@ def mill_like(name, prefix, cfg, k, pieces):
     cdo.set_editor_property("SwapDelay", cfg.get("swap", .55))
     if "fall" in cfg:
         import workshop_fall as F
-        cdo.set_editor_property("BurnSeconds", float(F.BURN_SECONDS))
-        cdo.set_editor_property("Blasts", [effect(L.BURST, L.FALL if i == 0 else None, (x * 100, y * 100, z * 100), F.BURST_SCALE, t) for i, (x, y, z, t) in enumerate(cfg["blasts"])] + [effect(cfg["fall"]["dust"], None, (0, 0, 0), 1.0, 0.0)])
+        if cfg["fall"].get("effects"):                                          # chimney and shed do not burn
+            cdo.set_editor_property("BurnSeconds", float(F.BURN_SECONDS))
+        cdo.set_editor_property("Blasts", [effect(cfg["fall"]["stones"], L.FALL if i == 0 else None, (x * 100, y * 100, z * 100), F.BURST_SCALE, t) for i, (x, y, z, t) in enumerate(cfg["blasts"])] + [effect(cfg["fall"]["dust"], None, (0, 0, 0), 1.0, 0.0)])
     cdo.set_editor_property("SoundAttenuation", need(rb.COLLAPSE_ATT)), cdo.set_editor_property("SoundConcurrency", need(rb.COLLAPSE_CONC))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     cdo = unreal.get_default_object(bp.generated_class())
@@ -668,8 +669,9 @@ def mills():
         mill_like("BP_VEL_Mill_%d" % n, "SM_VEL_Mill%d" % n, dict(cfg, decals=L.RUIN_DECALS[n], **fires), k, pieces)
     if not (wanted("BP_VEL_Chimney") and wanted("BP_VEL_GoodsShed")):
         return
-    mill_like("BP_VEL_Chimney", "SM_VEL_Chimney", dict(health=3500, reduction=15, nav=[(0, 0, -50, 400, 225, 225, 0)], blasts=[(0, 0, 3, 0), (0, 4, 1, .8)], swap=.3), k, pieces)
-    mill_like("BP_VEL_GoodsShed", "SM_VEL_GoodsShed", dict(health=3000, reduction=10, nav=[(0, 0, -50, 400, 520, 1130, 0)], blasts=[(0, -5, 3, 0), (0, 5, 3, .4)], swap=.4), k, pieces)
+    dusty = dict(fall=dict(effects=[], lights=[], dust=TRIAL + "/Fx/NS_VEL_Works_Dust_Small", stones=TRIAL + "/Fx/NS_VEL_Works_Stones")) if BIG else {}
+    mill_like("BP_VEL_Chimney", "SM_VEL_Chimney", dict(health=3500, reduction=15, nav=[(0, 0, -50, 400, 225, 225, 0)], blasts=[(0, 0, 3, 0), (0, 4, 1, .8)], swap=.3, **dusty), k, pieces)
+    mill_like("BP_VEL_GoodsShed", "SM_VEL_GoodsShed", dict(health=3000, reduction=10, nav=[(0, 0, -50, 400, 520, 1130, 0)], blasts=[(0, -5, 3, 0), (0, 5, 3, .4)], swap=.4, **dusty), k, pieces)
 
 
 def still(name, rows):

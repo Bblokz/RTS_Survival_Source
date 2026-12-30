@@ -420,7 +420,7 @@ def sack(s):
     t = np.clip(0.55 * mid + 0.55 * s.seed + 0.25 * (wv - 0.5), 0, 1)
     s.rgb = mix(np.float32([0.33, 0.275, 0.185]), np.float32([0.60, 0.525, 0.385]), t)
     s.put((s.seed > 0.78) * 0.75, np.float32([0.31, 0.32, 0.22]) * (0.7 + 0.5 * mid)[:, None])
-    s.put(bag & (s.seed < 0.5), mix(np.float32([0.41, 0.35, 0.245]), np.float32([0.62, 0.55, 0.41]), np.clip(0.25 + 0.9 * (mid - 0.2) + 0.25 * (wv - 0.5), 0, 1)))
+    s.put(bag & (s.seed < 0.5), mix(np.float32([0.36, 0.31, 0.215]), np.float32([0.53, 0.465, 0.345]), np.clip(0.25 + 0.9 * (mid - 0.2) + 0.25 * (wv - 0.5), 0, 1)))
     s.put(bag & (s.seed > 0.5), mix(np.float32([0.27, 0.285, 0.19]), np.float32([0.45, 0.45, 0.32]), mid))
     s.rough = 0.92 - 0.06 * mid
     end = np.clip((np.abs(s.LN[:, 0]) - 0.80) * 8, 0, 1)                                    # tied neck and seam
@@ -443,7 +443,7 @@ def sack(s):
         s.rgb = s.rgb * (1 - 0.48 * wet)[:, None] * mix(np.float32([1, 1, 1]), np.float32([1.02, 0.97, 0.88]), wet)
         s.rough = s.rough - (0.30 + 0.12 * mid) * wet
         rim = np.clip(1 - np.abs(edge - 0.10) / 0.12, 0, 1) * half                            # salt where the water dries
-        s.put(0.35 * rim, np.float32([0.60, 0.56, 0.46]), 0.95)
+        s.put(0.35 * rim, np.float32([0.50, 0.465, 0.38]), 0.95)
         s.put(0.5 * ss(0.60, 0.72, fbm(P, 8, 11)) * (0.4 + 0.6 * s.up), np.float32([0.24, 0.20, 0.145]), 0.95)
         s.put(0.6 * ss(0.66, 0.76, fbm(P, 7, 12) + 0.08 * s.up) * (s.seed > 0.5), np.float32([0.20, 0.215, 0.115]), 0.97)
         s.rgb, s.rough, s.h = np.where(bag[:, None], s.rgb, old[0]), np.where(bag, s.rough, old[1]), np.where(bag, s.h, old[2])

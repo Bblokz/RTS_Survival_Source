@@ -8,7 +8,7 @@ OURS = ("Ger_Velbert_Flat", "Ger_Velbert_Mission")
 NAME = os.environ.get("VELBERT_NAV_MAP", OURS[0])
 if NAME not in OURS:
     raise RuntimeError(NAME + " is not ours to save")
-FLAT = "/Game/RTS_Survival/Maps/GerMissions/Ger_Velbert/" + NAME
+FLAT = "/Game/RTS_Survival/Maps/GerMissions/Ger_Velbert_Test/" + NAME
 unreal.EditorLoadingAndSavingUtils.load_map(FLAT)
 _world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 if _world.get_path_name().split(".")[0] != FLAT:

@@ -20,7 +20,7 @@ Assets: `/Game/RTS_Survival/Blueprints/Environment/Velbert/Guns/`. Tools: `Sourc
 ## Rebuild
 
 1. `go.sh <bunker|tower|works|machines> <Bunker|Tower|Works|Machines>`: model, unwrap, paint (Machines: `vg_shade.py Machines --size 1024`).
-2. `pbr_gate.py V:/RR_Velbert/guns/sets.json`; `relief_by_tag.py <Atlas>` tells which material is flat.
+2. `pbr_gate.py V:/RR_Velbert/guns/sets.json`; `relief_by_tag.py <Atlas>` tells which material is flat. `region_audit.py [folder]` measures brass and sacking of the Works atlas alone.
 3. `vg_export.py` (Blender): puts modules together, writes FBX and `kit.json`. Then always `fbx_slots.py` (Blender): triangles per material in each FBX, `fbx_slots.json`.
 4. `ue_build.py` through `ue.sh`: textures, materials, meshes, Blueprints. Rerunnable. Step `earth`: material of the dud holes. Step `audit`: reads all meshes, compares every section with the
    material and collision that is meant, changes nothing. Step `nets`: only the collision per section. `VG_ATLAS=Duds` limits step `materials` to one atlas.

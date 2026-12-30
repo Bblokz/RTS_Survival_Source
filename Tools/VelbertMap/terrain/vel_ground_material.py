@@ -100,7 +100,7 @@ float3 sheet = WATER_DARK; float2 ripple = 0.0;
 float wet = brook * lerp(1.0, 0.55, smoothstep(0.35, 0.65, hgt));                                        // the stones of the brook
 col *= lerp(1.0, 0.52, max(wet, damp)) ;
 rough = lerp(rough, max(rough, 0.60), damp);                                                             // damp ground is dark, it does not shine
-rough = lerp(lerp(lerp(rough, 0.24, wet), 0.42, bank), 0.34, water);
+rough = lerp(lerp(lerp(rough, 0.24, wet), max(rough, 0.66), bank), 0.34, water);             // wet mud is dark and dull: a shiny band drew a pale line round every pool
 nxy = nxy * lerp(1.0, 0.45, wet * smoothstep(0.6, 0.2, hgt)) * (1.0 - water) + ripple * water;
 col = lerp(col, sheet, water);
 hgt = lerp(hgt, 0.5, water);

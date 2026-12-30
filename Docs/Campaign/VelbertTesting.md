@@ -52,7 +52,7 @@ Type `Velbert` for this list, `Velbert <command>` to run one.
 | `Plate` | reads the control panel, and names mission widgets over the battlefield |
 | `Press <blackout\|lie\|dummy\|basket\|bridge>` | presses that button |
 | `Click <blackout\|lie\|dummy\|basket\|bridge>` | the same with the mouse, the map must be open |
-| `March <layout point> [Guard] [Half] [Plan]` | sends your army there; Guard = units within 120 m of the headquarters stay (headquarters, workshop yard, barracks); Plan = squads only, as a click with one squad selected: every soldier searches his own path |
+| `March <layout point> [Guard] [Half] [Plan]` | sends your army there; Guard = units nearer to the headquarters than to that point stay (headquarters, workshop yard, barracks, a new tank on its way); Plan = squads only, as a click with one squad selected: every soldier searches his own path |
 | `Deploy` | orders the headquarters truck to become a building at the headquarters point |
 | `Trainers [Menu]` | lists your buildings that train, their queues and their menus |
 | `Train <unit> [most in the queue]` | one click in a training menu, at the building with the shortest queue; paid as usual |
@@ -119,7 +119,7 @@ All scripts lie in `Source/Tools/VelbertMap/mission/`; everything runs headless 
 | Command | What it does |
 |---|---|
 | `python content/check_content.py` | tests the JSON files against layout, code and texts; needs no Unreal |
-| `bash job.sh assets nav` | makes all data assets, the stage Blueprints and the flat test map `Ger_Velbert_Flat` with its navigation |
+| `bash job.sh assets nav` | makes all data assets, the stage Blueprints and the flat test map `Ger_Velbert_Test/Ger_Velbert_Flat` (outside `Ger_Velbert/`, which is always packaged) with its navigation |
 | `bash job.sh realcopy` | makes `Ger_Velbert_Mission`, our own copy of the real map with the mission in it |
 | `bash job.sh tests:RTS.Velbert` | unit tests |
 | `bash job.sh "play:cp:900:$(python check_checkpoints.py script)"`, then `python check_checkpoints.py read <log>` | jumps to every checkpoint and compares what stands there |
@@ -131,7 +131,7 @@ All scripts lie in `Source/Tools/VelbertMap/mission/`; everything runs headless 
 
 A script is a list of console commands with `;` between them. A place can also be written as `north,east` in metres. These words exist only there:
 `Wait <s>`, `Force <s>` (waits until your units and the howitzers are loaded), `Ground <s>` (until the navigation is ready), `Until <text> <s>` (until the
-state line holds this text; cuts films), `Lamp <s>` (blackout that many seconds before every plane, light after it), `Save <radixite> <s>` (waits until you
+state line holds this text; cuts films), `Lamp <s>` (blackout that many seconds before every plane, light after it; dark all the time from the announcement of the column until it has left), `Past <text> <count>` (leaves out the next commands when the state line holds this text), `Save <radixite> <s>` (waits until you
 have that much), `Turns` (who turned on the spot since the last time), `Quit`.
 
 A long script goes through a file: write it to `V:/...txt` and call `play:<tag>:<seconds>:@V:/...txt`. A command line cuts a script near 8190 characters, so

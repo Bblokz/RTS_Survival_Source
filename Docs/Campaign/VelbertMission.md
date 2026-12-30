@@ -66,6 +66,10 @@ workshop. No instant defeat: hold the workshop for 6 minutes until its tanks dri
 **Defeat:** the headquarters is lost, or all three mills are destroyed.
 **Reward** *(proposal)*: 4 blueprints per standing mill, 4 more when the lie held.
 
+**Start** *(proposal, 29 December)*: 1500 Radixite, 800 metal, 400 vehicle parts, instead of 600 / 200 / 100. Both complete runs without gifts were lost with the
+smaller start. The prices stay as everywhere. With the larger start one
+scripted game each was won, lie held and lie broken; nobody has played it by hand.
+
 **The workshop gives tanks back** *(proposal, 29 December)*: a player who starts with four units cannot earn tanks in time, and the story is about a workshop
 that repairs them. Every standing mill that is lit adds 1 repair point per second; dark or destroyed mills add nothing, so a blackout costs time.
 At 900 points (three lit mills: 5 minutes) a repaired tank drives out of the yard and belongs to the player, at most six in one mission: Panzer IV, StuG, Panzer IV, Panther, StuG, Panther.

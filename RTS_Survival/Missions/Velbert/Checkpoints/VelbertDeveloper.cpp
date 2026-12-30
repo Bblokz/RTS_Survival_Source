@@ -603,7 +603,6 @@ namespace VelbertDeveloperPrivate
 			return TEXT("Needs a layout point: control, lie_1, guns_1 ...");
 		}
 		constexpr double ProjectCm = 3000.0;
-		constexpr double GuardCm = 12000.0;
 		const AActor* const Base = Director.GetPlayerPart()->GetHeadquartersActor();
 		const bool bLeavesGuard = Words.Contains(TEXT("Guard")) && IsValid(Base);
 		const bool bIsHalf = Words.Contains(TEXT("Half"));
@@ -612,7 +611,8 @@ namespace VelbertDeveloperPrivate
 		int32 Count = 0;
 		for (AActor* const Unit : SkirmishUnitOrders::GetCombatUnitsOfPlayer(*Manager, UVelbertSitesPart::HumanPlayer))
 		{
-			const bool bIsGuard = bLeavesGuard && FVector::Dist2D(Unit->GetActorLocation(), Base->GetActorLocation()) < GuardCm;
+			const FVector Place = Unit->GetActorLocation();
+			const bool bIsGuard = bLeavesGuard && FVector::Dist2D(Place, Base->GetActorLocation()) < FVector::Dist2D(Place, Goal);
 			if (bIsGuard)
 			{
 				continue;
@@ -1207,7 +1207,7 @@ namespace VelbertDeveloperPrivate
 		{TEXT("Plate"), TEXT("reads the control panel, and names mission widgets over the battlefield"), &Plate},
 		{TEXT("Press"), TEXT("<blackout|lie|dummy|basket|bridge> presses that button"), &Press},
 		{TEXT("Click"), TEXT("<blackout|lie|dummy|basket|bridge> the same with the mouse, the map must be open"), &Click},
-		{TEXT("March"), TEXT("<layout point> [Guard] [Half] [Plan] sends your army there; Guard = units within 120 m of the headquarters stay; Plan = squads only, as a click with one squad selected"), &March},
+		{TEXT("March"), TEXT("<layout point> [Guard] [Half] [Plan] sends your army there; Guard = units nearer to the headquarters than to that point stay; Plan = squads only, as a click with one squad selected"), &March},
 		{TEXT("Deploy"), TEXT("orders the headquarters truck to become a building at the headquarters point"), &Deploy},
 		{TEXT("Train"), TEXT("<unit> one click in the training menu, at the building with the shortest queue"), &VelbertTraining::Order},
 		{TEXT("Trainers"), TEXT("[Menu] lists your trainers and their queues"), &VelbertTraining::ListTrainers},

@@ -51,6 +51,9 @@ Models, textures and pictures: `V:/RR_Velbert/decoy/` and `V:/RR_Velbert/blender
 ## Traps
 - `VelbertDecoySlots` and the parameters in `decoy_build.py` must keep the same numbers.
 - After a change of `M_VEL_Decoy` run the step `materials`: it builds the `_WallHoles` copy again.
+- `make_holes_instance` (WallChunks) copies the wall's material only once and then keeps the old values. The step `materials` therefore sets
+  textures and numbers of every `_WallHoles` instance again, and step `slots` compares them with the wall. With other textures than the wall,
+  a dummy is blurred for about 7 s after its first hit.
 - Mesh bounds include the guy ropes. Collision is the hulls from `export.py`, navigation the boxes in the Blueprint.
 - A running game or editor that shows these actors keeps their files open and saving fails; `held.ps1` names it.
 - A reimport over an existing mesh keeps old slot names and materials. Step `slots` compares every slot and section with `meshes.json`; the installer runs it.

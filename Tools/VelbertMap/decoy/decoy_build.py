@@ -242,6 +242,8 @@ def haze():
 LOOKS = {"Timber": dict(Kind=0), "Metal": dict(Kind=0, GlowMul=3.2, Specular=.5), "Cloth": dict(Kind=1), "Tarp": dict(Kind=1), "Felt": dict(Kind=1, WindAmount=5), "Paint": dict(Kind=1, GlowMul=2.2),
          "Char": dict(Kind=2, EmberMul=7.0), "Ground": dict(Kind=2, WindAmount=0, DitherAmount=.96, Specular=.2)}
 
+PINS = (("BaseTex", "BC"), ("NormalTex", "N"), ("OrmTex", "ORM"))
+
 
 def materials():
     haze()
@@ -251,7 +253,7 @@ def materials():
         path = MATS + "/MI_VEL_Decoy_" + s
         mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset("MI_VEL_Decoy_" + s, MATS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
         MEL.set_material_instance_parent(mi, m)
-        for p, kind in (("BaseTex", "BC"), ("NormalTex", "N"), ("OrmTex", "ORM")):
+        for p, kind in PINS:
             t = need(TEXS + "/T_VEL_Decoy_%s_%s" % (s, kind))
             MEL.set_material_instance_texture_parameter_value(mi, p, t)
             if MEL.get_material_instance_texture_parameter_value(mi, p) != t:
@@ -275,6 +277,12 @@ def materials():
         h = WH.make_holes_instance(MATS + "/MI_VEL_Decoy_" + s, MATS, box, grid_axis=None)
         if h.get_editor_property("parent").get_name() != "M_VEL_Decoy_WallHoles":
             fail("holes parent", s)
+        for p, kind in PINS:                                                         # an existing holes instance keeps the values of the day it was first copied: other textures than the wall = blurred for 7 s after the first hit
+            MEL.set_material_instance_texture_parameter_value(h, p, need(TEXS + "/T_VEL_Decoy_%s_%s" % (s, kind)))
+        for k, v in LOOKS[s].items():
+            MEL.set_material_instance_scalar_parameter_value(h, k, float(v))
+        MEL.update_material_instance(h)
+        save(h)
     stats()
 
 
@@ -389,9 +397,37 @@ def check_flags(home):
     log("FLAGS", home.rsplit("/", 1)[1], "checked")
 
 
+def check_holes(home):
+    """The wall with a hole must be the same wall: same textures (of this folder) and same numbers as the intact instance."""
+    bad = 0
+    for s in SETS:
+        a = unreal.load_asset(home + "/Materials/MI_VEL_Decoy_" + s)
+        h = unreal.load_asset(home + "/Materials/MI_VEL_Decoy_%s_WallHoles" % s) if s in HOLED else a
+        for p, kind in PINS:
+            x, y = [MEL.get_material_instance_texture_parameter_value(q, p) for q in (a, h)]
+            if x != y or not x or x.get_path_name().split(".")[0] != home + "/Textures/T_VEL_Decoy_%s_%s" % (s, kind):
+                bad += 1
+                fail("holes texture", s, p, x.get_path_name() if x else None, y.get_path_name() if y else None)
+        for k in ("Kind", "WindAmount", "GlowMul", "EmberMul", "DitherAmount", "Specular"):
+            x, y = [MEL.get_material_instance_scalar_parameter_value(q, k) for q in (a, h)]
+            if abs(x - y) > 1e-4:
+                bad += 1
+                fail("holes number", s, k, x, y)
+    log("HOLES", home.rsplit("/", 1)[1], "%d instances compared with their wall, %d differences" % (len(HOLED), bad))
+
+
 def slots():
     check_slots(HOME)
     check_flags(HOME)
+    check_holes(HOME)
+
+
+def holes_live():
+    """Read only: does the live folder have the same fault?"""
+    n = len(FAILS)
+    check_holes(LIVE)
+    log("LIVE HOLES", FAILS[n:] or "same as their walls")
+    del FAILS[n:]
 
 
 def slots_both():

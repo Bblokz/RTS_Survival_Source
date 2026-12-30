@@ -5,6 +5,12 @@ R=D:/UE5Projects/RTS_Survival; T=$R/Source/Tools/VelbertMap; L=V:/RR_Velbert/dec
 [ "$1" = inside ] || exec python $T/run_locked.py gpu vel-decoy --wait 180 -- sh $T/decoy/first_game.sh inside
 W=V:/RR_Velbert/locks/install_window.txt      # run_locked.py looks at the window only before it takes a ticket; this job may have waited since before the window
 [ -f $W ] && ! grep -qw vel-decoy $W && { echo "WINDOW: open and vel-decoy is not named, nothing opened"; exit 75; }
+N=V:/RR_Velbert/decoy/one_slot/first_game.build; O=RTS_Survival.uproject     # content = steps for decoy_build.py: the trial folder is rebuilt in the same slot, before the proof
+if [ -f $N ]; then
+  DEC_SUFFIX=_Work DEC_STEPS=$(cat $N) DEC_ONLY='^$' $B/UnrealEditor-Cmd.exe $R/$O -run=pythonscript -script=$T/decoy/decoy_build.py -unattended -nosplash -nosound -NoLiveCoding -AllowCommandletRendering -DisablePlugins=Fab,BpGeneratorUltimate -abslog=$L/first_game_build.log > /dev/null 2>&1
+  rm $N; grep -aE "DECOY (STATS|SLOTS|FLAGS|HOLES|LIVE|DONE|FAILED)|Error saving" $L/first_game_build.log | cut -c30-400
+  grep -aq "DECOY DONE, failures: none" $L/first_game_build.log || { echo "BUILD FAILED, no proof"; exit 3; }
+fi
 rm -f V:/RR_Velbert/decoy/game/*.png
 cp $R/Content/RTS_Survival/Maps/GerMissions/Ger_Velbert.umap $X || exit 1
 $B/UnrealEditor-Cmd.exe $R/RTS_Survival.uproject -run=pythonscript -script=$T/decoy/proof_map.py -unattended -nosplash -nosound -NoLiveCoding -nullrhi -DisablePlugins=Fab,BpGeneratorUltimate -abslog=$L/proof_map.log > /dev/null 2>&1

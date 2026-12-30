@@ -58,13 +58,15 @@ EARN_OPENING = ("Go Start;Cut;Wait 30;Reveal;Force 60;Army;Bank;Deploy;Wait 12;T
                 + ("Harvest Radixite;Unfold %s -230,-215;" % BARRACKS + SQUADS + "Capture control;Until stage=Lie1 25;") * 14)
 
 
-def earn(point, rounds):
+def earn(point, rounds, past=None):
     """20 seconds of a player's work, so many times: idle harvesters go on, the barracks unfolds when its truck is there, two squads wait in its queue."""
     out = ""
     for turn in range(1, rounds + 1):
-        out += "Wait 20;State;Harvest Radixite;Unfold %s -230,-215;" % BARRACKS + SQUADS
-        out += "March %s;" % point if turn % 3 == 0 else ""
-        out += "Bank;Trainers;Army;" if turn % 5 == 0 else ""
+        work = "Wait 20;State;Harvest Radixite;Unfold %s -230,-215;" % BARRACKS + SQUADS
+        work += "March %s;" % point if turn % 3 == 0 else ""
+        work += "Bank;Trainers;Army;" if turn % 5 == 0 else ""
+        # A player stops when the lie has fallen. (Lost run of 29 December, 19:12: the work of lie 3 went on under the column, with the lamps on after each plane.)
+        out += ("Past %s %d;" % (past, work.count(";")) if past else "") + work
     return out
 
 
@@ -84,7 +86,7 @@ STEP_ASIDE = "Wait 5;March 95,325 Guard;"
 
 def earned(number):
     after = "stage=Lie%d" % (number + 1) if number < 3 else "stage=GoHome"
-    return ("Cut;Save 300 100;Press dummy;Wait 1;Press dummy;Wait 1;Press lie;March %s;" % GUARD[number] + earn(GUARD[number], 16)
+    return ("Cut;Save 300 100;Press dummy;Wait 1;Press dummy;Wait 1;Press lie;March %s;" % GUARD[number] + earn(GUARD[number], 16, after)
             + "Until %s 400;Cut;Army;Groups;" % after)
 
 

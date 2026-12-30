@@ -30,6 +30,7 @@ CLOSE.update({"break_" + n: q for n, q in zip("abcdef", ((-13959, -23468), (-154
 CLOSE.update({"form_canister": (-24300, 35200), "form_grave_east": (-24000, 38800), "edge_strips": (-16800, 11500), "edge_field": (16600, -12600), "scrap_2": (-23000, 26300), "burnt_1": (-24600, -19000)})      # round 7: seen after the save
 CLOSE.update({"grave_a": (-25500, 34000), "grave_b": (-23100, 34000), "grave_c": (-26250, 35250), "canister": (-24300, 35200), "form_rails_west": (-25300, -22200), "oak_1": (-13978, -20410), "oak_2": (-16500, -9761), "oak_3": (22800, 3600), "oak_4": (22900, 15561), "oak_5": (-20800, 15200)})
 WIDE = {"r7_foil_a": (-23600, -22000, 3000.0, 58.0), "r7_foil_near": (-23700, -22000, 1500.0, 58.0), "r7_wire": (12700, -17300, 1500.0, 58.0), "r7_tarp": (-21500, -15000, 1500.0, 58.0), "all_hills": (-4000, 4000, 40000.0, 50.0), "trestle30": (4100, 4960, 3000.0, 53.0), "trestle15": (4100, 4960, 1500.0, 46.0)}      # x, y, arm, pitch
+CLOSE.update({"gun_place": (22560, -17250), "gun_store": (24290, -27300)})      # round 8: brass cases and sandbags
 CLOSE.update({"tail_hb1": tuple(brg.at("hb1", 42.0)[:2]), "tail_hb2": tuple(brg.at("hb2", 42.0)[:2])})
 CLOSE.update({"group_%d" % k: q for k, q in enumerate(((-14709, -20374), (25850, 36031), (24915, -6165), (-10002, 17891), (18729, 14830), (-1793, 36082), (-13130, -2986), (-14390, -35979), (21590, 25586), (19311, 3724)))})
 LIES = {1: (-400, -10800), 2: (4200, 11200), 3: (11000, 32000)}
@@ -130,7 +131,17 @@ def home():
     if held:
         held.set_camera_movement_disabled(True)                      # else the mouse at the window's edge scrolls the camera away between this and the picture
     say("camera movement held: %s" % bool(held))
-    pawn.set_actor_location(unreal.Vector(-21000.0, -29600.0, at.z), False, True)
+    pawn.set_actor_location(unreal.Vector(-20200.0, -31200.0, at.z), False, True)
+
+
+PLACES_DONE = []
+
+
+def fill(value):
+    lights = [c for c in live(unreal.PointLightComponent) if abs(c.get_editor_property("attenuation_radius") - 1350.0) < 1.0]
+    for c in lights:
+        c.set_intensity(value)
+    say("fill lights %d at %.2f" % (len(lights), value))
 
 
 def plan():
@@ -142,7 +153,16 @@ def plan():
         out += [(wait, lambda t=tail: VIEW["shot"](S["world"], t))]
     out += [(2.0, home), (0.05, lambda: unreal.SystemLibrary.execute_console_command(S["world"], 'Shot showui filename="%sstart_interface.png"' % OUT)), (3.0, lambda: None)]      # with the player's interface: for village's camp
     out += [(2.0, lambda: VIEW["fog_state"](S["world"])), (1.0, lambda: cmd("ShowFlag.PostProcessMaterial 0")), (3.0, lambda: VIEW["shot"](S["world"], "_155s_no_fog")), (2.0, begin), (25.0, lambda: None)]
+    for value in [v for v in os.environ.get("VELBERT_FILL", "").split(",") if v]:            # strengths of the weak lights at the feet of the walls (vel_fill.py), in this game only
+        name = "fill_" + value.replace(".", "")
+        PLACES[name] = (8250.0, -4200.0)
+        out += [(0.0, lambda v=float(value): fill(v))]
+        for arm, length in (("usual", 3000.0), ("far", 5200.0)):
+            out += [(0.0, lambda a=length: view(8250.0, -4200.0, a)), (5.0, lambda p=name: units(p)), (2.2, lambda p=name, a=arm: shot("%s_%s" % (p, a), p)), (1.2, lambda p=name: away(p))]
+        PLACES_DONE.append(name)
     for place, (x, y) in PLACES.items():
+        if place in PLACES_DONE:
+            continue
         for arm in ARMS:                                             # view first, units a moment before the picture: no time to shoot each other
             out += [(0.0, lambda x=x, y=y, a=ARMS[arm]: view(x, y, a)), (5.0, lambda p=place: units(p)), (2.2, lambda p=place, a=arm: shot("%s_%s" % (p, a), p)), (1.2, lambda p=place: away(p))]
     for name, (x, y) in CLOSE.items():

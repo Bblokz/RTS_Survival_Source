@@ -206,13 +206,21 @@ def paint(g):
     pool = fine(F.water)
     for cx, cy, rad in g.pools:
         pool = np.maximum(pool, smooth(0.46, 0.20, np.hypot(x - cx, (y - cy) * 1.25) / rad + 0.17 * n["near"] + 0.05 * n["mid"]))
-    # 0.05 deep, 0.16 at the shore (shallow, the mud shows through), outside a band of wet mud 0.9 m wide from 0.30 up, the rest is 0.42 and lighter; pools in craters are black up to the shore
-    metre = tg.VX / PIXELS
-    inside = pool > 0.5
-    far_in, far_out = ndimage.distance_transform_edt(inside) * metre, ndimage.distance_transform_edt(~inside) * metre
-    light = np.maximum(light, 0.42)
-    light = np.where(far_out < 0.9 + 0.35 * n["near"], np.minimum(light, 0.30 + 0.22 * np.clip(far_out / 0.9, 0.0, 1.0)), light)
-    light = np.where(inside, 0.05 + 0.11 * np.clip(1.0 - far_in / 2.2, 0.0, 1.0) * (fine(F.water) > 0.3), light)
+    # the shore is a smooth distance (m, water below 0), not a mask: the material cuts it at 0.23 between the pixels, so no half-metre steps show from close by (round 8)
+    metre, inside = tg.VX / PIXELS, pool > 0.5
+    sd = np.where(inside, 0.5 - ndimage.distance_transform_edt(inside), ndimage.distance_transform_edt(~inside) - 0.5) * metre
+    sd = ndimage.gaussian_filter(sd.astype(np.float32), 1.8) + 0.30 * n["near"] + 0.22 * fine(tg.fbm(210, 3.2, 2))
+    names, count = ndimage.label(inside)                                                        # smoothing eats small pools: every pool keeps the area it had
+    whose = names[tuple(ndimage.distance_transform_edt(~inside, return_distances=False, return_indices=True))]
+    for k in range(1, count + 1):
+        mine, size = whose == k, int((names == k).sum())
+        reach = mine & (sd < 4.0)
+        sd[mine] -= np.partition(sd[reach], size)[size] if reach.sum() > size else 0.0
+    light = np.minimum(np.maximum(light, 0.42), np.where(sd < 3.0, np.interp(sd, [0.0, 0.35, 0.9, 1.5, 3.0], [0.23, 0.30, 0.46, 0.70, 2.0]), 2.0))      # a band of wet mud, then the ground as it was
+    shallow = np.interp(sd, [-2.4, -0.35, 0.0], [0.05, 0.16, 0.23])                             # the mud shows through; pools in craters are black nearly up to the shore
+    steep = np.interp(sd, [-0.8, 0.0], [0.05, 0.23])
+    light = np.where(sd < 0.0, np.where(ndimage.maximum_filter(fine(F.water), 5) > 0.3, shallow, steep), light)
+    pool = smooth(0.25, -0.25, sd)
     # what the water mirrors, in the channel "grey" (free there): one narrow streak along the way of the moonlight (yaw 58), broken by ripples, and a soft sheen on the side towards the moon
     c, s = math.cos(math.radians(58.0)), math.sin(math.radians(58.0))
     sheen = np.zeros_like(light)

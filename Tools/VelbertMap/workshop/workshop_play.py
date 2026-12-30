@@ -57,8 +57,16 @@ STEPS = {"old": [
     (.3, ("look", -4400, -34600, 400, 3000, 52)), (25, ("shot", "m1_56s")), (44, ("shot", "m1_100s")), (.3, ("look", -4400, -30000, 400, 3000, 52)), (1, ("shot", "m2_101s")), (.3, ("look", -4400, -25500, 400, 3000, 52)), (1, ("shot", "m3_103s")),
     (.2, ("state", 3, 0, True)), (1, ("state", 3, 2, True)), (.3, ("shot", "m3_checkpoint_at_once")), (4, ("shot", "m3_checkpoint_4s")),
     (.2, ("state", 3, 0, True)), (1, ("state", 3, 2, False)), (10, ("shot", "m3_again_10s")), (.2, ("state", 3, 0, True)), (.4, ("shot", "m3_raised_while_burning")),
+], "fall8": [                                                                  # round 8: one mill after the other (three strengths of dust with WS_GAIN), then chimney and shed; the yard and the dark view again
+    (1, ("look", -6200, -30500, 200, 5200, 57)), (8, ("shot", "works_lit")), (.3, ("look", -6350, -32400, 100, 3000, 57)), (1.5, ("shot", "yard_1")), (.3, ("look", -7000, -27800, 100, 3000, 57)), (1.5, ("shot", "yard_2")),
+    (.3, ("look", -6200, -30500, 200, 5200, 57)), (.2, ("state", 1, 1, True)), (.1, ("state", 2, 1, True)), (.1, ("state", 3, 1, True)), (1.5, ("shot", "works_dark")),
+    *[row for n, y in ((3, -25500), (2, -30000), (1, -34600)) for row in ((.5, ("look", -4900, y, 300, 3000, 52)), (1, ("state", n, 2, False)), (.4, ("shot", "m%d_0s4" % n)), (.4, ("shot", "m%d_0s8" % n)), (.8, ("shot", "m%d_1s6" % n)), (1.4, ("shot", "m%d_3s" % n)), (3, ("shot", "m%d_6s" % n)),
+                                                                            (4, ("shot", "m%d_10s" % n)))],
+    (.3, ("look", -4400, -30000, 300, 4800, 52)), (6, ("shot", "all_20s")), (.3, ("look", -4900, -34600, 300, 3000, 52)), (10, ("shot", "m1_30s")),
+    (.3, ("look", -7600, -27700, 200, 3400, 55)), (.5, ("kill", "Chimney")), (.05, ("kill", "GoodsShed")), (.4, ("shot", "small_0s4")), (.6, ("shot", "small_1s")), (2, ("shot", "small_3s")), (5, ("shot", "small_8s")),
+    (.3, ("look", -4400, -30000, 300, 4800, 52)), (70, ("shot", "all_late")),
 ]}[os.environ.get("FILM", "old")]
-WATCH = [("TigerH1", 1650, -400, 90), ("PanzerIV", 1700, 1000, 80), ("PantherG", -1500, 300, 0)] if os.environ.get("FILM") == "fall7" else []       # tanks behind and before each mill: is any of them hidden?
+WATCH = [("TigerH1", 1650, -400, 90), ("PanzerIV", 1700, 1000, 80), ("PantherG", -1500, 300, 0)] if os.environ.get("FILM") in ("fall7", "fall8") else []       # tanks behind and before each mill: is any of them hidden?
 
 
 def say(text):
@@ -140,6 +148,9 @@ def do(what):
     elif what[0] == "state":
         S["a"]["Mill_%d" % what[1]].call_method("SetVelbertState", args=(what[2], what[3]))
         say("mill %d -> %d at once %s: %s" % (what[1], what[2], what[3], effects(what[1])))
+    elif what[0] == "kill":
+        GS.apply_damage(S["a"][what[1]], 50000, None, None, unreal.DamageType)
+        say("killed %s, health %s" % (what[1], S["a"][what[1]].get_editor_property("Health")))
     elif what[0] == "look":
         x, y, z, arm, pitch, side = (*what[1:], 0)[:6]
         at, p, yaw = vel_pics.orbit(x - OFF[0], y - OFF[1], z, arm, pitch, side)

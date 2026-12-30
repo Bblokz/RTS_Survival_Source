@@ -94,6 +94,9 @@ def run():
                 pc.log("dress: %s is %s cm, scale %.2f" % (e["label"], [round(q) for q in size], k))
                 mid = unreal.MathLibrary.greater_greater_vector_rotator(unreal.Vector(0.5 * (box.min.x + box.max.x) * k, 0.5 * (box.min.y + box.max.y) * k, 0.0), pc.rot(e["yaw"], e["pitch"], e["roll"]))
                 actor.set_actor_location(unreal.Vector(e["x"] - mid.x, e["y"] - mid.y, e["z"] - box.min.z * k), False, False)
+            if e.get("material"):                                                               # the heap's own rust (round 8: the shared one is nearly black at night)
+                for k in range(comp.get_num_materials()):
+                    comp.set_material(k, unreal.load_asset(e["material"]))
             comp.set_editor_property("can_ever_affect_navigation", False)
         things += 1
     pc.log("dress: old things %d of %d" % (things, len(data.get("things", []))))

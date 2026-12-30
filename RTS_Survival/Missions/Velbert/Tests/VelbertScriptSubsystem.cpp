@@ -125,6 +125,17 @@ void UVelbertScriptSubsystem::WaitForState(AVelbertDirector& Director, const TAr
 	M_NextAt = Director.GetWorld()->GetTimeSeconds() + 1.0;
 }
 
+void UVelbertScriptSubsystem::LeaveOutWhenPast(AVelbertDirector& Director, const TArray<FString>& Words)
+{
+	if (not VelbertDeveloper::Describe(Director).Contains(Words[1]))
+	{
+		return;
+	}
+	const int32 Count = FMath::Clamp(FCString::Atoi(*Words[2]), 0, M_Commands.Num());
+	M_Commands.RemoveAt(0, Count);
+	UE_LOG(LogVelbert, Display, TEXT("RTS_VELBERT script [Past %s] left_out=%d"), *Words[1], Count);
+}
+
 void UVelbertScriptSubsystem::WaitForRadixite(const AVelbertDirector& Director, const TArray<FString>& Words)
 {
 	const UPlayerResourceManager* const Resources = FRTS_Statics::GetPlayerResourceManager(&Director);
@@ -150,7 +161,9 @@ void UVelbertScriptSubsystem::StepLamp(AVelbertDirector& Director)
 		return;
 	}
 	const float ToFlight = Director.GetRules().GetSecondsToFlight();
-	const bool bWantsDark = State.Flight.bIsFlying || (ToFlight >= 0.f && ToFlight <= M_LampLead);
+	// From the announcement until it has left, the column counts every light it passes.
+	const bool bHasColumn = State.Stage == EVelbertStageId::GoHome;
+	const bool bWantsDark = bHasColumn || State.Flight.bIsFlying || (ToFlight >= 0.f && ToFlight <= M_LampLead);
 	if (bWantsDark == State.bIsDark)
 	{
 		return;
@@ -194,6 +207,11 @@ void UVelbertScriptSubsystem::RunNext(AVelbertDirector& Director)
 	if (Words[0] == TEXT("Until") && Words.IsValidIndex(2))
 	{
 		WaitForState(Director, Words);
+		return;
+	}
+	if (Words[0] == TEXT("Past") && Words.IsValidIndex(2))
+	{
+		LeaveOutWhenPast(Director, Words);
 		return;
 	}
 	if (Words[0] == TEXT("Save") && Words.IsValidIndex(2))

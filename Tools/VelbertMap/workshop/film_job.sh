@@ -11,4 +11,4 @@ if [ -s $V/job_steps.txt ]; then
   fi
 fi
 echo "film $(date '+%F %T')"
-TAG=$1 FILM=fall7 REAL=1 DEV=1 KIND=gpu sh ed.sh workshop_play.py play_$1 inside
+TAG=$1 FILM=${FILM:-fall8} REAL=1 DEV=1 KIND=gpu sh ed.sh workshop_play.py play_$1 inside

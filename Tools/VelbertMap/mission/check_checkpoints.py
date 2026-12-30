@@ -47,7 +47,7 @@ def world_wanted(row):
     for lie in range(3):
         # After the break the lie it was about still stands.
         active = row["stage"] == "Lie%d" % (lie + 1) or (broken and lie == fallen)
-        want["VEL_Demeter_%d" % (lie + 1)] = 3 if lie < fallen else 0
+        want["VEL_Demeter_%d" % (lie + 1)] = 3 if lie < fallen or broken else 0
         want["VEL_Lie_%d" % (lie + 1)] = 2 if lie < fallen else int(active and row["lit"])
         if active:
             states = [DUMMY[name] + int(name == "Standing" and row["lit"]) for name in row["dummies"]]
