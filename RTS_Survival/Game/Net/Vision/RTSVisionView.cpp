@@ -117,6 +117,7 @@ uint8 FRTSVisionBindings::TargetMask(const AActor& Actor) const
 	{
 		return 0;
 	}
+	Bits = UFowComp::GetMaskThroughHiding(Actor, Bits);
 	uint8 Result = 0;
 	for (uint8 Viewer = RTSVision::Host; Viewer <= RTSVision::Last; ++Viewer)
 	{
@@ -589,7 +590,7 @@ void FRTSVisionBindings::UpdateIcon(AFowManager& Manager, AActor& Actor, FEntry&
 	Component->CacheMiniMapWorldLocation(Actor.GetActorLocation());
 	Component->SetShouldDrawMiniMapIcon(Entry.bShown);
 	const auto& Settings = Component->GetMiniMapIconSettings();
-	if (not Entry.bShown || Settings.M_IconSizePixels <= 0.f
+	if (not Entry.bShown || Component->GetIsKeptOffMiniMap() || Settings.M_IconSizePixels <= 0.f
 		|| not Manager.GetMiniMapUVFromWorldLocation(Actor.GetActorLocation(), Entry.IconUV))
 	{
 		return;

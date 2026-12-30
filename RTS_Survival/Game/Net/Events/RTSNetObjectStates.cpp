@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Events/RTSNetObjectStates.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Net/PDMergeReplication.h"
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
@@ -198,6 +199,7 @@ void FRTSNetObjectStates::Feed(ARTSNetStateChannel& Channel)
 			It.RemoveCurrent();
 		}
 	}
+	PDMerge::Net::FeedReplication(Channel, Channel.M_HostWorldRecords, Channel.ReturnBlocked());
 	Objects.PruneOne();
 }
 
@@ -247,6 +249,22 @@ void FRTSNetObjectStates::PruneOne()
 
 void FRTSNetClientObjectStates::Queue(const FRTSNetWorldRecord& Record)
 {
+	if (PDMerge::Net::IsMergeFacet(Record.Facet))
+	{
+		for (auto& Pending : M_Pending)
+		{
+			if (Pending.Record.Address == Record.Address && Pending.Record.Facet == Record.Facet)
+			{
+				if (PDMerge::Net::NewerMergeFacet(Record, Pending.Record))
+				{
+					Pending.Record = Record;
+				}
+				return;
+			}
+		}
+		M_Pending.Add(FPending{Record, 0.});
+		return;
+	}
 	constexpr double BreakGraceSeconds = 0.3;
 	const auto Facet = ERTSNetFacet(Record.Facet);
 	const bool bImmediate = Facet == ERTSNetFacet::SoldierWeapon || Facet == ERTSNetFacet::Parachute || Facet == ERTSNetFacet::Garrison || Facet == ERTSNetFacet::Amount
@@ -342,6 +360,10 @@ bool FRTSNetClientObjectStates::Apply(const ARTSNetStateChannel& Channel, const 
 	Query.Address = {Record.Address >> 2, ERTSNetAddressKind(Record.Address & 3)};
 	Query.Generation = Record.Generation;
 	const auto Target = Channel.ResolveEvent(Query);
+	if (PDMerge::Net::IsMergeFacet(Record.Facet))
+	{
+		return PDMerge::Net::InstallReplication(Channel, Record, Target.Actor, Target.bGone, Channel.ReturnBlocked());
+	}
 	if (not IsValid(Target.Actor))
 	{
 		return Target.bGone || (not Target.bExpected && M_Render - Pending.Due > 1.0);
@@ -396,15 +418,18 @@ void FRTSNetClientObjectStates::Draw(const ARTSNetStateChannel& Channel)
 	M_Render = Channel.GetClientUnits().GetRenderHostSeconds();
 	if (M_Pending.IsEmpty())
 	{
+		PDMerge::Net::ReconcileReplication(Channel, Channel.ReturnBlocked());
 		return;
 	}
 	const double Now = M_Render;
 	TArray<FPending> Work = MoveTemp(M_Pending);
 	for (FPending& Pending : Work)
 	{
-		if (Pending.Due > Now || not Apply(Channel, Pending))
+		const bool bWaitingForRender = Pending.Due > Now && not PDMerge::Net::IsMergeFacet(Pending.Record.Facet);
+		if (bWaitingForRender || not Apply(Channel, Pending))
 		{
 			M_Pending.Add(MoveTemp(Pending));
 		}
 	}
+	PDMerge::Net::ReconcileReplication(Channel, Channel.ReturnBlocked());
 }

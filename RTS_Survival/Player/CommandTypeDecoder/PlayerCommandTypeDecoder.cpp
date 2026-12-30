@@ -168,6 +168,12 @@ void UPlayerCommandTypeDecoder::CreatePlacementEffectIfCommandExecuted(
 	}
 }
 
+void UPlayerCommandTypeDecoder::PlayPDMergeOrderAccepted(const FVector& Location)
+{
+	SpawnClickSystemAtLocation(GetWorld(), EPlacementEffect::Effect_RegularClick, Location,
+	                           GetRotationFromClickedLocation(Location));
+}
+
 void UPlayerCommandTypeDecoder::ResetAllPlacementEffects()
 {
 	TArray<TObjectPtr<UNiagaraComponent>> SpawnedSystems;

@@ -175,7 +175,12 @@ enum class ERTSUnitOrderKind : uint8
 	FieldConstruction,
 	// The unit is a nomadic vehicle: it takes the static preview (ANomadicVehicle::SetStaticPreviewMesh) and gets
 	// ICommands::CreateBuildingAtLocation; when the order is refused the static preview is taken off it again.
-	CreateBuildingAtLocation
+	CreateBuildingAtLocation,
+
+	// Target and a local immutable offer.
+	PDMerge,
+	// FRTSPlayerCommand::Location and Crawler CustomType.
+	PDGift
 };
 
 namespace RTSPlayerCommandFlags
@@ -266,6 +271,8 @@ struct FRTSPlayerCommandUnit
 	int32 NumSoldierDestinations = 0;
 };
 
+struct FPDMergeOffer;
+
 /**
  * @brief One order of one player, complete enough to be carried out without the issuer's input state.
  * The issuer decodes the input, picks and orders the units and computes the locations; it then fills this struct
@@ -285,6 +292,9 @@ struct FRTSPlayerCommand
 	TArray<FRTSPlayerCommandUnit, TInlineAllocator<16>> Units;
 
 	FRTSCommandActorRef Target;
+
+	// Local consent. A network order uses roster identities.
+	TSharedPtr<const FPDMergeOffer> MergeOffer;
 
 	FVector Location = FVector::ZeroVector;
 

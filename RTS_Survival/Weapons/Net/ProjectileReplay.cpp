@@ -68,6 +68,10 @@ void AProjectile::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateP
 		SetupAttachedRocketMesh(Vertical->M_VerticalRocketSettings.RocketMesh);
 	}
 	NetCopy_Course(Launch, FMath::Min(double(Late), RTSWeaponReplay::StopTime(0, Launch.FlightMs)));
+	if (const auto* const Arched = Cast<UWeaponStateArchProjectile>(LocalWeapon))
+	{
+		Arched->OnShellLaunched.ExecuteIfBound(*this);
+	}
 }
 
 void AProjectile::NetCopy_Barrage(const FWeaponData& Data, const FWeaponVFX& Vfx, const FProjectileVfxSettings& Settings)

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Net/PDMergeReplication.h"
 
 #include <cstring>
 #include "RTS_Survival/Game/Net/Events/RTSNetEventTypes.h"
@@ -157,7 +158,8 @@ namespace RTSNetWorldRecordsPrivate
 	bool ValidObject(const FRTSNetWorldRecord& Record)
 	{
 		const FRTSNetAddress Address{Record.Address >> 2, ERTSNetAddressKind(Record.Address & 3)};
-		return Address.Id && Address.IsWellFormed() && Record.Facet <= uint8(ERTSNetFacet::Training)
+		return Address.Id && Address.IsWellFormed() && (Record.Facet <= uint8(ERTSNetFacet::Training)
+			|| PDMerge::Net::ValidMergeFacet(Record))
 			&& (Record.Facet != uint8(ERTSNetFacet::Garrison) || (Address.Kind == ERTSNetAddressKind::Soldier
 				&& Record.Body.Num() == sizeof(uint32) + sizeof(uint16)))
 			&& Record.Body.Num() <= FRTSNetWorldRecordWire::MaxBodyBytes;
@@ -435,6 +437,33 @@ void FRTSNetHostWorldRecords::AddObjectState(FRTSNetWorldRecord Record)
 	if (RTSNetWorldRecordsPrivate::ValidObject(Record))
 	{
 		Record.Kind = ERTSNetWorldRecordKind::ObjectState;
+		if (PDMerge::Net::IsMergeFacet(Record.Facet))
+		{
+			// Merge never targets a soldier. Generation is local queue storage here, omitted by AppendObject.
+			constexpr uint8 MovedOnce = 1;
+			Record.Generation = 0;
+			for (int32 Index = M_NumSent; Index < M_Records.Num(); ++Index)
+			{
+				auto& Pending = M_Records[Index];
+				if (Pending.Kind == Record.Kind && Pending.Address == Record.Address && Pending.Facet == Record.Facet)
+				{
+					if (not PDMerge::Net::NewerMergeFacet(Record, Pending))
+					{
+						return;
+					}
+					// Keep the death marker ahead of a newer Merge state. Roster sends wait for these markers.
+					Record.Generation = Pending.Generation;
+					if (HasPendingSoldierDeaths() && Pending.Generation != MovedOnce)
+					{
+						Record.Generation = MovedOnce;
+						M_Records.RemoveAt(Index, 1, EAllowShrinking::No);
+						break;
+					}
+					Pending = MoveTemp(Record);
+					return;
+				}
+			}
+		}
 		M_Records.Add(MoveTemp(Record));
 	}
 }

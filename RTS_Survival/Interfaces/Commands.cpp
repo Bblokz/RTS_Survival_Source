@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Orders/PDMergeOrder.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/Interfaces/AttackMove/AttackMoveSight.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
@@ -722,6 +723,7 @@ bool UCommandData::GetDoesQueuedCommandRequireSubtypeEntry(const EAbilityID Abil
 {
 	return (AbilityId == EAbilityID::IdApplyBehaviour)
 		|| (AbilityId == EAbilityID::IdCrewRepair)
+		|| (AbilityId == EAbilityID::IdPDGift)
 		|| (AbilityId == EAbilityID::IdActivateMode)
 		|| (AbilityId == EAbilityID::IdDisableMode)
 		|| (AbilityId == EAbilityID::IdFieldConstruction)
@@ -830,6 +832,10 @@ bool UCommandData::GetIsAbilityEntryOnCooldown(
 
 void UCommandData::OnCommandInQueueCancelled(const FQueueCommand& CancelledCommand)
 {
+	if (CancelledCommand.CommandType == EAbilityID::IdPDMerge)
+	{
+		PDMergeOrders::DropOffer(*this, CancelledCommand.CustomType);
+	}
 	RefundCommand(CancelledCommand);
 
 	if (CancelledCommand.CommandType == EAbilityID::IdFieldConstruction)
@@ -971,6 +977,11 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 	if (not bExecuteCurrentCommand)
 	{
 		// Move to next
+		if (CurrentIndex >= 0 && CurrentIndex < NumCommands &&
+			M_TCommands[CurrentIndex].CommandType == EAbilityID::IdPDMerge)
+		{
+			PDMergeOrders::DropOffer(*this, M_TCommands[CurrentIndex].CustomType);
+		}
 		CurrentIndex++;
 		if (CurrentIndex >= NumCommands)
 		{
@@ -1209,6 +1220,10 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 			M_Owner->ExecuteRetreatCommand(Cmd.TargetLocation);
 		}
 		break;
+	case EAbilityID::IdPDMerge:
+		PDMergeOrders::Start(M_Owner->GetOwnerActor(), Cmd.TargetActor.Get(), *this, Cmd.CustomType,
+		                    M_CurrentCommandExecutionSerial);
+		break;
 	case EAbilityID::IdEnterCargo:
 		{
 			M_Owner->ExecuteEnterCargoCommand(Cmd.TargetActor.Get());
@@ -1315,6 +1330,10 @@ void UCommandData::ClearCommands(const ECommandQueueClearReason Reason)
 		bM_IsCommandQueueEnabled = true;
 		for (int32 i = 0; i < NumCommands; i++)
 		{
+			if (M_TCommands[i].CommandType == EAbilityID::IdPDMerge)
+			{
+				PDMergeOrders::DropOffer(*this, M_TCommands[i].CustomType);
+			}
 			const bool bIsFieldConstructionCommand = M_TCommands[i].CommandType == EAbilityID::IdFieldConstruction;
 			if (bIsFieldConstructionCommand)
 			{
@@ -1644,6 +1663,11 @@ void UCommandData::RefundCommandsThatHaveNotStarted() const
 
 void UCommandData::RefundCommand(const FQueueCommand& CommandToRefund) const
 {
+	// Merge never pays a queue price, and its payload can outlive the source until the queue is cleared.
+	if (CommandToRefund.CommandType == EAbilityID::IdPDMerge)
+	{
+		return;
+	}
 	const bool bMatch = FRTSPlayers::HasMatchRoles();
 	if (not M_Owner || (not bMatch && not EnsureIsValidPlayerResourceManager()))
 	{
@@ -2172,6 +2196,10 @@ bool ICommands::GetForceFinalRotationRegardlessOfReverse()
 
 ECommandQueueError ICommands::StopCommand()
 {
+	if (AActor* Owner = GetOwnerActor(); PDMergeOrders::IsGiftHost(Owner))
+	{
+		return StopPDMergeHost(*Owner);
+	}
 	SetUnitToIdleForNewOrder();
 	ExecuteStopCommand();
 	return ECommandQueueError::NoError;
@@ -3756,6 +3784,11 @@ void ICommands::SetUnitToIdle()
 {
 	if (UCommandData* UnitCommandData = GetIsValidCommandData())
 	{
+		if (UnitCommandData->GetCurrentActiveCommand() == EAbilityID::IdPDMerge)
+		{
+			SetPDMergeSourceIdle(*UnitCommandData);
+			return;
+		}
 		TerminateActiveCommand(UnitCommandData);
 		// Clear command queue.
 		UnitCommandData->ClearCommands(ECommandQueueClearReason::Cancelled);
@@ -3875,6 +3908,11 @@ void ICommands::DoneExecutingCommand(const EAbilityID AbilityFinished)
 		{
 			FTeamWeaponBarrageLog::Ends(GetOwnerActor(), CommandData->GetCurrentlyActiveCommandType(),
 				*(TEXT("queue: reported done ") + Global_GetAbilityIDAsString(AbilityFinished)));
+		}
+		if (AbilityFinished == EAbilityID::IdPDMerge)
+		{
+			FinishPDMergeExecution(*CommandData);
+			return;
 		}
 		TerminateCommand(AbilityFinished);
 		CommandData->ExecuteCommand(false);
@@ -4330,6 +4368,9 @@ void ICommands::TerminateCommand(const EAbilityID AbilityToKill)
 		break;
 	case EAbilityID::IdRetreat:
 		TerminateRetreatCommand();
+		break;
+	case EAbilityID::IdPDMerge:
+		TerminatePDMergeCommand();
 		break;
 	case EAbilityID::IdEnterCargo:
 		TerminateEnterCargoCommand();

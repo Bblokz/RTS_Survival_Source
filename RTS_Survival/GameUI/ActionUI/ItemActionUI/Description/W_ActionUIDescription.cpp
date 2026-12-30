@@ -2,6 +2,10 @@
 
 
 #include "W_ActionUIDescription.h"
+#include "Engine/Texture2D.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/UI/PDMergePanel.h"
+#include "RTS_Survival/Units/PurpleDeath/Abilities/Core/PDAbilityInput.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 
@@ -40,12 +44,64 @@ void UW_ActionUIDescription::InitActionUIDescription(UActionUIManager* ActionUIM
 }
 
 
+void UW_ActionUIDescription::RefreshPDMergeDescription(const EAbilityID Ability, const int32 CustomType)
+{
+	if (not PDMergeUI::IsPanelAbility(Ability))
+	{
+		return;
+	}
+
+	const ACPPController* Controller = GetOwningPlayer<ACPPController>();
+	const AActor* Primary = Controller ? Controller->GetPrimarySelectedUnit() : nullptr;
+	SetupDescription(Ability, CustomType, FText::GetEmpty(), FText::GetEmpty(),
+		PDMergeUI::CardIconForPrimary(Ability, Primary));
+}
+
+void UW_ActionUIDescription::RefreshPDAbilityDescription(const int32 CustomType)
+{
+	const ACPPController* Controller = GetOwningPlayer<ACPPController>();
+	FText Title;
+	FText Description;
+	if (M_AbilityTitle && M_AbilityDescription && Controller
+		&& PDAbilityInput::CardText(Controller->GetPrimarySelectedUnit(), CustomType, Title, Description))
+	{
+		M_AbilityTitle->SetText(Title);
+		M_AbilityDescription->SetText(Description);
+	}
+}
+
 void UW_ActionUIDescription::SetupDescription(const EAbilityID Ability, const int32 CustomType,
                                               const FText& DataTableText_Title, const FText& DataTableText_Description,
                                               UTexture* DataTable_Icon)
 {
 	if (not M_ActionItemImage || not M_AbilityDescription || not M_AbilityTitle)
 	{
+		return;
+	}
+	if (PDMergeUI::IsPanelAbility(Ability))
+	{
+		const ACPPController* Controller = GetOwningPlayer<ACPPController>();
+		AActor* Primary = Controller ? Controller->GetPrimarySelectedUnit() : nullptr;
+		FText Title;
+		FText Description;
+		if (not PDMergeUI::CardDescription(Primary, Ability, Controller && PDMergeUI::HasMultipleSelections(*Controller),
+			Title, Description))
+		{
+			Title = FText::FromString(TEXT("Sting"));
+			Description = FText::FromString(PDMergeUI::Refusal(EPDMergeResult::Unavailable));
+		}
+		if (M_ActionItemImage->GetBrush().GetResourceObject() != DataTable_Icon)
+		{
+			M_ActionItemImage->SetBrushFromTexture(Cast<UTexture2D>(DataTable_Icon));
+		}
+		if (not M_AbilityTitle->GetText().EqualTo(Title))
+		{
+			M_AbilityTitle->SetText(Title);
+		}
+		if (not M_AbilityDescription->GetText().EqualTo(Description))
+		{
+			M_AbilityDescription->SetText(Description);
+		}
 		return;
 	}
 	if (Ability == EAbilityID::IdResearchTechnology)

@@ -378,7 +378,7 @@ uint32 FRTSOrderSession::Enqueue(FRTSMatchStart& Start, const FRTSOrderIntent& I
 	using T = ERTSPlayerCommandType;
 	const bool bPreview = Issuer && Issuer->GetIsPreviewBuildingActive()
 		&& ((Intent.Type >= T::TrainerQueueFieldDefense && Intent.Type <= T::StartBxpConstruction)
-			|| Intent.Kind >= ERTSUnitOrderKind::FieldConstruction);
+			|| Intent.Kind == ERTSUnitOrderKind::FieldConstruction || Intent.Kind == ERTSUnitOrderKind::CreateBuildingAtLocation);
 	if ((bPreview && PreviewId) || Start.CoopBlocked() || not bOpen || not World || Start.HeldByPause() || not Start.bReleased || Start.Failed()
 		|| Pending.Num() >= RTSOrders::MaxPending || NextId > RTSOrders::LastId || not FRTSOrderCodec::Encode(Intent, Bytes))
 	{
@@ -440,6 +440,15 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 			Smoke.Observe(*World, *this, Work, false);
 		}
 #endif
+		if (Driver == FRTSMatchSlots::Host && Work.Intent.Kind == ERTSUnitOrderKind::PDMerge)
+		{
+			// Only the authoritative local inbox can restore consent from the originating request.
+			const auto* const LocalOrder = Pending.Find(Work.Id);
+			if (LocalOrder && LocalOrder->Intent.PDMergeOffer && LocalOrder->Intent.PDMergeOffer->HostOriginals)
+			{
+				Work.Intent.PDMergeOffer = LocalOrder->Intent.PDMergeOffer;
+			}
+		}
 		FRTSOrderExecutor::Execute(*World, Resolver, Driver, Work);
 #if RTS_WITH_MAP_TESTS
 		if (Work.Intent.Type == ERTSPlayerCommandType::TrainerQueueAdd && not Work.Result.Accepted

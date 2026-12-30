@@ -190,6 +190,9 @@ public:
 	// Unlike OnHealthChanged on the owner, this fires on every heal, not only when a notify level is reached.
 	FOnHealthHealed& GetOnHealthHealed() { return M_OnHealthHealed; }
 
+	/** Reports a real HP decrease after mitigation and before combat callbacks. */
+	FSimpleMulticastDelegate& GetOnHealthLost() { return M_OnHealthLost; }
+
 	/** @brief Enables the tank-only module icons in the healthbar's ModuleBox; rejects non-tank owners. */
 	void InitializeTankModulePresentation(ATankMaster* Tank);
 
@@ -321,6 +324,7 @@ private:
 
 	FOnMaxHealthChanged M_OnMaxHealthChanged;
 	FOnHealthHealed M_OnHealthHealed;
+	FSimpleMulticastDelegate M_OnHealthLost;
 
 	void BroadcastHealedIfRaised(float PreviousHealth);
 

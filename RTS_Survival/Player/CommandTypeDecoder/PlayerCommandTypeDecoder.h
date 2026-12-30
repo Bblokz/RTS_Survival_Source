@@ -76,6 +76,9 @@ public:
 		const EPlacementEffect CommandType,
 		const bool bAlsoCreateClickEffect);
 
+	/** Reuse the click cue for a confirmed Merge order. */
+	void PlayPDMergeOrderAccepted(const FVector& Location);
+
 	// Remove all placement effects from the map.
 	void ResetAllPlacementEffects();
 

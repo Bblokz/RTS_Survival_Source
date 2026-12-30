@@ -46,7 +46,9 @@ enum class ERTSNetFacet : uint8
 	// The canopies above a load that is not a soldier.
 	Canopies,
 	// The effects shown in a unit's panel, and what a building trains.
-	Effects, Training
+	Effects, Training,
+	// Reserved for Merge integration. Existing readers still stop at Training.
+	PDMerge, PDMergeSource
 };
 
 enum class ERTSNetLookField : uint8

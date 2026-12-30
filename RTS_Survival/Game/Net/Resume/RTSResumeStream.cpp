@@ -1,4 +1,5 @@
 #include "RTSResumeStream.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Net/PDMergeReplication.h"
 #include "RTSResumeGiveUp.h"
 #include "../Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
@@ -227,6 +228,10 @@ ERTSApplyResult FRTSResumeStream::CaptureWorld(FRTSSnapshotWriter& Writer)
 	{
 		if (bResults)
 		{
+			if (not PDMerge::Net::PrepareReplicationCut(Stream, Writer.Manifest.Cut.Simulation))
+			{
+				return RTSResumeGiveUp::At(State.Section, TEXT("merge_vision_layout"));
+			}
 			Records.CollectPools(Runtime->GetPools(), State.Stamp, World.GetTimeSeconds());
 			FRTSNetObjectStates::Feed(Stream);
 		}

@@ -19,6 +19,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Orders/PDMergeOrderNet.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
@@ -550,6 +551,10 @@ namespace RTSOrderBuild
 
 bool FRTSOrderResolver::Build(ARTSNetStateChannel* Stream, const FRTSPlayerCommand& Input, FRTSOrderIntent& Order)
 {
+	if (PDMergeOrders::IsWireOrder(Input.UnitOrderKind))
+	{
+		return PDMergeOrders::BuildWireIntent(*this, Stream, Input, Order);
+	}
 	const auto ResolveSource = [this, Stream](AActor* Actor, FRTSOrderAddress& Key)
 	{
 		return Stream ? Lookup(*Stream, Actor, Key) : FRTSResumeBindings::LocalLookup(*this, Actor, Key);

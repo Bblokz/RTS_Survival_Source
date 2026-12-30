@@ -12,6 +12,9 @@ from compare_net_smoke_owner import compare_owner, compare_owner_pair
 from compare_net_smoke_vision import compare_vision
 from compare_net_smoke_live import LIVE_CASES, PROCESS_CASES, compare_live
 
+# The version of the game itself, as run_net_smoke.ps1 reads it.
+PROTOCOL = int(re.search(r'CurrentProtocolVersion\s*=\s*(\d+)', (Path(__file__).resolve().parents[2] / 'RTS_Survival/Game/Net/State/RTSNetMoveEntry.h').read_text(encoding='utf-8', errors='ignore'))[1])
+
 VERIFIED_VOICE = json.loads(Path(__file__).with_name("m3_voice_rates.json").read_text())
 FIELDS = 'protocol format count checksum classes loaded mode epoch package setup manifest'.split()
 FROZEN = 'world physics timers spawns ai pool events begun missions'.split()
@@ -124,9 +127,9 @@ def check_side(lines, side, case, run, fault):
         return ready, 0, 0
     require(not any(r['check'] == 'Refusal' for r in rows), 'unexpected_refusal')
     require(first, 'first_keyframe_'+side)
-    require(int(ready['protocol']) == 20 and int(ready['format']) == 7 and int(ready['mask']) == 15
+    require(int(ready['protocol']) == PROTOCOL and int(ready['format']) == 7 and int(ready['mask']) == 15
             and int(ready['classes']) == int(ready['loaded']) > 0 and int(ready['count']) > 0,
-            f"report observed={ready} expected=protocol20_format7_mask15_classes=loaded>0_count>0")
+            f"report observed={ready} expected=protocol{PROTOCOL}_format7_mask15_classes=loaded>0_count>0")
     require(int(ready['samples']) >= 12 and 0 <= int(ready['rtt']) <= 2*int(ready['error']) <= 100000,
             f"clock samples={ready['samples']} min=12 rtt_us={ready['rtt']} error_us={ready['error']} "
             "expected=0<=rtt<=2*error<=100000")

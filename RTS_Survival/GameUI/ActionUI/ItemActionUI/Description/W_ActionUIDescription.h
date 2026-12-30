@@ -31,6 +31,9 @@ public:
 
 	void InitActionUIDescription(UActionUIManager* ActionUIManager);
 
+	void RefreshPDMergeDescription(EAbilityID Ability, int32 CustomType);
+	void RefreshPDAbilityDescription(int32 CustomType);
+
 protected:
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<UW_CostDisplay> M_CostDisplay = nullptr;

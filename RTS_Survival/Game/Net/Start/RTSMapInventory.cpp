@@ -1,4 +1,8 @@
 #include "RTSMapInventory.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/PDMerge.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDCrawlerSquad.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDRam.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDQuillWalker.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Game/Coop/Map/CoopBerlinBindings.h"
 #include "RTS_Survival/Game/Coop/Paris/Match/CoopParisInventory.h"
@@ -322,6 +326,35 @@ void FRTSMapInventory::Finish(UWorld& World, FRTSNetMapIds& Table, FRTSReadyRepo
 	FRTSStartWire Setup;
 	Setup.Put(Seed);
 	Setup.PutText(Report.PackageHash);
+	// The resolved inventory includes placed actors and training classes discovered through the spawner.
+	bool bMergeExpected = false;
+#if RTS_WITH_MAP_TESTS
+	FString MergePass;
+	bMergeExpected = FParse::Value(FCommandLine::Get(), TEXT("PDMergePass="), MergePass)
+		|| FParse::Param(FCommandLine::Get(), TEXT("PDUnitsWatch"));
+#endif
+	for (const FString& Path : M_Known)
+	{
+		const auto* Class = Cast<UClass>(FSoftObjectPath(Path).ResolveObject());
+		if (Class && (Class->IsChildOf(APDCrawlerSquad::StaticClass()) || Class->IsChildOf(APDRam::StaticClass())
+			|| Class->IsChildOf(APDQuillWalker::StaticClass())))
+		{
+			bMergeExpected = true;
+			break;
+		}
+	}
+	if (bMergeExpected)
+	{
+		const uint32 MergeDigest = PDMerge::CatalogDigest(World);
+		if (not MergeDigest)
+		{
+			UE_LOG(LogTemp, Error, TEXT("PDMerge required by this match. Cannot start without a valid DT_PDMerge."));
+			Failure = {TEXT("PDMerge"), TEXT("DT_PDMerge"), TEXT("unavailable")};
+			return;
+		}
+		Setup.Put(MergeDigest);
+		RTSInventory::Trace(TEXT("PDMerge"), FString::Printf(TEXT("%08X"), MergeDigest));
+	}
 	if (World.URL.HasOption(TEXT("RTSCoop")))
 	{
 		const auto* const Frozen = URTSLobbyService::Frozen(&World);

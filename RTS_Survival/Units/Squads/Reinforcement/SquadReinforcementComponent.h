@@ -48,6 +48,7 @@ class USquadReinforcementComponent : public UActorComponent
 	GENERATED_BODY()
 
 	friend class RTS_SURVIVAL_API UFieldConstructionAbilityComponent;
+	friend struct FPDMergeOrdersTestAccess;
 
 public:
 	USquadReinforcementComponent();
@@ -82,8 +83,16 @@ public:
 	 */
 	void AddExpectedSquadUnitClass(const TSubclassOf<ASquadUnit> UnitClass);
 
+	/** @return Whether a live member of this class holds an expected roster place. */
+	bool HasExpectedPDMergeMember(TSubclassOf<ASquadUnit> UnitClass) const;
+	/** @brief Closes one preflighted place. The controller refreshes membership after unlinking the member. */
+	void ClosePDMergeMemberPlace(TSubclassOf<ASquadUnit> UnitClass);
+
 	/** @return How many soldiers the roster expects, field kit soldiers included. */
 	int32 GetExpectedSquadUnitCount() const { return M_MaxSquadUnits; }
+
+	/** @brief The roster places that are empty and that no paid reinforcement is already filling. */
+	void GetUnpaidMissingUnitClasses(TArray<TSubclassOf<ASquadUnit>>& OutClasses) const;
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

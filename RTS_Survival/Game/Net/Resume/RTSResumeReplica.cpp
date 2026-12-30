@@ -1,5 +1,6 @@
 #include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "RTSResumeStream.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Net/PDMergeReplication.h"
 #include "RTSFacetReadback.h"
 #include "RTSResumeSession.h"
 #include "../Start/RTSMatchStart.h"
@@ -174,6 +175,7 @@ bool FRTSResumeStream::ReadyWorld()
 			Objects.M_Pending.Add(MoveTemp(Facet));
 		}
 	}
+	PDMerge::Net::ReconcileReplication(Stream, true);
 	const auto& Stats = Client.GetStats();
 	if (Client.GetNumWaitingMapActors() || Client.M_PendingPoolSlots.Num() || Stream.M_ClientObjects.Waiting()
 		|| Client.GetNumLoadedClasses() != Client.GetNumHeldClasses() || Stats.RuntimeActorRecordsUnreadable
@@ -423,6 +425,10 @@ bool FRTSResumeStream::ObserveRecord(FRTSNetWorldRecord& Record) const
 	}
 	if (Record.Kind == EKind::ObjectState)
 	{
+		if (PDMerge::Net::IsMergeFacet(Record.Facet))
+		{
+			return PDMerge::Net::ReadInstalledMergeFacet(Stream, Record);
+		}
 		const auto& Objects = Stream.M_ClientObjects;
 		const FRTSNetFacetKey Key{Record.Address, Record.Facet};
 		const auto* Version = Objects.M_Applied.Find(Key);

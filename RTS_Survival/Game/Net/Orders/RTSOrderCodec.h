@@ -51,6 +51,23 @@ struct FRTSOrderAddress
 	static FRTSOrderAddress Read(FRTSStartWire& Wire);
 };
 
+/** @brief Slot reuse changes this generation even when the new soldier has the same class. */
+struct FRTSPDMergeOrderMember
+{
+	uint8 Slot = 0;
+	uint32 Generation = 0;
+};
+
+/** @brief Consent copied from the original viewer roster before the packet is queued. */
+struct FRTSPDMergeOrderOffer
+{
+	uint32 SquadId = 0;
+	uint8 Limit = 0;
+	TArray<FRTSPDMergeOrderMember> Members;
+	// Host-local only. The session restores this after its own inbox decodes the wire fields.
+	TSharedPtr<const FPDMergeOffer> HostOriginals;
+};
+
 struct FRTSOrderIntent
 {
 	ERTSPlayerCommandType Type = ERTSPlayerCommandType::MoveUnits;
@@ -65,6 +82,7 @@ struct FRTSOrderIntent
 	FVector Point = FVector::ZeroVector;
 	double Yaw = 0;
 	TArray<FVector> Anchors;
+	TSharedPtr<const FRTSPDMergeOrderOffer> PDMergeOffer;
 };
 
 struct FRTSOrderReceipt

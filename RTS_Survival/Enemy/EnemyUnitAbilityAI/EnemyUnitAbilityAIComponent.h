@@ -9,6 +9,11 @@
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "EnemyUnitAbilityAIComponent.generated.h"
 
+namespace PDMerge::AI
+{
+	class FPlanner;
+}
+
 class AEnemyController;
 class AMissionManager;
 class ICommands;
@@ -175,8 +180,11 @@ private:
 	                                   const ERTSGameDifficulty Difficulty);
 	void PrepareTick(const float NowSeconds);
 
+	TSharedPtr<PDMerge::AI::FPlanner> M_PDMergePlanner;
+
 	void RefreshRoster();
-	void AddEnemyUnitToRoster(AActor* UnitActor, const bool bIsSquad, TArray<FEnemyAbilityAIUnit>& InOutNewRoster) const;
+	void AddEnemyUnitToRoster(AActor* UnitActor, const bool bIsSquad, TArray<FEnemyAbilityAIUnit>& InOutNewRoster,
+	                          TArray<TWeakObjectPtr<AActor>>& InOutMergeCandidates) const;
 	static bool GetHasUsableAbilityOnCard(ICommands* Commands);
 
 	/**

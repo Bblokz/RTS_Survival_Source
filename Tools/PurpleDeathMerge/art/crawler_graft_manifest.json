@@ -1,0 +1,537 @@
+{
+  "source": "Crawler.json",
+  "sha256": "229a4f686573886f5c2afba866a3fd7aff500645b53786a62ebaf962433399f5",
+  "pivot_cm": [
+    0,
+    0,
+    124
+  ],
+  "glass_rest": {
+    "bone": "head",
+    "centre_cm": [
+      0.0,
+      -0.0,
+      194.8
+    ],
+    "radii_cm": [
+      57.2,
+      57.2,
+      72.8
+    ]
+  },
+  "selectors": {
+    "cage": "head:Flesh, collar Z >= 124; keep low-LOD bars touching the glass, drop whisker islands with max Z <= 134",
+    "glass": "head:Glass, original positions",
+    "talons": "leg_01_b and leg_02_b:Bone, Z <= 55, remounted"
+  },
+  "sections": [
+    "SkinAndClaw",
+    "SpecimenGlass",
+    "BakedGraft"
+  ],
+  "lods": [
+    {
+      "source_lod": 0,
+      "raw_head": 2912,
+      "omitted_head_islands": 10,
+      "cage": 2228,
+      "cage_cap": 42,
+      "ribs": 0,
+      "glass": 260,
+      "claws": [
+        {
+          "raw": 160,
+          "cut": 94,
+          "cap": 14
+        },
+        {
+          "raw": 160,
+          "cut": 94,
+          "cap": 14
+        }
+      ],
+      "vertices": 2583,
+      "triangles": 2746,
+      "bounds_cm": [
+        [
+          -58.5709,
+          -55.558,
+          124
+        ],
+        [
+          58.1815,
+          55.9276,
+          274.874
+        ]
+      ],
+      "claw_base_to_cage_cm": [
+        1.318,
+        0.397
+      ]
+    },
+    {
+      "source_lod": 1,
+      "raw_head": 1510,
+      "omitted_head_islands": 10,
+      "cage": 1130,
+      "cage_cap": 41,
+      "ribs": 0,
+      "glass": 116,
+      "claws": [
+        {
+          "raw": 81,
+          "cut": 47,
+          "cap": 14
+        },
+        {
+          "raw": 83,
+          "cut": 47,
+          "cap": 14
+        }
+      ],
+      "vertices": 1491,
+      "triangles": 1409,
+      "bounds_cm": [
+        [
+          -58.0428,
+          -55.37,
+          124
+        ],
+        [
+          58.0678,
+          56.1679,
+          274.8122
+        ]
+      ],
+      "claw_base_to_cage_cm": [
+        0.84,
+        0.423
+      ]
+    },
+    {
+      "source_lod": 2,
+      "raw_head": 512,
+      "omitted_head_islands": 1,
+      "cage": 174,
+      "cage_cap": 34,
+      "ribs": 268,
+      "glass": 20,
+      "claws": [
+        {
+          "raw": 43,
+          "cut": 35,
+          "cap": 14
+        },
+        {
+          "raw": 43,
+          "cut": 35,
+          "cap": 14
+        }
+      ],
+      "vertices": 692,
+      "triangles": 594,
+      "bounds_cm": [
+        [
+          -58.9611,
+          -56.4566,
+          117.9129
+        ],
+        [
+          58.9611,
+          56.4566,
+          275.4
+        ]
+      ],
+      "claw_base_to_cage_cm": [
+        1.051,
+        0.391
+      ]
+    },
+    {
+      "source_lod": 3,
+      "raw_head": 277,
+      "omitted_head_islands": 0,
+      "cage": 78,
+      "cage_cap": 20,
+      "ribs": 180,
+      "glass": 20,
+      "claws": [
+        {
+          "raw": 27,
+          "cut": 18,
+          "cap": 11
+        },
+        {
+          "raw": 27,
+          "cut": 17,
+          "cap": 10
+        }
+      ],
+      "vertices": 482,
+      "triangles": 354,
+      "bounds_cm": [
+        [
+          -56.7444,
+          -54.2536,
+          117.4413
+        ],
+        [
+          55.2247,
+          54.2536,
+          269.8794
+        ]
+      ],
+      "claw_base_to_cage_cm": [
+        0.452,
+        0.689
+      ]
+    }
+  ],
+  "import_source_lods": [
+    1,
+    2,
+    3
+  ],
+  "import_lods": [
+    {
+      "lod": 0,
+      "triangles": 1409,
+      "budget": 2000,
+      "sections": 2,
+      "material_slots": [
+        0,
+        1
+      ],
+      "bounds_cm": [
+        [
+          -58.0428,
+          -55.37,
+          124
+        ],
+        [
+          58.0678,
+          56.1679,
+          274.8122
+        ]
+      ]
+    },
+    {
+      "lod": 1,
+      "triangles": 594,
+      "budget": 750,
+      "sections": 1,
+      "material_slots": [
+        2
+      ],
+      "bounds_cm": [
+        [
+          -58.9611,
+          -56.4566,
+          117.9129
+        ],
+        [
+          58.9611,
+          56.4566,
+          275.4
+        ]
+      ]
+    },
+    {
+      "lod": 2,
+      "triangles": 180,
+      "budget": 180,
+      "sections": 1,
+      "material_slots": [
+        2
+      ],
+      "bounds_cm": [
+        [
+          -56.7444,
+          -54.2536,
+          117.4413
+        ],
+        [
+          55.2247,
+          54.2536,
+          269.8794
+        ]
+      ]
+    }
+  ],
+  "far_parts": {
+    "collar": 44,
+    "ribs": 60,
+    "claws": 56,
+    "glass": 20,
+    "claw_base_to_cage_cm": [
+      1.346,
+      0.188
+    ]
+  },
+  "atlas": {
+    "size": 128,
+    "panes": 20,
+    "sha256": "8616cd10e4f91e9bef682d7cb00719beabd957de4c677a54d2e02741d6b10948",
+    "png_bytes": 11185,
+    "red_mask_pixels": 10530
+  },
+  "screen_sizes": [
+    1.0,
+    0.02,
+    0.01165
+  ],
+  "camera": {
+    "reference_fov_degrees": 90,
+    "aspect_ratio": "16:9, MaintainYFOV",
+    "pitch_degrees": 56,
+    "sample_distance_cm": [
+      3000,
+      5000
+    ],
+    "close_rest_sphere_cm": 78.97193,
+    "projected_diameters": {
+      "Ram": [
+        0.011779,
+        0.007068
+      ],
+      "QuillWalker": [
+        0.0192,
+        0.01152
+      ]
+    },
+    "maximum_detail_distance_cm": [
+      3000,
+      5000
+    ]
+  },
+  "hosts": {
+    "Ram": {
+      "source_sha256": "d8b865496d673a89ff5bf301721457963170c74a8fe089028b8a987273e7a244",
+      "seed_cm": [
+        -108,
+        -45,
+        130
+      ],
+      "body_rest_cm": [
+        0.0,
+        -0.0,
+        72.0
+      ],
+      "surface_cm": [
+        -104.5232,
+        -39.0632,
+        119.3767
+      ],
+      "surface_normal": [
+        -0.2547,
+        -0.5008,
+        0.8272
+      ],
+      "relative_seat_cm": [
+        -103.7592,
+        -37.5608,
+        44.895
+      ],
+      "forward": [
+        0.9916,
+        0.0335,
+        -0.1248
+      ],
+      "up": [
+        0.1293,
+        -0.2569,
+        0.9578
+      ],
+      "scale": 0.447477,
+      "host_bounds_cm": [
+        [
+          -238.2953,
+          -120.5089,
+          -1.945
+        ],
+        [
+          269.318,
+          120.5089,
+          149.9999
+        ]
+      ],
+      "graft_bounds_at_growth_cm": {
+        "0.12": [
+          [
+            -115.1904,
+            -51.1021,
+            114.6308
+          ],
+          [
+            -94.354,
+            -25.918,
+            126.2983
+          ]
+        ],
+        "0.25": [
+          [
+            -117.8766,
+            -54.4726,
+            114.9752
+          ],
+          [
+            -92.9551,
+            -24.6617,
+            132.9447
+          ]
+        ],
+        "0.5": [
+          [
+            -122.315,
+            -60.9676,
+            114.8401
+          ],
+          [
+            -88.2802,
+            -22.3091,
+            149.5108
+          ]
+        ],
+        "0.75": [
+          [
+            -125.6451,
+            -67.3831,
+            114.4377
+          ],
+          [
+            -81.1047,
+            -20.002,
+            166.0424
+          ]
+        ],
+        "1.0": [
+          [
+            -127.7096,
+            -73.605,
+            113.6777
+          ],
+          [
+            -71.6186,
+            -17.7176,
+            181.9102
+          ]
+        ]
+      },
+      "native_glass_min_z_cm": null
+    },
+    "QuillWalker": {
+      "source_sha256": "4984e6fc0f438c9ce4484b5eb610f67fffaf12bf0c5181904be3e0797e3a4c76",
+      "seed_cm": [
+        -58,
+        -83,
+        170
+      ],
+      "body_rest_cm": [
+        0.0,
+        -0.0,
+        130.0
+      ],
+      "surface_cm": [
+        -46.3712,
+        -64.5241,
+        142.7366
+      ],
+      "surface_normal": [
+        -0.3329,
+        -0.529,
+        0.7806
+      ],
+      "relative_seat_cm": [
+        -45.3724,
+        -62.9371,
+        10.3948
+      ],
+      "forward": [
+        0.9678,
+        -0.0702,
+        0.2416
+      ],
+      "up": [
+        -0.2516,
+        -0.27,
+        0.9294
+      ],
+      "scale": 0.729384,
+      "host_bounds_cm": [
+        [
+          -305.2472,
+          -348.4837,
+          -0.6119
+        ],
+        [
+          305.2472,
+          348.4837,
+          524.2535
+        ]
+      ],
+      "graft_bounds_at_growth_cm": {
+        "0.12": [
+          [
+            -63.0639,
+            -85.1386,
+            132.0494
+          ],
+          [
+            -35.2179,
+            -43.4807,
+            158.2705
+          ]
+        ],
+        "0.25": [
+          [
+            -71.2111,
+            -90.5586,
+            133.7802
+          ],
+          [
+            -34.0239,
+            -41.283,
+            167.7459
+          ]
+        ],
+        "0.5": [
+          [
+            -84.4181,
+            -101.3406,
+            134.7639
+          ],
+          [
+            -30.2514,
+            -37.2857,
+            187.3935
+          ]
+        ],
+        "0.75": [
+          [
+            -93.8528,
+            -112.4361,
+            134.2434
+          ],
+          [
+            -24.7848,
+            -33.5237,
+            214.6074
+          ]
+        ],
+        "1.0": [
+          [
+            -99.0667,
+            -123.6475,
+            134.0431
+          ],
+          [
+            -17.6678,
+            -29.9696,
+            243.0254
+          ]
+        ]
+      },
+      "native_glass_min_z_cm": 273.0389
+    }
+  }
+}

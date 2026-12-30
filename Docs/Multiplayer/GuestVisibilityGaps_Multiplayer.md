@@ -77,6 +77,7 @@ Missing for both players, so not a replication gap: victory and defeat music wit
 Sturmovik take-off call, the command vehicle warning, the alarm lines Spotted and RelayBunker, the supply point capture
 tour, the minimap ping of the Forge drop. "Restart level" in the escape menu opens the level again without leaving the
 match first.
+Fixed 2026-12-30: the two restart buttons are now hidden in every networked match.
 
 ## Third audit: sounds and effects (2026-12-23, still protocol 27)
 

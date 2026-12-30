@@ -31,6 +31,7 @@
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Tests/PDMergePlayerInput.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -146,7 +147,8 @@ bool UPlayerInputTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	{
 		return false;
 	}
-	return FParse::Param(FCommandLine::Get(), PlayerInputTestPrivate::ValidateSwitch);
+	return FParse::Param(FCommandLine::Get(), PlayerInputTestPrivate::ValidateSwitch)
+		|| PDMergePlayerInputTest::IsRequested();
 }
 
 TStatId UPlayerInputTestSubsystem::GetStatId() const
@@ -166,6 +168,16 @@ void UPlayerInputTestSubsystem::Tick(const float DeltaTime)
 		return;
 	}
 	const bool bHasController = KeepGameRunning();
+	if (PDMergePlayerInputTest::IsRequested())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			PDMergePlayerInputTest::Tick(*this, *World, bHasController ? GetController() : nullptr,
+				[this](const TCHAR* Event) { return CallControllerFunction(Event); },
+				[this](const bool bHeld) { return SetModifierHeld(PlayerInputTestPrivate::ShiftHeldProperty, bHeld); });
+		}
+		return;
+	}
 	switch (M_Stage)
 	{
 	case EPlayerInputTestStage::WaitingForStart:

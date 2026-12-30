@@ -20,6 +20,7 @@
 #include "RTS_Survival/RTSComponents/MedicComponent/HealAbilityTypes.h"
 #include "Commands.generated.h"
 struct FUnitCost;
+struct FPDMergeOffer;
 class UActionUIManager;
 class UPlayerTechManager;
 class ACPPResourceMaster;
@@ -264,11 +265,17 @@ class RTS_SURVIVAL_API UCommandData : public UObject
 	friend class ICommands;
 	friend struct FRTSOrderExecutor;
 	friend struct FRTSOrderSmoke;
+	friend struct FPDMergeOrdersTestAccess;
 	friend struct FRTSOwnerView;
 	friend class UApplyBehaviourAbilityComponent;
 public:
 	UCommandData(const FObjectInitializer& ObjectInitializer);
 	bool GetIsCardSlotAvailableForGenericAbility(int32 CardIndex) const;
+	/** @return True for a grant on the effective card or in suppression backing storage. */
+	bool GetHasAbilityGrant(EAbilityID Ability, int32 CustomType) const;
+
+	/** @brief Copies the current and pending live Merge orders for local presentation. */
+	void CopyPDMergeOrders(TArray<FQueueCommand>& OutOrders) const;
 
 	virtual void BeginDestroy() override;
 
@@ -816,6 +823,17 @@ public:
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Commands")
 	virtual ECommandQueueError StopCommand();
+
+	/** @brief Queues the consented bodies after validating the target and current card.
+	 * @param Host Recipient of the gift.
+	 * @param Offer Immutable upper bound and original bodies.
+	 * @param bResetQueue Whether to replace current orders on acceptance.
+	 * @return The queue or admission result.
+	 */
+	ECommandQueueError MergeInto(AActor& Host, const FPDMergeOffer& Offer, bool bResetQueue);
+
+	/** @return The immediate gift verdict. The current order keeps running. */
+	ECommandQueueError UsePDGift(const FVector& Point);
 
 	/**
 	 * @brief The unit Attacks the provided actor, adds the attack command to the command queue.
@@ -1501,6 +1519,10 @@ private:
 	UPlayerTechManager* GetPlayerTechManagerForOwner() const;
 	// Called on DoneExecutingCommand.
 	void TerminateCommand(EAbilityID AbilityToKill);
+	ECommandQueueError StopPDMergeHost(AActor& Host);
+	void SetPDMergeSourceIdle(UCommandData& Queue);
+	void FinishPDMergeExecution(UCommandData& Queue);
+	void TerminatePDMergeCommand();
 
 	/**
 	 * @brief Chooses full idle reset or movement-preserving replacement before adding an immediate move.

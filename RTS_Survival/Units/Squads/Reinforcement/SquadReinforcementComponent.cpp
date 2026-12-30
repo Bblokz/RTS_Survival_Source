@@ -132,6 +132,20 @@ void USquadReinforcementComponent::AddExpectedSquadUnitClass(const TSubclassOf<A
 	UpdateMissingSquadMemberState();
 }
 
+void USquadReinforcementComponent::GetUnpaidMissingUnitClasses(TArray<TSubclassOf<ASquadUnit>>& OutClasses) const
+{
+	OutClasses.Reset();
+	GetMissingUnitClasses(OutClasses);
+	if (not M_ReinforcementRequestState.bM_IsInProgress)
+	{
+		return;
+	}
+	for (const TSubclassOf<ASquadUnit>& Pending : M_ReinforcementRequestState.M_PendingClasses)
+	{
+		OutClasses.RemoveSingle(Pending);
+	}
+}
+
 void USquadReinforcementComponent::BeginPlay_InitSquadDataSnapshot()
 {
 	M_SquadController = Cast<ASquadController>(GetOwner());
@@ -683,11 +697,17 @@ void USquadReinforcementComponent::MoveSpawnedUnitsToController(const TArray<ASq
 	{
 		return;
 	}
-
+	const bool bIsMerging = M_SquadController->GetActiveCommandID() == EAbilityID::IdPDMerge;
 	for (ASquadUnit* SpawnedUnit : SpawnedUnits)
 	{
 		if (not IsValid(SpawnedUnit))
 		{
+			continue;
+		}
+		// Keep newcomers in the waiting pack. Only the original offer can donate.
+		if (bIsMerging)
+		{
+			SpawnedUnit->HoldPDMergePosition();
 			continue;
 		}
 		const FVector TargetLocation = M_SquadController->GetNextReinforcementSpawnLocation();

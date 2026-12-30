@@ -32,6 +32,8 @@
 #include "RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Orders/PDMergeOrder.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Orders/PDMergeOrderNet.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -117,6 +119,14 @@ bool FRTSOrderExecutor::ValidTarget(AActor& Source, AActor* Target, const ERTSUn
 	{
 		return false;
 	}
+	if (Kind == K::PDMerge)
+	{
+		const int32 Driver = ViewerId == INDEX_NONE ? OwnerId : ViewerId;
+		return Live(&Source) && Source.IsA<ASquadController>() && PDMergeOrders::IsGiftHost(Target)
+			&& FRTSOrderResolver::Owner(Source) == OwnerId && FRTSOrderResolver::Owner(*Target) == OwnerId
+			&& Visible(&Source, Driver)
+			&& PDMergeOrders::HasOrderControl(URTSPlayerStatesSubsystem::Match(Source.GetWorld()), uint8(Driver), OwnerId);
+	}
 	const bool bAlly = FRTSPlayers::IsActorAlliedToPlayer(Target, OwnerId);
 	const bool bHostile = FRTSPlayers::IsActorHostileToPlayer(Target, OwnerId);
 	switch (Kind)
@@ -171,6 +181,11 @@ bool FRTSOrderExecutor::StillAllowed(AActor* Source, const FQueueCommand& Entry)
 		return true;
 	}
 	const auto Kind = ERTSUnitOrderKind(Entry.OrderKind);
+	if (Kind == ERTSUnitOrderKind::PDMerge)
+	{
+		return RTSOrderChecks::Live(Source) && RTSOrderChecks::Live(Entry.TargetActor.Get())
+			&& PDMergeOrders::CanStartAcceptedMerge(Source, Entry);
+	}
 	return RTSOrderChecks::Live(Source) && (Kind != ERTSUnitOrderKind::ConvertToVehicle || PackAllowed(Source)) && FRTSOrderResolver::Owner(*Source) == Entry.OrderSeat
 		&& (not RTSOrderChecks::NamesOrderTarget(Kind) || ValidTarget(*Source, Entry.TargetActor.Get(), Kind, Entry.OrderSeat, Entry.OrderViewer));
 }
@@ -192,6 +207,10 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	}
 	auto& Result = Work.Result;
 	Result.Reason = ERTSOrderReason::Unavailable;
+	if (Work.Intent.Kind > ERTSUnitOrderKind::PDGift)
+	{
+		return;
+	}
 	const bool bHeld = Start ? Start->CoopBlocked() || Start->HeldByPause() : World.IsPaused();
 	if (bHeld || not Slots || FRTSNetRole::GetIsConnectedClient(&World) || not Slots->Controls(Driver, Driver))
 	{
@@ -234,6 +253,12 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	FRTSOrderExecutor Executor{World, Resolver, Work.Intent, Issuer, Driver, FRTSPlayerCommand()};
 	if (Executor.Build())
 	{
+		if (Driver == FRTSMatchSlots::Guest && Work.Intent.Kind == ERTSUnitOrderKind::PDMerge
+			&& (not Start || not PDMergeOrders::BindGuestMergeRequest(Executor, Start->Slots.Generation, Work.Id, Start->Resume.Get())))
+		{
+			Result.Reason = ERTSOrderReason::Stale;
+			return;
+		}
 		Executor.Run(Result);
 	}
 	else if (Work.Intent.Type <= ERTSPlayerCommandType::MoveSquadsPlanned && Work.Intent.Subtype == FRTSGarrison::WindowMove)
@@ -257,6 +282,10 @@ bool FRTSOrderExecutor::Build()
 	Command.CustomType = Order.Subtype;
 	Command.Flags = Order.Flags;
 	Command.Location = Order.Point;
+	if (PDMergeOrders::IsWireOrder(Order.Kind))
+	{
+		return PDMergeOrders::BuildResolvedOrder(*this);
+	}
 	if (Order.Kind == K::RetreatToLocation)
 	{
 		auto* const Home = FRTSControllerBinding::Headquarters(&World, Owner);
@@ -338,7 +367,7 @@ bool FRTSOrderExecutor::Build()
 	{
 		return PlanMovement();
 	}
-	if (Order.Kind >= K::FieldConstruction)
+	if (Order.Kind == K::FieldConstruction || Order.Kind == K::CreateBuildingAtLocation)
 	{
 		return Command.Units.Num() == 1 && FRTSPlacementValidator::Static(World, Command, Refusal);
 	}
@@ -376,6 +405,10 @@ ECommandQueueError FRTSOrderExecutor::Preflight(AActor* Actor)
 	if (not Commands)
 	{
 		return E::CommandDataInvalid;
+	}
+	if (PDMergeOrders::IsWireOrder(Order.Kind))
+	{
+		return E::NoError;
 	}
 	auto* const Data = Commands->GetIsValidCommandData();
 	if (not IsValid(Data) || not Data->bM_IsCommandQueueEnabled)
@@ -463,6 +496,10 @@ void FRTSOrderExecutor::Units(FRTSPlayerCommandResult& Result)
 		Single.Target = Command.Target;
 		Single.Flags = Command.Flags;
 		Single.RequiredTechnologies = Command.RequiredTechnologies;
+		if (PDMergeOrders::IsWireOrder(Order.Kind))
+		{
+			PDMergeOrders::CopyResolvedPayload(Command, Single);
+		}
 		auto& Slice = Single.Units.Add_GetRef(Command.Units[Index]);
 		if (Slice.NumSoldierDestinations > 0)
 		{
@@ -546,6 +583,10 @@ void FRTSOrderExecutor::Run(FRTSOrderReceipt& Result)
 	{
 		Reservation.Revert();
 	}
-	FRTSPlacementValidator::Finish(Command, Result);
+	// Merge and Gift follow ordinary queue receipts even though their ordinals follow placement.
+	if (not PDMergeOrders::IsWireOrder(Order.Kind))
+	{
+		FRTSPlacementValidator::Finish(Command, Result);
+	}
 	FRTSPlayerCommandRouter::LogResolved(&World, Command, Effect);
 }

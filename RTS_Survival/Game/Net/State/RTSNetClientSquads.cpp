@@ -159,6 +159,33 @@ bool FRTSNetClientSquads::ReadRosterMessage(const uint8* Bytes, const int32 NumB
 	return true;
 }
 
+uint32 FRTSNetClientSquads::GetMergeAnchorGeneration() const
+{
+	if (M_RosterGeneration == 0 || M_RosterResync.bWantsRoster)
+	{
+		return 0;
+	}
+	// A fresh channel counts its reliable roster messages from one. A repair or return reset supplies the host's count.
+	constexpr uint32 FirstReliableGeneration = 1;
+	return FMath::Max(FirstReliableGeneration, M_Roster.GetLastResetGeneration());
+}
+
+uint32 FRTSNetClientSquads::GetMergeSlotGeneration(const FRTSNetSquadSlotId Slot) const
+{
+	const uint32 Anchor = GetMergeAnchorGeneration();
+	if (not Slot.GetIsValid() || Anchor == 0)
+	{
+		return 0;
+	}
+	const int32 Index = M_Table.FindIndex(Slot);
+	if (Index == INDEX_NONE)
+	{
+		return 0;
+	}
+	const FRTSNetClientSoldier& Soldier = M_Table.GetSoldier(Index);
+	return not Soldier.bIsHidden && Soldier.SinceGeneration >= Anchor ? Soldier.SinceGeneration : 0;
+}
+
 void FRTSNetClientSquads::DiscardUnusedResetPoses(const FRTSNetRosterChange& Change)
 {
 	if (Change.Kind != FRTSNetRosterChange::EKind::SquadAdded)

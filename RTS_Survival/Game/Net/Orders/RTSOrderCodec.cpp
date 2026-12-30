@@ -1,6 +1,7 @@
 #include "RTSOrderCodec.h"
 #include "../Garrison/RTSGarrison.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Net/PDMergeNet.h"
 
 namespace RTSOrderShape
 {
@@ -19,14 +20,14 @@ namespace RTSOrderShape
 		A::IdAimAbility, A::IdAttachedWeapon, A::IdRotateTowards, A::IdAttack, A::IdRepair, A::IdHeal,
 		A::IdHarvestResource, A::IdScavenge, A::IdPickupItem, A::IdCapture, A::IdEnterCargo,
 		A::IdManAbandonedTeamWeapon, A::IdTowActor, A::IdReturnCargo, A::IdReturnToBase, A::IdFieldConstruction,
-		A::IdCreateBuilding
+		A::IdCreateBuilding, A::IdPDMerge, A::IdPDGift
 	};
 	constexpr uint16 Movement = ResetQueue | AttackMove | ForceFinalRotation;
 	constexpr uint16 Masks[] =
 	{
 		Movement, Movement, ResetQueue, 0, 0, 0, Enable, 0, 0, Enable, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, AbilityLine
 	};
-	static_assert(UE_ARRAY_COUNT(Abilities) == int32(K::CreateBuildingAtLocation) + 1);
+	static_assert(UE_ARRAY_COUNT(Abilities) == int32(K::PDGift) + 1);
 	static_assert(UE_ARRAY_COUNT(Masks) == int32(T::ExecuteGlobalAbility) + 1);
 	constexpr int32 Turn = 65536;
 	constexpr double Degrees = 360.;
@@ -74,8 +75,12 @@ namespace RTSOrderShape
 
 	bool Valid(const FRTSOrderIntent& Order)
 	{
+		if (Order.Kind == K::PDMerge || Order.Kind == K::PDGift)
+		{
+			return PDMerge::Net::ValidateIntent(Order);
+		}
 		const T Type = Order.Type;
-		if (Type > T::ExecuteGlobalAbility || Order.Kind > K::CreateBuildingAtLocation
+		if (Type > T::ExecuteGlobalAbility || Order.Kind > K::CreateBuildingAtLocation || Order.PDMergeOffer
 			|| (Type == T::UnitOrder) != (Order.Kind != K::None)
 			|| (Order.Flags & ~FRTSOrderCodec::AllowedFlags(Type)) || not ValidFields(Order))
 		{
@@ -171,7 +176,7 @@ FRTSOrderAddress FRTSOrderAddress::Read(FRTSStartWire& Wire)
 
 EAbilityID FRTSOrderCodec::Ability(const ERTSUnitOrderKind Kind)
 {
-	return Kind <= ERTSUnitOrderKind::CreateBuildingAtLocation ? RTSOrderShape::Abilities[uint8(Kind)] : EAbilityID::IdNoAbility;
+	return Kind <= ERTSUnitOrderKind::PDGift ? RTSOrderShape::Abilities[uint8(Kind)] : EAbilityID::IdNoAbility;
 }
 
 uint16 FRTSOrderCodec::AllowedFlags(const ERTSPlayerCommandType Type)
@@ -183,14 +188,15 @@ bool FRTSOrderCodec::HasPoint(const FRTSOrderIntent& Order)
 {
 	using namespace RTSOrderShape;
 	return Order.Type <= T::MoveSquadsPlanned || (Order.Kind >= K::RetreatToLocation && Order.Kind <= K::RotateTowards)
-		|| Order.Kind >= K::FieldConstruction || Order.Type == T::SetRallyPoint || Order.Type == T::TrainerQueueFieldDefense
+		|| Order.Kind == K::FieldConstruction || Order.Kind == K::CreateBuildingAtLocation
+		|| Order.Kind == K::PDGift || Order.Type == T::SetRallyPoint || Order.Type == T::TrainerQueueFieldDefense
 		|| Order.Type == T::SetTrenchModification || Order.Type == T::StartBxpConstruction || Order.Type == T::ExecuteGlobalAbility;
 }
 
 bool FRTSOrderCodec::ActorTarget(const ERTSUnitOrderKind Kind)
 {
 	using K = ERTSUnitOrderKind;
-	return Kind >= K::AttackActor && Kind <= K::ChangeHomeAirfield;
+	return (Kind >= K::AttackActor && Kind <= K::ChangeHomeAirfield) || Kind == K::PDMerge;
 }
 
 bool FRTSOrderCodec::HasSubtype(const ERTSUnitOrderKind Kind)
@@ -198,7 +204,8 @@ bool FRTSOrderCodec::HasSubtype(const ERTSUnitOrderKind Kind)
 	using K = ERTSUnitOrderKind;
 	return (Kind >= K::CancelThrowingGrenade && Kind <= K::DisableModeAbility)
 		|| (Kind >= K::ThrowGrenade && Kind <= K::FireAttachedWeaponAbility)
-		|| Kind == K::CrewRepair || Kind == K::ResearchTechnology || Kind == K::TowActor || Kind == K::FieldConstruction;
+		|| Kind == K::CrewRepair || Kind == K::ResearchTechnology || Kind == K::TowActor || Kind == K::FieldConstruction
+		|| Kind == K::PDGift;
 }
 
 bool FRTSOrderCodec::Encode(const FRTSOrderIntent& Order, TArray<uint8>& Bytes)
@@ -242,6 +249,15 @@ bool FRTSOrderCodec::Encode(const FRTSOrderIntent& Order, TArray<uint8>& Bytes)
 			return false;
 		}
 	}
+	if (Order.Kind == K::PDMerge)
+	{
+		TArray<uint8> OfferBytes;
+		if (not PDMerge::Net::WriteOffer(*Order.PDMergeOffer, OfferBytes))
+		{
+			return false;
+		}
+		Wire.Data.Append(OfferBytes);
+	}
 	Bytes = MoveTemp(Wire.Data);
 	return true;
 }
@@ -266,7 +282,7 @@ bool FRTSOrderCodec::Decode(const TArray<uint8>& Bytes, FRTSOrderIntent& Intent)
 	Order.Revision = Wire.Number();
 	const int32 Sources = int32(Wire.Read(2));
 	const int32 Anchors = int32(Wire.Read(2));
-	if (not Wire.bValid || Sources > RTSOrders::MaxSources || Anchors > RTSOrders::MaxAnchors
+	if (not Wire.bValid || Order.Kind > K::PDGift || Sources > RTSOrders::MaxSources || Anchors > RTSOrders::MaxAnchors
 		|| Declared != Ability(Order.Kind) || Sources * AddressBytes + Anchors * PointBytes > Bytes.Num() - Wire.Cursor)
 	{
 		return false;
@@ -287,6 +303,23 @@ bool FRTSOrderCodec::Decode(const TArray<uint8>& Bytes, FRTSOrderIntent& Intent)
 	for (int32 Index = 0; Index < Anchors; ++Index)
 	{
 		Order.Anchors.Add(ReadPoint(Wire));
+	}
+	if (Order.Kind == K::PDMerge)
+	{
+		const int32 Remaining = Bytes.Num() - Wire.Cursor;
+		if (not Wire.bValid || Remaining < PDMerge::Net::OfferHeaderBytes + PDMerge::Net::MemberBytes
+			|| Remaining > PDMerge::Net::MaxOfferBytes)
+		{
+			return false;
+		}
+		auto Offer = MakeShared<FRTSPDMergeOrderOffer>();
+		const TArray<uint8> OfferBytes(Bytes.GetData() + Wire.Cursor, Remaining);
+		if (not PDMerge::Net::ReadOffer(OfferBytes, *Offer))
+		{
+			return false;
+		}
+		Order.PDMergeOffer = MoveTemp(Offer);
+		Wire.Cursor += Remaining;
 	}
 	if (not Wire.Complete() || not Valid(Order))
 	{

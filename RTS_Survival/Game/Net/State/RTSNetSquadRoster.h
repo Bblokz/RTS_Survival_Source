@@ -180,7 +180,13 @@ class FRTSNetHostRoster
 {
 public:
 	/** @return The id of the squad for this client; zero when none is free. */
-	uint32 AddSquad(const FRTSNetRosterSquadKey& Key, uint8 OwningPlayer, double NowSeconds);
+	uint32 AddSquad(const FRTSNetRosterSquadKey& Key, uint8 OwningPlayer, double NowSeconds,
+	                bool bTrackMergeSlots = false);
+	/** @return The reliable roster generation that last revealed this Merge slot, or zero when absent. */
+	uint32 GetMergeSlotGeneration(FRTSNetSquadSlotId Slot) const;
+	uint32 GetMergeSquadGeneration(uint32 SquadId) const;
+	/** @return The first sent Merge row's generation or the latest real reset, zero while a reset is owed. */
+	uint32 GetLastMergeResetGeneration() const { return bM_OwesReset ? 0 : M_MergeAnchorGeneration; }
 	void RemoveSquad(uint32 SquadId, double NowSeconds);
 
 	/**
@@ -256,6 +262,14 @@ private:
 			|| Squad.SentHiddenMask != Squad.HiddenMask;
 	}
 
+	struct FMergeSlots
+	{
+		uint32 SquadGeneration = 0;
+		uint32 Generation[FRTSNetSquadSlotId::MaxSlots] = {};
+	};
+	// Allocated only for opted-in squads; sent generations come from the existing reliable stream.
+	TMap<uint32, FMergeSlots> M_MergeSlots;
+	uint32 M_MergeAnchorGeneration = 0;
 	TMap<uint32, FSquad> M_Squads;
 	TArray<FString> M_ClassPaths;
 	TMap<FString, int32> M_IndexOfClassPath;

@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Core/PDMergeActors.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "Components/SplineComponent.h"
@@ -1515,6 +1516,10 @@ void UEnemyStrategicAIComponent::TrainingSpawnBatchTimerTick(const int32 BatchID
 				return;
 			}
 
+			if (IsValid(SpawnedActor) && PDMerge::Core::IsSupportedClass(*SpawnedActor))
+			{
+				PDMerge::Core::MarkPermanentSpawn(*SpawnedActor);
+			}
 			WeakThis->OnBlackboardUnitSpawned(SpawnedTrainingOption, SpawnedActor, ID, TrainingLocation);
 		}, FRotator::ZeroRotator, OwningPlayerOverride);
 

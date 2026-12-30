@@ -163,6 +163,11 @@ public:
 	const FRTSNetClientSoldierTable& GetTable() const { return M_Table; }
 	const FRTSNetClientRoster& GetRoster() const { return M_Roster; }
 	uint32 GetRosterGeneration() const { return M_RosterGeneration; }
+	/** @return The shown generation on the host-anchored reliable stream, or zero before binding or during repair. */
+	uint32 GetMergeSlotGeneration(FRTSNetSquadSlotId Slot) const;
+	/** @return The reliable stream's generation lower bound, or zero before receipt or while repair is pending. */
+	uint32 GetMergeAnchorGeneration() const;
+	bool HasMergeRosterAnchor() const { return GetMergeAnchorGeneration() != 0; }
 	const FRTSNetHeldSoldierBatches& GetHeldBatches() const { return M_HeldBatches; }
 	/** @return The client's copy of the squad as far as it was found; null otherwise. */
 	ASquadController* FindSquadActor(uint32 SquadId) const;

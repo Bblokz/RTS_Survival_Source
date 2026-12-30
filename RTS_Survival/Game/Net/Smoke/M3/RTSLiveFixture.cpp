@@ -1,6 +1,7 @@
 #include "RTSLiveFixture.h"
 
 #if RTS_WITH_MAP_TESTS
+#include "RTS_Survival/Units/PurpleDeath/Merge/Tests/PDMergePair.h"
 #include "../RTSNetSmokeDriveSite.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentDestructibleActor.h"
 #include "../../Start/RTSMatchStart.h"
@@ -360,7 +361,7 @@ void FRTSLiveFixture::Return(FRTSMatchStart& Start, UWorld& World)
 	auto& Session = *Start.Resume;
 	auto* Tank = M_Tank.Get();
 	if (Start.bHost && not bM_KillReady && World.GetTimeSeconds() >= RTSLive::DropAt && Tank
-		&& Start.Owner->Remote.Phase == EOwnerPhase::Interactive)
+		&& Start.Owner->Remote.Phase == EOwnerPhase::Interactive && UPDMergePair::AllowsSmokeDrop(World))
 	{
 		bM_KillReady = true;
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE kill at=%lld tick=%u"), RTSStart::Now(), Start.SimulationTick());

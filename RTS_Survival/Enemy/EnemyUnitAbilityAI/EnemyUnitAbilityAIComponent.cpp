@@ -24,6 +24,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/RifleGrenadeVolley/RifleGrenadeVolleyAimAbilityComponent.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/AI/PDMergePlanner.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -140,6 +141,11 @@ void UEnemyUnitAbilityAIComponent::EvaluationTick()
 		EvaluateUnit(M_Roster[M_NextRosterIndex], *Settings, Difficulty, NowSeconds);
 		++M_NextRosterIndex;
 	}
+	if (const auto Planner = M_PDMergePlanner; Planner && GetIsValidEnemyController())
+	{
+		Planner->Tick(*M_EnemyController.Get(), M_DirectControlRetreatUnits, NowSeconds,
+		              Settings->UnitsEvaluatedPerTick, bSquadsAllowed, bTanksAllowed);
+	}
 }
 
 bool UEnemyUnitAbilityAIComponent::TryGetMissionDifficulty(ERTSGameDifficulty& OutDifficulty)
@@ -214,13 +220,14 @@ void UEnemyUnitAbilityAIComponent::RefreshRoster()
 	}
 	// Command cards fill in after the units spawn, so units are re-checked on every refresh instead of once.
 	TArray<FEnemyAbilityAIUnit> NewRoster;
+	TArray<TWeakObjectPtr<AActor>> MergeCandidates;
 	for (TActorIterator<ASquadController> SquadIterator(World); SquadIterator; ++SquadIterator)
 	{
-		AddEnemyUnitToRoster(*SquadIterator, true, NewRoster);
+		AddEnemyUnitToRoster(*SquadIterator, true, NewRoster, MergeCandidates);
 	}
 	for (TActorIterator<ATankMaster> TankIterator(World); TankIterator; ++TankIterator)
 	{
-		AddEnemyUnitToRoster(*TankIterator, false, NewRoster);
+		AddEnemyUnitToRoster(*TankIterator, false, NewRoster, MergeCandidates);
 	}
 	// Keep the per-unit spacing of units that were already known.
 	for (FEnemyAbilityAIUnit& NewUnit : NewRoster)
@@ -236,10 +243,19 @@ void UEnemyUnitAbilityAIComponent::RefreshRoster()
 		}
 	}
 	M_Roster = MoveTemp(NewRoster);
+	if (not M_PDMergePlanner && not MergeCandidates.IsEmpty())
+	{
+		M_PDMergePlanner = MakeShared<PDMerge::AI::FPlanner>();
+	}
+	if (M_PDMergePlanner)
+	{
+		M_PDMergePlanner->SetCandidates(MoveTemp(MergeCandidates));
+	}
 }
 
 void UEnemyUnitAbilityAIComponent::AddEnemyUnitToRoster(AActor* UnitActor, const bool bIsSquad,
-                                                        TArray<FEnemyAbilityAIUnit>& InOutNewRoster) const
+                                                        TArray<FEnemyAbilityAIUnit>& InOutNewRoster,
+                                                        TArray<TWeakObjectPtr<AActor>>& InOutMergeCandidates) const
 {
 	if (not RTSFunctionLibrary::RTSIsValid(UnitActor))
 	{
@@ -250,6 +266,10 @@ void UEnemyUnitAbilityAIComponent::AddEnemyUnitToRoster(AActor* UnitActor, const
 	if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() != GetControlledPlayer())
 	{
 		return;
+	}
+	if (PDMerge::AI::IsCandidate(*RTSComponent, bIsSquad))
+	{
+		InOutMergeCandidates.Add(UnitActor);
 	}
 	ICommands* Commands = Cast<ICommands>(UnitActor);
 	if (not GetHasUsableAbilityOnCard(Commands))

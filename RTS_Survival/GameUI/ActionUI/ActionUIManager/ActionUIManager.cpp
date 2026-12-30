@@ -1,4 +1,5 @@
 ﻿#include "ActionUIManager.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/UI/PDMergePanel.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "UObject/Object.h"
@@ -215,6 +216,14 @@ void UActionUIManager::OnHoverActionUIItem(
 		return;
 	}
 
+	if (PDMergeUI::IsPanelAbility(HoveredAbility) && GetIsValidActionUIDescriptionWidget())
+	{
+		M_ActionUIDescriptionWidget->RefreshPDMergeDescription(HoveredAbility, HoveredAbilitySubtype);
+	}
+	if (HoveredAbility == EAbilityID::IdPDAbility && GetIsValidActionUIDescriptionWidget())
+	{
+		M_ActionUIDescriptionWidget->RefreshPDAbilityDescription(HoveredAbilitySubtype);
+	}
 	SetActionUIDescriptionCostsForAbility(HoveredAbility, HoveredAbilitySubtype);
 }
 

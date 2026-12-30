@@ -11,7 +11,8 @@ bool FEnemyOrderQueueHelpers::GetIsExecutingQueuedTargetAbility(ICommands* Unit)
 		return false;
 	}
 	const EAbilityID ActiveCommand = Unit->GetActiveCommandID();
-	return ActiveCommand == EAbilityID::IdThrowGrenade || ActiveCommand == EAbilityID::IdAimAbility;
+	return ActiveCommand == EAbilityID::IdThrowGrenade || ActiveCommand == EAbilityID::IdAimAbility
+		|| ActiveCommand == EAbilityID::IdPDMerge;
 }
 
 void FEnemyOrderQueueHelpers::PrepareOrderBehindRunningAbility(ICommands* Unit, bool& bInOutResetQueue)

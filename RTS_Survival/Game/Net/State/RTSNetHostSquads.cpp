@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetHostSquads.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Core/PDMergeActors.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Net/PDMergeIntegration.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/PDMerge.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetStateSender.h"
 
 #include "Engine/NetConnection.h"
@@ -201,7 +204,7 @@ void FRTSNetHostSquads::SetUpPendingActors()
 
 void FRTSNetHostSquads::TryNameSquad(UNetConnection& Connection, FSquadRow& Row, const double HostNowSeconds)
 {
-	const ASquadController* const Squad = Row.Squad.Get();
+	ASquadController* const Squad = Row.Squad.Get();
 	if (Squad == nullptr || not Squad->IsActorInitialized())
 	{
 		return;
@@ -225,7 +228,12 @@ void FRTSNetHostSquads::TryNameSquad(UNetConnection& Connection, FSquadRow& Row,
 		Key.NetId = NetId.Value;
 		Row.ControllerNetId = Key.NetId;
 	}
-	Row.SquadId = M_Roster.AddSquad(Key, RTSNetHostSquadsPrivate::GetOwningPlayerOfSquad(*Squad), HostNowSeconds);
+	const bool bTrackMerge = PDMerge::Core::Pick(*Squad) == PDMerge::Crawler;
+	Row.SquadId = M_Roster.AddSquad(Key, RTSNetHostSquadsPrivate::GetOwningPlayerOfSquad(*Squad), HostNowSeconds, bTrackMerge);
+	if (Row.SquadId && bTrackMerge)
+	{
+		PDMerge::Net::SourceChanged(*Squad);
+	}
 }
 
 void FRTSNetHostSquads::TakeOutOfSender(const FSquadRow& Row, FMember& Member, FRTSNetMoveSender& SoldierSender)

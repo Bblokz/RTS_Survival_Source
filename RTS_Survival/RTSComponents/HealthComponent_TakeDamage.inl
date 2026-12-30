@@ -38,6 +38,10 @@ bool UHealthComponent::TakeDamage(float& InOutDamage, const ERTSDamageType Damag
 
 	CurrentHealth = FMath::Clamp(PreviousHealth - AppliedDamage, 0.f, MaxHealth);
 	InOutDamage = AppliedDamage;
+	if (M_OnHealthLost.IsBound() && CurrentHealth < PreviousHealth)
+	{
+		M_OnHealthLost.Broadcast();
+	}
 
 #if RTS_WITH_MAP_TESTS
 	if (CurrentHealth < PreviousHealth && GetWorld() && GetWorld()->GetNetMode() == NM_Client)

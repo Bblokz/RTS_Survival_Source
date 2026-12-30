@@ -2,6 +2,8 @@
 
 
 #include "W_ItemActionUI.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/UI/PDMergePanel.h"
 #include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
 
 #include "Components/Button.h"
@@ -30,8 +32,28 @@ namespace ItemActionUICooldownFill
 void UW_ItemActionUI::UpdateItemActionUI(const EAbilityID NewAbility, const int32 CustomType, const int32 CoolDownRemaining, const int32 CooldownTotalDuration)
 {
 	const bool bIsSameAbility = M_Ability == NewAbility && M_CustomType == CustomType;
+	const bool bWasMergeAbility = PDMergeUI::IsPanelAbility(M_Ability);
 	M_Ability = NewAbility;
 	M_CustomType = CustomType;
+	if (PDMergeUI::IsPanelAbility(NewAbility))
+	{
+		StopCooldownFill();
+		const ACPPController* Controller = M_PlayerController.Get();
+		const AActor* Primary = Controller ? Controller->GetPrimarySelectedUnit() : nullptr;
+		if (GetIsValidActionItemImage())
+		{
+			M_ActionItemImage->SetBrushFromTexture(PDMergeUI::CardIconForPrimary(NewAbility, Primary));
+			M_ActionItemImage->SetColorAndOpacity(FLinearColor::White);
+			HideActionImageWithoutIcon();
+		}
+		return;
+	}
+	if (bWasMergeAbility && GetIsValidActionItemImage())
+	{
+		M_ActionItemImage->SetColorAndOpacity(FLinearColor::White);
+		M_ActionItemImage->SetBrushFromTexture(nullptr);
+		StopCooldownFill();
+	}
 	OnUpdateActionUI(NewAbility, CustomType, CoolDownRemaining, CooldownTotalDuration);
 	// Abilities without an icon (IdNoAbility) leave a texture-less brush that Slate draws as a solid white quad.
 	HideActionImageWithoutIcon();
@@ -41,6 +63,22 @@ void UW_ItemActionUI::UpdateItemActionUI(const EAbilityID NewAbility, const int3
 void UW_ItemActionUI::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (M_Ability == EAbilityID::IdPDGift)
+	{
+		const ACPPController* Controller = M_PlayerController.Get();
+		const AActor* Primary = Controller ? Controller->GetPrimarySelectedUnit() : nullptr;
+		const UWorld* World = GetWorld();
+		const double Now = World ? World->GetTimeSeconds() : 0.;
+		UImage* Image = GetIsValidActionItemImage() ? M_ActionItemImage : nullptr;
+		SetGlassPaneCooldownRemaining(PDMergeUI::UpdateGiftImage(Image, Primary, M_CustomType, Now));
+		UW_ActionUIDescription* Description = M_ActionUIDescription.Get();
+		if (World && not World->IsPaused() && IsHovered() && IsValid(Description) && Description->IsVisible()
+			&& PDMergeUI::IsGiftDescriptionSampleDue(Now, InDeltaTime))
+		{
+			Description->RefreshPDMergeDescription(M_Ability, M_CustomType);
+		}
+		return;
+	}
 	if (not M_CooldownFill.bIsCoolingDown)
 	{
 		return;

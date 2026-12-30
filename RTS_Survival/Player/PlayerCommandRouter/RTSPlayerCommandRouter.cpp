@@ -21,6 +21,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Orders/PDMergeOrder.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
@@ -172,6 +173,8 @@ namespace RTSPlayerCommandRouterPrivate
 		RTS_UNIT_ORDER_KIND_NAME(ChangeHomeAirfield);
 		RTS_UNIT_ORDER_KIND_NAME(FieldConstruction);
 		RTS_UNIT_ORDER_KIND_NAME(CreateBuildingAtLocation);
+		RTS_UNIT_ORDER_KIND_NAME(PDMerge);
+		RTS_UNIT_ORDER_KIND_NAME(PDGift);
 		}
 #undef RTS_UNIT_ORDER_KIND_NAME
 		return TEXT("Unknown");
@@ -474,6 +477,9 @@ namespace RTSPlayerCommandRouterPrivate
 		AActor* Target = Command.Target.ResolveEvenIfDestroyed();
 		switch (Command.UnitOrderKind)
 		{
+		case ERTSUnitOrderKind::PDMerge:
+			OutUnitResult = PDMergeOrders::IssueMergeOrder(Unit, Command, Target);
+			return true;
 		case ERTSUnitOrderKind::AttackActor:
 			OutUnitResult = Unit.AttackActor(Target, bSetUnitToIdle);
 			return true;
@@ -589,6 +595,10 @@ namespace RTSPlayerCommandRouterPrivate
 		const FRTSPlayerCommandUnit& CommandUnit)
 	{
 		ECommandQueueError UnitResult = ECommandQueueError::CommandDataInvalid;
+		if (Command.UnitOrderKind == ERTSUnitOrderKind::PDGift)
+		{
+			return PDMergeOrders::IssueGiftOrder(Unit, Command);
+		}
 		if (TryIssueDirectUnitOrder(Unit, Command, UnitResult)
 			|| TryIssueDirectSubtypeUnitOrder(Unit, Command, UnitResult)
 			|| TryIssueLocationUnitOrder(Unit, Command, CommandUnit, UnitResult)

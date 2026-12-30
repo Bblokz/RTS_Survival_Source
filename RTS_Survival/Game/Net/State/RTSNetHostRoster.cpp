@@ -23,7 +23,8 @@ int32 FRTSNetHostRoster::FindOrAddClass(const FString& ClassPath)
 	return ClassIndex;
 }
 
-uint32 FRTSNetHostRoster::AddSquad(const FRTSNetRosterSquadKey& Key, const uint8 OwningPlayer, const double NowSeconds)
+uint32 FRTSNetHostRoster::AddSquad(const FRTSNetRosterSquadKey& Key, const uint8 OwningPlayer, const double NowSeconds,
+                                     const bool bTrackMergeSlots)
 {
 	const bool bIsKeyUsable = Key.bIsMapName
 		                          ? not Key.MapName.IsEmpty()
@@ -63,6 +64,10 @@ uint32 FRTSNetHostRoster::AddSquad(const FRTSNetRosterSquadKey& Key, const uint8
 	FSquad& Squad = M_Squads.Add(SquadId);
 	Squad.Key = Key;
 	Squad.OwningPlayer = OwningPlayer;
+	if (bTrackMergeSlots)
+	{
+		M_MergeSlots.Add(SquadId);
+	}
 	return SquadId;
 }
 
@@ -79,6 +84,10 @@ void FRTSNetHostRoster::RemoveSquad(const uint32 SquadId, const double NowSecond
 	Freed.bIsRemovalSent = not Squad->bIsIdentitySent;
 	Freed.RemovalSentAtSeconds = NowSeconds;
 	M_Squads.Remove(SquadId);
+	if (not M_MergeSlots.IsEmpty())
+	{
+		M_MergeSlots.Remove(SquadId);
+	}
 }
 
 bool FRTSNetHostRoster::TryAddSoldier(const uint32 SquadId, const FString& ClassPath, const double NowSeconds,
@@ -149,6 +158,20 @@ void FRTSNetHostRoster::RequestFullResend()
 		Freed.bIsRemovalSent = true;
 	}
 	++M_Stats.FullResends;
+}
+
+uint32 FRTSNetHostRoster::GetMergeSlotGeneration(const FRTSNetSquadSlotId Slot) const
+{
+	const FMergeSlots* Generations = M_MergeSlots.Find(Slot.SquadId);
+	return Generations && Slot.GetIsValid() && GetIsSlotSentShown(Slot.SquadId, Slot.Slot)
+		? Generations->Generation[Slot.Slot] : 0;
+}
+
+uint32 FRTSNetHostRoster::GetMergeSquadGeneration(const uint32 SquadId) const
+{
+	const auto* Generations = M_MergeSlots.Find(SquadId);
+	const uint32 Anchor = GetLastMergeResetGeneration();
+	return Generations && Anchor != 0 && Generations->SquadGeneration >= Anchor ? Generations->SquadGeneration : 0;
 }
 
 bool FRTSNetHostRoster::GetIsSlotSentShown(const uint32 SquadId, const uint8 Slot) const
@@ -235,6 +258,7 @@ bool FRTSNetHostRoster::AppendOwedResetAndClasses(TArray<uint8>& InOutMessage, c
 			return false;
 		}
 		bM_OwesReset = false;
+		M_MergeAnchorGeneration = M_Generation + 1;
 		++M_Stats.ResetRecords;
 		++InOutNumRecords;
 	}
@@ -304,6 +328,22 @@ bool FRTSNetHostRoster::AppendOwedSquads(TArray<uint8>& InOutMessage, const int3
 		if (not FRTSNetRosterWire::TryAppendSquad(InOutMessage, State, MaxBytes))
 		{
 			return false;
+		}
+		FMergeSlots* MergeSlots = M_MergeSlots.IsEmpty() ? nullptr : M_MergeSlots.Find(State.SquadId);
+		if (MergeSlots)
+		{
+			MergeSlots->SquadGeneration = M_Generation + 1;
+			if (M_MergeAnchorGeneration == 0)
+			{
+				M_MergeAnchorGeneration = MergeSlots->SquadGeneration;
+			}
+			uint32 NewlyShown = (State.LiveMask & ~State.HiddenMask) & ~(Squad.SentMask & ~Squad.SentHiddenMask);
+			while (NewlyShown != 0)
+			{
+				const uint32 Slot = FMath::CountTrailingZeros(NewlyShown);
+				MergeSlots->Generation[Slot] = M_Generation + 1;
+				NewlyShown &= NewlyShown - 1;
+			}
 		}
 		Squad.SentMask = State.LiveMask;
 		Squad.SentHiddenMask = State.HiddenMask;
