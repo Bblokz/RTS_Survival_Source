@@ -31,9 +31,10 @@ def load(path):
 
 
 def set_metal(mesh, metal):
-    # Team-painted parts wear an instance of the metal (ue_team_color_cranes.py): keep it.
+    # Team-painted parts wear an instance of the metal or of the camo (ue_team_color_cranes.py,
+    # ue_panther_camo_cranes.py): keep it.
     current = mesh.static_materials[0].material_interface
-    if current is not None and current != metal and current.get_base_material() == metal:
+    if current is not None and current != metal and current.get_base_material().get_name() in (metal.get_name(), 'M_Crane_PantherCamo'):
         log('%s keeps %s' % (mesh.get_name(), current.get_name()))
         return
     for slot in range(len(mesh.static_materials)):

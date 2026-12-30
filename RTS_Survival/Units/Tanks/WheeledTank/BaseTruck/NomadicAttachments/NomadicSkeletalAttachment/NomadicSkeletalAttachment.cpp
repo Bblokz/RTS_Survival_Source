@@ -24,6 +24,25 @@ ANomadicAttachmentSkeletal::ANomadicAttachmentSkeletal()
 	bM_UseStaticRotation = false;
 }
 
+void ANomadicAttachmentSkeletal::BeginPlay()
+{
+	Super::BeginPlay();
+	StopPartsFromPushingUnits();
+}
+
+void ANomadicAttachmentSkeletal::StopPartsFromPushingUnits() const
+{
+	TInlineComponentArray<UPrimitiveComponent*> Parts(this);
+	for (UPrimitiveComponent* const Part : Parts)
+	{
+		if (not IsValid(Part) || Part->GetCollisionEnabled() != ECollisionEnabled::QueryAndPhysics)
+		{
+			continue;
+		}
+		Part->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
+}
+
 void ANomadicAttachmentSkeletal::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	StopSkeletalNomadic();

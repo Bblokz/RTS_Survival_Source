@@ -191,17 +191,28 @@ owner picked mock-up D on 2026-12-21).
   `Saved/WallTeamColor/ingame_walls.jpg`. The wired gate did not show in the portrait capture (Default too), so its
   stripe is not seen yet; the hole material was not seen damaged.
 
-### Unload cranes (2026-12-22)
+### Unload cranes (2026-12-22, camo 2026-12-30)
 
 The refinery cranes, the HQ rail crane and the metal depot elevator wear worn team paint on a few solid pieces; the rest
 stays the bare tank metal.
 
 | Station | Painted |
 |---|---|
-| Refinery, knuckle crane | machinery cabinet, boom tip, grab head |
-| Refinery, luffing crane | counterweight, mast head, two jib sleeves, grab head |
+| Refinery, knuckle crane | bands on the turret and the outer boom, grab head |
+| Refinery, luffing crane | bands on the pedestal, house and jib, mast head, grab head |
 | HQ | cross beams over the rail, trolley boxes, grab heads |
-| Metal depot | hood over the elevator head, band round the hopper's outer end |
+| Metal depot | bands on the hood, the hopper and the masts |
+
+Refinery cranes and depot elevator: the armoured parts wear Panther II camo, with the bands on top (owner's pick 2026-12-30,
+option 3 in `Saved/Concepts/CranePantherCamo/`). The HQ crane keeps its bare metal.
+
+- Camo material: `M_Crane_PantherCamo` samples `PantherII_Sheet_DesertCamo` inside up to five mesh-space boxes (`PC_Box1..5`),
+  bands inside up to three (`TC_Box1..3`); `PC_Hole1..2` stay bare metal. No team colour = the bands go, the camo stays.
+- Not touched: lattice boom, tie, rams, jaws, buckets, pulleys and the resources (ingots, crystals, metal in the bins).
+- To move camo or bands: edit `PARTS` in `Source/Tools/UnloadStation/ue_panther_camo_cranes.py`, run it, then run
+  `ue_crane_camo_streaming.py` (needs a GPU). Without that second step the game loads the camo textures too small (blurry).
+
+The HQ crane and the shared grab heads:
 
 - Material: `M_RefineryCrane_TankMetal` has a paint layer (custom primitive data 4-7) that is off by default
   (`TC_CranePaint` 0). `MI_CraneTeam_<Part>` switches it on inside two boxes in mesh space (`TC_BoxAMin/Max`,

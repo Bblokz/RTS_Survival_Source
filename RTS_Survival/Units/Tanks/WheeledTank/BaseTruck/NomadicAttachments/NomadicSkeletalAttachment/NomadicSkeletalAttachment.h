@@ -3,6 +3,7 @@
 
 #include "AttachmentAnimationState.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicAttachments/NomadicAttachment.h"
+#include "Animation/AnimInstance.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
@@ -143,6 +144,7 @@ public:
 	ANomadicAttachmentSkeletal();
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -177,6 +179,12 @@ public:
 	void EnableMontageAndAO_FlushIfHoldingAOOnly();
 
 private:
+	/**
+	 * @brief The animation snaps back when a unit is finished, straight through the exit. As a solid body it hits the new unit with
+	 * the speed of that jump and throws it off the map. Shots and traces still find the parts.
+	 */
+	void StopPartsFromPushingUnits() const;
+
 	// ===== Validation / helpers (rule 0.5: centralize validity + logging) =====
 	bool GetIsValidSkeletalMesh() const;
 	bool GetIsValidNomadicAnimInstance() const;

@@ -1,4 +1,4 @@
-# Team colour on the unload cranes (refinery, HQ, metal depot): worn paint on a few solid pieces, bare tank metal elsewhere.
+# Team colour on the HQ unload crane and the shared grab heads: worn paint on a few solid pieces, bare tank metal elsewhere.
 # - M_RefineryCrane_TankMetal gets a paint layer in the owner's colour (custom primitive data 4-7, written by
 #   AResourceUnloadStation through FRTS_TeamColor). TC_CranePaint 0 (default) or no colour picked = the unchanged metal.
 #   The paint covers two boxes in mesh space (TC_BoxAMin/Max, TC_BoxBMin/Max) and is worn off on the metal's scuffs.
@@ -13,24 +13,16 @@ import unreal
 BASE = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/'
 REFINERY = BASE + 'GerEco/OpelBlitz_Ref/UnloadCrane/'
 HQ = BASE + 'SKDFZ-7/UnloadCrane/'
-DEPOT = BASE + 'GerEco/Opel_MetalVault/UnloadElevator/'
 METAL = REFINERY + 'M_RefineryCrane_TankMetal'
 ALL = ((-9999, -9999, -9999), (9999, 9999, 9999))
 OFF = ((0, 0, 0), (0, 0, 0))
 # Part -> (meshes, box A, box B). Boxes are (min, max) in mesh centimetres.
 PARTS = {
     'GrabHead': ([REFINERY + 'SM_RefUnload_GrabHead', HQ + 'SM_HQUnload_GrabHead'], ALL, OFF),
-    # Knuckle crane: machinery cabinet; sleeve at the boom tip.
-    'Turret': ([REFINERY + 'SM_RefUnload_Turret'], ((-59, -38, 11), (59, 38, 45)), OFF),
-    'Boom2': ([REFINERY + 'SM_RefUnload_Boom2'], ((284, -20, -22), (323, 20, 14)), OFF),
-    # Luffing crane: counterweight and mast head; jib sleeves.
-    'LuffHouse': ([REFINERY + 'SM_RefTwin_LuffHouse'], ((-207, -58, 22), (-140.5, 58, 118)), ((-85, -19, 415), (-55, 19, 445))),
-    'LuffJib': ([REFINERY + 'SM_RefTwin_LuffJib'], ((352, -20, -26), (392, 20, 18)), ((-19, -22, -22), (19, 22, 22))),
+    # The refinery cranes and the metal depot elevator: ue_panther_camo_cranes.py (since 2026-12-30).
     # HQ: the gantry cross beams over the rail; the trolley's box.
     'HQRail': ([HQ + 'SM_HQUnload_Rail'], ((-500, -420, 626), (960, 290, 660)), OFF),
     'HQTrolley': ([HQ + 'SM_HQUnload_TrolleyBody'], ((-39, -19, -47), (39, 19, -21.5)), OFF),
-    # Metal depot: the hood over the elevator head; a band round the hopper's outer end (not over the belt).
-    'DepotFrame': ([DEPOT + 'SM_DepotElevator_Frame'], ((-76, -122, 409), (32, 23, 487)), ((-92, -454, 104), (48, -392, 147))),
 }
 PAINT_ROUGHNESS = 0.55
 MASK_HLSL = """[branch] if (TeamWeight <= 0.0 || Enabled <= 0.0) { return 0.0; }
