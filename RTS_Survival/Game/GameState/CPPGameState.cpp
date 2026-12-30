@@ -36,6 +36,7 @@
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchThree/VariantBatchThreeWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/ShieldRail/ShieldRailWeaponData.h"
 #include "RTS_Survival/Units/PurpleDeath/Play/PDUnitData.h"
+#include "RTS_Survival/Buildings/PurpleDeath/PDBaseData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchFour/VariantBatchFourWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FieldKits/FieldKitWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/GermanFactionVariants/GermanFactionVariantWeaponData.h"
@@ -10569,6 +10570,9 @@ void ACPPGameState::InitAllGameBxpData()
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailMagazine, RailMagazineData);
 	// Unreviewed: as strong as the crane yard. Its price comes from the rail settings.
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailRoundhouse, RailCraneYardData);
+	// Unreviewed: a factory like the crane yard, and a small fortress like the magazine.
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailGunWorks, RailCraneYardData);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailGuardsHouse, RailMagazineData);
 	// Unreviewed: a good deal lighter than a building of its own. Their prices come from the rail settings.
 	FBxpData RailBayData = RailCraneYardData;
 	RailBayData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 0.6f, 10);
@@ -10778,6 +10782,8 @@ void ACPPGameState::InitAllGameBxpData()
 	BxpData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(BxpData.Health);
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusDomeBunker, BxpData);
 
+
+	PDBaseData::AddBuildings(M_TPlayerBxpDataHashMap);
 
 	// Important set the enemy data too.
 	M_TEnemyBxpDataHashMap = M_TPlayerBxpDataHashMap;

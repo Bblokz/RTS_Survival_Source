@@ -126,6 +126,8 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_RusRailCraneYard, WithFootprint(FreeConstructionRules, 2600.f, 2400.f)},
 		{EBuildingExpansionType::BTX_RusRailMagazine, WithFootprint(FreeConstructionRules, 3300.f, 2900.f)},
 		{EBuildingExpansionType::BTX_RusRailRoundhouse, WithFootprint(FreeConstructionRules, 4000.f, 4000.f)},
+		{EBuildingExpansionType::BTX_RusRailGunWorks, WithFootprint(FreeConstructionRules, 2400.f, 1800.f)},
+		{EBuildingExpansionType::BTX_RusRailGuardsHouse, WithFootprint(FreeConstructionRules, 2000.f, 1800.f)},
 		// Their places on the plate of the HQ, as in ShieldRailHQBays.
 		{EBuildingExpansionType::BTX_RusRailRepairBay, WithFootprint(FreeConstructionRules, 1100.f, 1200.f)},
 		{EBuildingExpansionType::BTX_RusRailMedBay, WithFootprint(FreeConstructionRules, 800.f, 900.f)},
@@ -177,6 +179,18 @@ namespace BxpConstructionRules
 		// The assembly yard platform with its exit ramp and the casemate's glacis: 43.9 x 32.4 m, its origin 1.65 m
 		// behind the middle, so the footprint is sized to twice the far half (23.6 m forward).
 		{EBuildingExpansionType::BTX_RusAssemblyYard, WithFootprint(FreeConstructionRules, 4800.f, 3300.f)},
+
+		// The Living Heart: roots to 10.2 m and its ground ring to 11.2 m from the middle.
+		{EBuildingExpansionType::BTX_PD_Heart, WithFootprint(FreeConstructionRules, 2250.f, 2250.f)},
+		// The Nest: pegs to 3.5 m and its ground ring to 4.7 m from the middle.
+		{EBuildingExpansionType::BTX_PD_Nest, WithFootprint(FreeConstructionRules, 900.f, 900.f)},
+		// The Worm Well: roots and slabs to 7.6 m from the middle.
+		{EBuildingExpansionType::BTX_PD_WormWell, WithFootprint(FreeConstructionRules, 1550.f, 1550.f)},
+		// The Glass Kiln: body and roots to 7.5 m from the middle.
+		{EBuildingExpansionType::BTX_PD_GlassKiln, WithFootprint(FreeConstructionRules, 1550.f, 1550.f)},
+		// The Cloud Chimney: roots to 5.5 m from the middle, columns to 7 m when they hang limp.
+		{EBuildingExpansionType::BTX_PD_CloudChimney, WithFootprint(FreeConstructionRules, 1450.f, 1450.f)},
+		{EBuildingExpansionType::BTX_PD_NerveKnot, WithFootprint(FreeConstructionRules, 1450.f, 1450.f)},
 
 		// --- solar  ---
 		// The radixite solar trailer snaps to the Gamma Facility's BXP_L / BXP_R side sockets (4.5 m out, 4 m along the wall).

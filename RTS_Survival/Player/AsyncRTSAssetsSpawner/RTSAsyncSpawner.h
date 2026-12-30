@@ -153,6 +153,15 @@ public:
 		return M_TrainingOptionMap.Contains(TrainingOption);
 	}
 
+	/** @brief Makes an option spawnable in this match only; a class the spawner's Blueprint already gives it stays. */
+	void AddOptionIfMissing(const FTrainingOption& TrainingOption, const TSoftClassPtr<AActor>& UnitClass)
+	{
+		if (not M_TrainingOptionMap.Contains(TrainingOption))
+		{
+			AddTrainingOptionMapping(TrainingOption, UnitClass);
+		}
+	}
+
 	/**
 	 * @brief Spawns one exact class the way AsyncSpawnOptionAtLocation does, for callers that promise a specific unit
 	 * variant whatever the option maps to for this player.
