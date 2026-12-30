@@ -89,6 +89,15 @@ namespace RTSCoopScreen
 		case ERTSCoopButton::ResetVariants: return TEXT("ResetVariants");
 		case ERTSCoopButton::SkipFilms: return TEXT("SkipFilms");
 		case ERTSCoopButton::SetMap: return TEXT("Map");
+		case ERTSCoopButton::SetAI: return TEXT("AI");
+		case ERTSCoopButton::SetAIPersonality: return TEXT("AIPersonality");
+		case ERTSCoopButton::SetAIColour: return TEXT("AIColour");
+		case ERTSCoopButton::SetTeam: return TEXT("Team");
+		case ERTSCoopButton::SetStart: return TEXT("Start");
+		case ERTSCoopButton::SetFocus: return TEXT("Focus");
+		case ERTSCoopButton::SetBalance: return TEXT("Balance");
+		case ERTSCoopButton::PressStart: return TEXT("PressStart");
+		case ERTSCoopButton::OpenToLan: return TEXT("OpenToLan");
 		default: return TEXT("Other");
 		}
 	}
@@ -223,8 +232,10 @@ void UW_CoopScreen::BuildFrame()
 	ColumnSlot->SetAnchors(FAnchors(0.5f, 0.5f));
 	ColumnSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	ColumnSlot->SetAutoSize(true);
+	UTextBlock* Heading = nullptr;
 	UTextBlock* Below = nullptr;
-	Column->AddChildToVerticalBox(Parts().MakeTitlePlate(Title(), Below))->SetHorizontalAlignment(HAlign_Center);
+	Column->AddChildToVerticalBox(Parts().MakeTitlePlate(Title(), Heading, Below))->SetHorizontalAlignment(HAlign_Center);
+	M_Title = Heading;
 	M_Subtitle = Below;
 	M_Content = WidgetTree->ConstructWidget<UVerticalBox>();
 	Column->AddChildToVerticalBox(M_Content)->SetPadding(FMargin(0.f, SectionGap, 0.f, 0.f));
@@ -260,6 +271,7 @@ void UW_CoopScreen::NativeTick(const FGeometry& Geometry, const float Delta)
 		M_View = State ? State->View : FRTSLobbyView();
 		M_Fields.Reset();
 		M_Content->ClearChildren();
+		M_Title->SetText(Title());
 		M_Subtitle->SetText(Subtitle());
 		Populate(*Service);
 		if (Reopen.bPendingOpen && M_Fields.Contains(RTSCoopScreen::FieldKey(Reopen.Kind, Reopen.Seat)))

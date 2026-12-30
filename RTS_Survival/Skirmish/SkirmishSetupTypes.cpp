@@ -324,30 +324,6 @@ FText SkirmishSetup::GetAIFactionDescription(const ESkirmishAIFaction Faction)
 	}
 }
 
-FText SkirmishSetup::GetHumanSideName(const bool bUsesShieldRails)
-{
-	return bUsesShieldRails ? GetAIFactionName(ESkirmishAIFaction::SovietShieldRails) : LOCTEXT("SideGerman", "German");
-}
-
-FText SkirmishSetup::GetHumanSideDescription(const bool bUsesShieldRails)
-{
-	return bUsesShieldRails
-		       ? LOCTEXT("SideShieldRailsText", "Soviets under the Director of Shield. Buildings stand on plates joined by "
-			                 "track; cranes and rail guns ride between them.")
-		       : LOCTEXT("SideGermanText", "Pick a German army on the next screen.");
-}
-
-FText SkirmishSetup::GetOccupantName(const ESkirmishSlotOccupant Occupant)
-{
-	switch (Occupant)
-	{
-	case ESkirmishSlotOccupant::Human: return LOCTEXT("OccupantHuman", "You");
-	case ESkirmishSlotOccupant::AI: return LOCTEXT("OccupantAI", "AI");
-	case ESkirmishSlotOccupant::Closed:
-	default: return LOCTEXT("OccupantClosed", "Closed");
-	}
-}
-
 FLinearColor SkirmishSetup::GetSlotColor(const int32 SlotIndex)
 {
 	static const FLinearColor Colors[] = {

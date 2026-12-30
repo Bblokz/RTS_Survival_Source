@@ -286,8 +286,6 @@ private:
 	void HandleAnnouncementFinished();
 
 	void InitFactionPopup();
-	/** @return Whether the side was already picked in the skirmish lobby: Shield (Rails) has no army to pick here. */
-	bool TryContinueAsShieldRails();
 	void InitFactionSelectionMenu();
 	void InitFactionDifficultyPicker();
 	void InitFactionWorldGenerationSettings();
@@ -302,9 +300,6 @@ private:
 	 */
 	bool TryShowUnitVariantSelection(const URTSGameInstance* RTSGameInstance, const TArray<FTrainingOption>& FactionUnits);
 	TMap<FTrainingOption, EUnitVariant> LoadSavedVariantSelections() const;
-
-	// A skirmish starts from the lobby profile and writes every choice back to it; other modes keep their own save.
-	bool GetUsesLobbyProfile() const;
 
 	void RestoreBaseVariantsInSpawner();
 	void CloseUnitVariantSelection();

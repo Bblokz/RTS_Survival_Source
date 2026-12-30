@@ -206,7 +206,7 @@ struct FRTSSteelParts
 	 * @param Title Big line.
 	 * @param OutSubtitle Receives the empty accent line below it.
 	 */
-	UWidget* MakeTitlePlate(const FText& Title, UTextBlock*& OutSubtitle) const;
+	UWidget* MakeTitlePlate(const FText& Title, UTextBlock*& OutTitle, UTextBlock*& OutSubtitle) const;
 
 	/**
 	 * @brief A steel panel with a caption band.

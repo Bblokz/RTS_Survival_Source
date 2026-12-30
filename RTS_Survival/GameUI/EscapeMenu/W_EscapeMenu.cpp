@@ -10,7 +10,7 @@
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-#include "RTS_Survival/Game/Coop/Paris/Match/CoopParisDirector.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 namespace EscapeMenuTexts
 {
@@ -56,12 +56,13 @@ void UW_EscapeMenu::NativeConstruct()
 {
 	Super::NativeConstruct();
 	BindButtonCallbacks();
-	HideRestartInParis();
+	HideRestartInNetworkedMatch();
 }
 
-void UW_EscapeMenu::HideRestartInParis() const
+void UW_EscapeMenu::HideRestartInNetworkedMatch() const
 {
-	if (not GetWorld() || not UCoopParisDirector::GetIsParisMatch(*GetWorld()))
+	// Restarting opens the map on this PC alone, which drops it out of the match.
+	if (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		return;
 	}

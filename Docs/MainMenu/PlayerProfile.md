@@ -15,8 +15,8 @@ The player profile holds what a player brings into every new lobby: faction, com
 - A unit has one chosen variant, whichever commander is picked. The menu shows the units of the chosen faction that
   have more than one version; choices for other factions are kept.
 - Every press is saved at once. Picking a faction, commander, colour or infantry in the co-op lobby changes the profile
-  too, and so do the faction, variant and commander screens after the skirmish lobby. Survival and the campaign keep
-  their own choices in `PlayerProfile.sav`.
+  too, and so does the own card of the skirmish lobby. Survival and the campaign keep their own choices in
+  `PlayerProfile.sav`.
 - Two co-op players can have the same saved colour. The seat then keeps the colour it has, and so it does for Camo,
   which co-op does not offer. The profile keeps what was chosen.
 - A variant, commander or faction that no longer exists falls back to the standard one when the file is read.

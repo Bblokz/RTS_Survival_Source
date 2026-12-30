@@ -382,13 +382,7 @@ void URTSGameInstance::DropSkirmishMatchWhenLeavingItsLevel(const FString& MapNa
 	const FString LoadingLevelShortName = FPackageName::GetShortName(UWorld::RemovePIEPrefix(MapName));
 	const bool bIsSkirmishLevel = LoadingLevelShortName.Equals(
 		FPackageName::GetShortName(M_SkirmishMatchSetup.MapPackageName), ESearchCase::IgnoreCase);
-	const bool bIsFactionSelection = LoadingLevelShortName.Equals(
-		USkirmishLauncher::GetFactionSelectionMapShortName(), ESearchCase::IgnoreCase);
-	if (bIsSkirmishLevel || bIsFactionSelection)
-	{
-		return;
-	}
-	bM_IsSkirmishMatchActive = false;
+	bM_IsSkirmishMatchActive = bIsSkirmishLevel;
 }
 
 void URTSGameInstance::SetWorldMissionOperationLevel(const TSoftObjectPtr<UWorld>& OperationLevel)

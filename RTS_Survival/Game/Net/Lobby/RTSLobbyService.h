@@ -34,6 +34,15 @@ public:
 	virtual void Deinitialize() override;
 	void Open();
 	void Host();
+	/**
+	 * @brief The skirmish lobby of one player opens to the LAN: no browser first, and closing leads back to that lobby.
+	 * @param First What the new lobby starts with.
+	 * @param OutReason Status code when it cannot open.
+	 * @return Whether the lobby is opening.
+	 */
+	bool HostSkirmish(const FRTSCoopShared& First, FString& OutReason);
+	/** Gives the choices of HostSkirmish to the new lobby, once. */
+	bool TakeFirstSetup(FRTSCoopShared& OutShared);
 	void Refresh();
 	void AutoSearch(double Now);
 	bool Browsing() const;
@@ -122,6 +131,11 @@ private:
 	void WatchMenu();
 	void StopWatchingMenu();
 	void Browser();
+	/** Ends a match that the escape menu left without telling this service. @return Whether there was one. */
+	bool CloseLeftMatch();
+	bool Connect();
+	/** Back in the menu after a lobby or a match: the screen that it was opened from. */
+	void ShowMenuScreen(UWorld& World);
 	bool Pump(float Delta);
 	void SubmitProfile(UWorld& World);
 	// Logs the replicated votes on both machines when they change; there is no screen in an automated match.
@@ -151,6 +165,8 @@ private:
 	uint32 M_PreviousCompatible = 0;
 	bool bM_VersionSet = false;
 	double M_Deadline = 0;
+	TOptional<FRTSCoopShared> M_FirstShared;
+	bool bM_FromSkirmish = false;
 	bool bM_Host = false;
 	bool bM_Return = false;
 	bool bM_Destroying = false;

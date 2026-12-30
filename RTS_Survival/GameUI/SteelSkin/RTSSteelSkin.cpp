@@ -241,7 +241,7 @@ UWidget* FRTSSteelParts::MakeStripe(const FLinearColor& Colour, const bool bShin
 	return MakeLayers(Layers, FVector2D(StripeWidth, CardHeight));
 }
 
-UWidget* FRTSSteelParts::MakeTitlePlate(const FText& Title, UTextBlock*& OutSubtitle) const
+UWidget* FRTSSteelParts::MakeTitlePlate(const FText& Title, UTextBlock*& OutTitle, UTextBlock*& OutSubtitle) const
 {
 	using namespace RTSSteel;
 	auto* const Plate = Tree.ConstructWidget<USizeBox>();
@@ -253,10 +253,10 @@ UWidget* FRTSSteelParts::MakeTitlePlate(const FText& Title, UTextBlock*& OutSubt
 	Plate->SetContent(Steel);
 	auto* const Lines = Tree.ConstructWidget<UVerticalBox>();
 	Steel->SetContent(Lines);
-	auto* const Heading = MakeText(Title, TitleSize, Skin.Bright(), true);
-	Heading->SetFont(UnitVariantSelectionWidgets::MakeFont(Skin.Style() ? Skin.Style()->HeadingFont : FSlateFontInfo(),
+	OutTitle = MakeText(Title, TitleSize, Skin.Bright(), true);
+	OutTitle->SetFont(UnitVariantSelectionWidgets::MakeFont(Skin.Style() ? Skin.Style()->HeadingFont : FSlateFontInfo(),
 		TitleSize, TitleSpacing));
-	Lines->AddChildToVerticalBox(Heading)->SetHorizontalAlignment(HAlign_Center);
+	Lines->AddChildToVerticalBox(OutTitle)->SetHorizontalAlignment(HAlign_Center);
 	OutSubtitle = MakeText(FText(), ValueSize, Skin.Accent(), true);
 	OutSubtitle->SetFont(SpacedFont(ValueSize));
 	Lines->AddChildToVerticalBox(OutSubtitle)->SetHorizontalAlignment(HAlign_Center);

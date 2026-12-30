@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/FactionSystem/FactionSelection/CommanderSelection/CommanderSelectionData.h"
 #include "RTS_Survival/Game/Net/Lobby/UI/W_CoopScreen.h"
+#include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "RTSVariantCatalogue.h"
 #include "W_ArmyScreen.generated.h"
 
@@ -37,6 +38,13 @@ protected:
 	 */
 	UWidget* MakePicture(const FTrainingOption& Unit, EUnitVariant Variant, const FVector2D& Size, bool bLit);
 
+	/**
+	 * @brief Small pictures of the units a player changed from their standard version.
+	 * @param Changed Sorted list; only the first ones are drawn.
+	 * @param Seat Ends the name for the tests.
+	 */
+	UWidget* MakeChangedUnits(const TArray<FUnitVariantSelection>& Changed, uint8 Seat);
+
 	// Heads shown beside the commander names.
 	UPROPERTY()
 	TMap<ERTSCommander, TObjectPtr<UTexture2D>> M_Faces;
@@ -53,4 +61,5 @@ namespace RTSArmy
 {
 	FLinearColor PaletteColour(uint8 Index);
 	FText FactionName(ERTSFaction Faction);
+	FText DifficultyName(ERTSGameDifficulty Difficulty);
 }

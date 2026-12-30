@@ -228,7 +228,9 @@ void ARTSCoopLobbyGameMode::InitGameState()
 	if (RTSLobby::Fixture())
 	{
 		View.Setup.Shared.Map = ERTSCoopMap::Fixture;
+		return;
 	}
+	RTSLobby::Service(*this)->TakeFirstSetup(View.Setup.Shared);
 }
 
 bool ARTSCoopLobbyGameMode::Accepting(const FString& Options) const

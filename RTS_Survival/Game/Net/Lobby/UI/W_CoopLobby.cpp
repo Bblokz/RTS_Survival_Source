@@ -56,10 +56,6 @@ namespace RTSCoopLobbyUI
 	constexpr float CommanderField = 304.f;
 	constexpr float NarrowField = 186.f;
 	constexpr float ProfileWidth = 220.f;
-	// As many as fit under the commander and colour columns.
-	constexpr int32 MaxThumbs = 8;
-	constexpr float ThumbGap = 4.f;
-	const FVector2D ThumbSize(56.f, 38.f);
 	constexpr float EnergySize = 24.f;
 	constexpr float LineGap = 8.f;
 	constexpr float CardGap = 12.f;
@@ -83,12 +79,6 @@ namespace RTSCoopLobbyUI
 		{
 			Brush.SetResourceObject(LoadObject<UTexture2D>(nullptr, *(Path + TEXT(".T_CoopPreview"))));
 		}
-	}
-
-	static FText DifficultyName(const ERTSGameDifficulty Difficulty)
-	{
-		return Difficulty == ERTSGameDifficulty::NewToRTS ? LOCTEXT("NewToRTS", "New to RTS")
-			: StaticEnum<ERTSGameDifficulty>()->GetDisplayNameTextByValue(int64(Difficulty));
 	}
 
 	// The button carries one int32. A widget serial survives ping updates and changes even if GC reuses its index.
@@ -160,7 +150,7 @@ namespace RTSCoopLobbyUI
 			{TEXT("HostLeft"), HostLeft}, {TEXT("HostLeftOrConnectionLost"), HostLeft},
 			{TEXT("Protocol"), Version}, {TEXT("SetupHash"), Version},
 			{TEXT("Host unavailable. Choose Rejoin when a return window opens."),
-				LOCTEXT("HostSilent", "The host does not answer. Choose Rejoin once they host the match again.")},
+				LOCTEXT("HostSilent", "The host does not answer. If the host closed the game, this match is over.")},
 			{TEXT("GuestLeft"), LOCTEXT("GuestLeft", "The other player left.")},
 			{TEXT("Content"), LOCTEXT("ContentMissing", "The co-op map is missing on one of the two PCs.")},
 			{TEXT("NotReady"), LOCTEXT("NotReady", "Both players must be ready.")},
@@ -171,14 +161,14 @@ namespace RTSCoopLobbyUI
 			{TEXT("MatchStartFailed"), LOCTEXT("StartFailed", "The match could not start.")},
 			{TEXT("No compatible reserved match"), LOCTEXT("NoMatch", "There is no interrupted match to return to.")},
 			// What the player just did needs no message, and the progress texts stand elsewhere on the screen.
-			{TEXT("Left lobby"), FText()}, {TEXT("Cancelled"), FText()}, {TEXT("No open lobbies"), FText()},
+			{TEXT("Left lobby"), FText()}, {TEXT("Match left"), FText()}, {TEXT("Cancelled"), FText()}, {TEXT("No open lobbies"), FText()},
 			{TEXT("Select a lobby"), FText()}, {TEXT("Opening lobby"), FText()}, {TEXT("Searching LAN"), FText()},
 			{TEXT("Joining"), FText()}
 		};
 	}
 
 	// Service and refusal codes in words the player can act on; an unknown one is shown as it is.
-	static FText Explain(const FString& Code)
+	FText Explain(const FString& Code)
 	{
 		static const TMap<FString, FText> Reasons = MakeReasons();
 		if (const FText* const Reason = Reasons.Find(Code))
@@ -739,6 +729,11 @@ void UW_CoopLobby::Show(APlayerController& Player)
 	Display(&Player, Widget);
 }
 
+FText UW_CoopLobby::Title() const
+{
+	return M_View.Setup.Shared.IsSkirmish() ? LOCTEXT("SkirmishTitle", "SKIRMISH") : Super::Title();
+}
+
 FText UW_CoopLobby::Subtitle() const
 {
 	return M_View.bLocked ? LOCTEXT("Starting", "STARTING MATCH")
@@ -987,38 +982,9 @@ UWidget* UW_CoopLobby::MakeSeatCard(const uint8 Seat, const bool bEditing)
 	Lines->AddChildToVerticalBox(Army)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 	auto* const Support = WidgetTree->ConstructWidget<UHorizontalBox>();
 	AddSetting(*Support, LOCTEXT("Support", "STARTING INFANTRY"), EButton::SetSupport, Seat, bEditable, WideField);
-	Support->AddChildToHorizontalBox(MakeVariants(Seat))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	Support->AddChildToHorizontalBox(MakeChangedUnits(M_View.Setup.Row(Seat).Choices.Variants, Seat))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	Lines->AddChildToVerticalBox(Support)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 	return Card;
-}
-
-UWidget* UW_CoopLobby::MakeVariants(const uint8 Seat)
-{
-	using namespace RTSCoopLobbyUI;
-	const auto& Changed = M_View.Setup.Row(Seat).Choices.Variants;
-	auto* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	Column->AddChildToVerticalBox(MakeText(LOCTEXT("Variants", "UNIT VARIANTS"), SmallSize, Muted()))
-		->SetPadding(FMargin(0.f, 0.f, 0.f, ThumbGap));
-	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
-	const int32 Shown = FMath::Min(Changed.Num(), MaxThumbs);
-	// The name carries the count for the lobby tests; the screen shows only the pictures.
-	auto* const Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
-		*FString::Printf(TEXT("CoThumbs_S%d_N%d"), Seat, Changed.Num()));
-	Box->SetHeightOverride(ThumbSize.Y);
-	Box->SetClipping(EWidgetClipping::ClipToBounds);
-	Box->SetContent(Line);
-	Column->AddChildToVerticalBox(Box);
-	for (int32 Index = 0; Index < Shown; ++Index)
-	{
-		Line->AddChildToHorizontalBox(MakePicture(Changed[Index].Unit, Changed[Index].Variant, ThumbSize, true))
-			->SetPadding(FMargin(0.f, 0.f, ThumbGap, 0.f));
-	}
-	if (Changed.IsEmpty())
-	{
-		Line->AddChildToHorizontalBox(MakeText(LOCTEXT("AllStandard", "All standard"), SmallSize, Bright()))
-			->SetVerticalAlignment(VAlign_Center);
-	}
-	return Column;
 }
 
 void UW_CoopLobby::AddHostMark(UHorizontalBox& Heading)
@@ -1131,7 +1097,7 @@ TArray<FRTSCoopOption> UW_CoopLobby::Options(const ERTSCoopButton Kind, const ui
 	case EButton::SetDifficulty:
 		for (int32 Value = 0; Value <= int32(ERTSGameDifficulty::Ironman); ++Value)
 		{
-			Result.Add({Value, DifficultyName(ERTSGameDifficulty(Value))});
+			Result.Add({Value, RTSArmy::DifficultyName(ERTSGameDifficulty(Value))});
 		}
 		break;
 	case EButton::SetPersonality:

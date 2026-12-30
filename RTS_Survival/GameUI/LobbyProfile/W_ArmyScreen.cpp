@@ -1,7 +1,12 @@
 #include "W_ArmyScreen.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Texture2D.h"
@@ -49,6 +54,12 @@ namespace RTSArmy
 		FString Name = UEnum::GetDisplayValueAsText(Faction).ToString();
 		Name.RemoveFromStart(TEXT("Ger "));
 		return FText::FromString(Name);
+	}
+
+	FText DifficultyName(const ERTSGameDifficulty Difficulty)
+	{
+		return Difficulty == ERTSGameDifficulty::NewToRTS ? LOCTEXT("NewToRTS", "New to RTS")
+			: StaticEnum<ERTSGameDifficulty>()->GetDisplayNameTextByValue(int64(Difficulty));
 	}
 
 	// The part of a texture that fills the shape without stretching it.
@@ -175,6 +186,37 @@ UWidget* UW_ArmyScreen::MakePicture(const FTrainingOption& Unit, const EUnitVari
 		Inset->SetContent(Parts().MakeImage(Brush));
 	}
 	return Parts().MakeLayers({Inset, Parts().MakeImage(RTSSteel::SliceBrush(M_Skin.IconFrame))}, Size);
+}
+
+UWidget* UW_ArmyScreen::MakeChangedUnits(const TArray<FUnitVariantSelection>& Changed, const uint8 Seat)
+{
+	constexpr int32 MaxThumbs = 8;
+	constexpr float ThumbGap = 4.f;
+	const FVector2D ThumbSize(56.f, 38.f);
+	auto* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	Column->AddChildToVerticalBox(MakeText(LOCTEXT("Variants", "UNIT VARIANTS"), RTSSteel::SmallSize, Muted()))
+		->SetPadding(FMargin(0.f, 0.f, 0.f, ThumbGap));
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	const int32 Shown = FMath::Min(Changed.Num(), MaxThumbs);
+	// The name carries the count for the lobby tests; the screen shows only the pictures.
+	auto* const Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+		*FString::Printf(TEXT("CoThumbs_S%d_N%d"), Seat, Changed.Num()));
+	Box->SetHeightOverride(ThumbSize.Y);
+	Box->SetClipping(EWidgetClipping::ClipToBounds);
+	Box->SetContent(Line);
+	Column->AddChildToVerticalBox(Box);
+	for (int32 Index = 0; Index < Shown; ++Index)
+	{
+		constexpr bool bLit = true;
+		Line->AddChildToHorizontalBox(MakePicture(Changed[Index].Unit, Changed[Index].Variant, ThumbSize, bLit))
+			->SetPadding(FMargin(0.f, 0.f, ThumbGap, 0.f));
+	}
+	if (Changed.IsEmpty())
+	{
+		Line->AddChildToHorizontalBox(MakeText(LOCTEXT("AllStandard", "All standard"), RTSSteel::SmallSize, Bright()))
+			->SetVerticalAlignment(VAlign_Center);
+	}
+	return Column;
 }
 
 #undef LOCTEXT_NAMESPACE

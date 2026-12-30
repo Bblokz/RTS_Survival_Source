@@ -1,12 +1,11 @@
 # Skirmish lobby
 
-The **SKIRMISH** button of the start menu opens a lobby. In it the player picks a map, the start positions, the
-opponents and how each opponent plays, and teams. **CONTINUE** goes through the normal faction, unit variant and
-difficulty screens, then loads the skirmish map. There, `USkirmishMatchSubsystem` puts every player on its start
-position before any actor begins play.
+The **SKIRMISH** button of the start menu opens a lobby on the same steel screen as the co-op lobby. Map, difficulty and
+vehicle balance are on the left, one card per player on the right. The own card holds the army: faction, commander, team
+colour and unit variants, all from the [player profile](PlayerProfile.md). **START** goes straight to the skirmish map.
+There, `USkirmishMatchSubsystem` puts every player on its start position before any actor begins play.
 
-**EDIT PROFILE** opens the [player profile](PlayerProfile.md). The faction, unit variant and commander screens after
-this lobby start from it and save to it.
+**OPEN TO LAN** turns the lobby into one that another player on the network can join; see below.
 
 Code: `Source/RTS_Survival/Skirmish/`.
 
@@ -14,9 +13,11 @@ Code: `Source/RTS_Survival/Skirmish/`.
 | --- | --- |
 | `SkirmishSetupTypes.h` | Lobby rows (`FSkirmishSlotSetup`), the whole setup (`FSkirmishMatchSetup`), `Resolve` (rows to game players), match label ("1v1", "2v2") and display names |
 | `SkirmishMapDefinition.h` | `USkirmishMapDefinition`: one map (level, name, description, preview picture, start positions). `USkirmishMapCatalog`: the list the lobby shows |
-| `SkirmishLauncher.h` | `USkirmishLauncher::OpenSkirmishSetup` (Blueprint: the button) and `LaunchSkirmish` (stores the setup and opens faction selection) |
+| `SkirmishLauncher.h` | `USkirmishLauncher::OpenSkirmishSetup` (Blueprint: the button) and `LaunchSkirmish` (stores the setup, army, difficulty and balance and opens the map) |
 | `SkirmishMatchSubsystem.h` | World subsystem that applies the setup on the map |
-| `UI/W_SkirmishSetupMenu.h` | The lobby widget, built in code, styled by `DA_SurvivalUiStyle` |
+| `UI/W_SkirmishLobby.h` | The lobby screen, built in code on `UW_ArmyScreen` like the co-op lobby |
+| `SkirmishLobbyRules.h` | What a choice changes in the rows: starts swap, a map change keeps the players that fit |
+| `SkirmishLanSetup.h` | Turns the rows into the setup of the lobby for two |
 
 ## Add a map
 
@@ -36,38 +37,51 @@ Code: `Source/RTS_Survival/Skirmish/`.
      or `ASkirmishEnemyController` when the map has none. A placed controller of the chosen class is the spawn
      template: what is set on it in the level (decision tree, training, mission settings) carries over to every AI.
 3. Add the definition to `Maps` in `/Game/RTS_Survival/Skirmish/DA_SkirmishMaps`.
+4. For LAN, add the level at the **end** of `Levels` in `Game/Net/Lobby/RTSCoopCustomMap.cpp`. The test
+   `RTS.Skirmish.Lan.ShippedMaps` fails until that is done.
 
 The number of start positions sets how many players the map takes, capped at `RTSPlayers::MaxPlayers` (4). The lobby
-shows one table line per start position. A map with two positions is a duel: its team cell is fixed to "-". From three
+shows one card per start position. A map with two positions is a duel and shows no teams. From three
 positions on, players pick teams A to D. A map with three positions gives 1v1v1 or 1v2. A map with four gives
 1v1v1v1, 2v2, 1v3 and so on. Nothing else needs to change for more players.
 
 ## What the lobby sets
 
-The player table has one line per start position, with column captions on top (PLAYER, SIDE, PERSONALITY, BUILD
-FOCUS, TEAM, START) and a Frontstahl dropdown per setting (the escape menu's settings combo slices). Settings that
-cannot change show "-" or "You". The SIDE, PERSONALITY and BUILD FOCUS dropdowns have a description box beside the
-list, which follows the hovered option; the table itself shows no descriptions. A click outside an open dropdown, or
-Escape, closes it without changing anything. Clicking a line elsewhere than on a field selects that player for the
-map markers.
-
 | Setting | Values | Notes |
 | --- | --- | --- |
-| Player | You, AI, Closed | Exactly one row is you. Closed leaves the position empty. |
+| Map | the catalogue, then the player's own maps | |
+| Difficulty, vehicles | as in the campaign | Start with what was chosen last. |
+| Own army | faction, commander, colour, variants | Saved to the player profile. A Shield rail base is one of the factions; it has no commander or variants. |
+| AI player | Closed, an army, Random | Random is rolled when the match starts, from the setup's seed. |
+| Personality, build focus (AI) | `ESkirmishPersonality`, `ESkirmishBuildFocus` | See `Docs/EnemyAI/SkirmishAI.md`. |
 | Team | -, A to D | "-" fights everyone. Players on one team are allies (`FRTSPlayers::SetPlayerTeam`). |
-| Start | Random, or a position | Clicking a marker on the preview puts the selected row there. A row that held that position takes the old position of the selected row. Clicking the row's own marker sets it back to Random. |
-| Side (AI) | Soviets, Strike Division, Random | Random is rolled when the match starts, from the setup's seed. |
-| Personality (AI) | Balanced, Aggressive, Defensive, Steamroller | `ESkirmishPersonality`; see `Docs/EnemyAI/SkirmishAI.md` |
-| Build focus (AI) | Normal, Infantry & cars, Tank lover, Heavy tanks, Turtle | `ESkirmishBuildFocus` |
+| Start | Random, or a position | A marker on the picture moves the player there; whoever had it takes the old place. The own marker again sets Random. |
 
-CONTINUE stays disabled with a reason in the footer when the setup cannot start. This happens when there is no AI,
-when everyone is on one team, or when two rows picked the same position. The lobby opens again with the last setup
-it launched.
+START stays disabled with a reason in the footer when the setup cannot start: no AI player, or everybody on one team. The
+lobby opens again with the last choices.
+
+## Open to LAN
+
+`URTSLobbyService::HostSkirmish` opens the lobby for two (`UW_CoopLobby`) with the choices made so far
+(`SkirmishLanSetup::TryMake`). Others find it in the LAN game list of the CO-OP button. Leaving it, or ending the match, leads
+back to the skirmish lobby.
+
+- The guest gets a free start on the host's team. On a full map it takes the place of the last AI player, so a map with two
+  starts becomes a 1v1. The host can change teams, starts and AI players afterwards.
+- **Not over LAN yet:** a Shield rail base for a person, the build focus of an AI player (it plays Normal), and missions made
+  in the world builder. The button is then disabled and its tooltip says why, except for the build focus.
+- The three maps of the game are known to the lobby by their level and a digest of their start positions
+  (`WorldBuilder/Coop/WorldBuilderShippedMaps.h`). Both PCs need the same version of the game.
+- The match runs like one on a custom map (`UWorldBuilderCoopDirector`), but the level stays as it is: only the AI controller
+  that is placed in it is removed (`UWorldBuilderPlaySubsystem::JoinShippedLevel`). AI players then use
+  `ASkirmishEnemyController` with its defaults, not the settings of the placed controller.
+- Both people arrive with the convoy of the co-op missions, not with the start of a solo skirmish.
+
+What a match between two people still lacks is in [1v1 over LAN](../Multiplayer/Skirmish_1v1_Multiplayer.md).
 
 ## On the map
 
-`URTSGameInstance` keeps the setup while the game travels through faction selection. The setup also stays active
-when the player restarts the same map. It is dropped when any other level loads, such as the main menu.
+`URTSGameInstance` keeps the setup while the map loads. The setup also stays active when the player restarts the same map. It is dropped when any other level loads, such as the main menu.
 
 When the world begins play, `USkirmishMatchSubsystem` runs `Resolve` again with the stored seed, so a restart gives
 the same layout. Then it:
@@ -129,8 +143,8 @@ All in `Source/Tools/`; each file header has the command line.
 | `SkirmishMaps/skirmish_preview_capture.py` | Renders a map's top-down preview picture in a throwaway GPU editor |
 | `SkirmishMaps/skirmish_lobby_assets.py` | Imports the Domruine preview, creates `DA_SK_Domruine_Skirmish` and the catalog (`SKIRMISH_LOBBY_DRY=1`: report only) |
 | `SkirmishLobby/add_skirmish_button.py` | Adds the SKIRMISH button under SURVIVAL in `StartGameUI` and wires On Clicked to `OpenSkirmishSetup` (`SKIRMISH_BUTTON_SAVE=1` to save) |
-| `SkirmishLobby/skirmish_lobby_game_test.py` | `-game` test at 1280x720: opens the lobby, opens the personality dropdown (checks the description box on hover), picks Aggressive, closes a side dropdown by clicking outside it, moves the human with a start marker, CONTINUE, then logs where both bases start on Domruine (`SKLOBBY` lines with PASS/FAIL, `shot showui` screenshots) |
-| `SkirmishLobby/skirmish_lobby_four_test.py` | The same with an in-memory four-player definition: team dropdowns, Strike Division, an open build focus dropdown at the right edge, 2v2 (`SKFOUR` lines) |
+| `SkirmishLobby/run_lobby_test.sh` | Plays `skirmish_lobby_game_test.py` in a game of its own: open to LAN and back, four players with teams, the 1v1 on Domruine (`SKLOBBY PASS/FAIL` lines, screenshots) |
+| `WorldBuilder/wb_coop_test.sh` | Two games on this PC play a whole LAN match; `WB_MAP=Domruine` plays a map of the game |
 | `SkirmishLobby/skirmish_glass_assets.py` | No longer used by the lobby. Builds the earlier holo-glass look in `/Game/RTS_Survival/Skirmish/UI`: `M_UISkinSliceGlass` (the Frontstahl slice shader with a glass plate), the `MI_SkGlass_*` copies of the Frontstahl slices, `M_UI_HoloMap` and `M_UI_HoloPing`. Idempotent; run with `-run=pythonscript` |
 
 `add_skirmish_button.py` needs an editor built with the skirmish classes, and the file must not be open in another
@@ -141,13 +155,10 @@ editor (the save fails). It compiles with the engine's compile, not UECP's `comp
 
 ## Tests
 
-There is no command-line switch for the skirmish flow. The two `-game` drivers above press the lobby's own buttons:
-`skirmish_lobby_game_test.py` (the 1v1 on Domruine, human moved north) and `skirmish_lobby_four_test.py` (an
-in-memory four-start definition: teams, CONTINUE disabled with everyone on one team, Strike Division, 2v2 launch).
-Dropdown widgets are named for the drivers: fields `SkDd_<Kind>_S<slot>_N`, options `SkOpt_<Kind>_S<slot>_N`, rows
-`SkRow_S<slot>_N`, the click catcher `SkDdCatcher_N` (the newest N is on screen). The drivers broadcast clicks and
-hovers, so they prove the wiring, not real mouse hit-testing. Both open the map straight from faction selection: the faction screens' buttons cannot be reached from Python, and
-that part is the pre-game flow Survival also uses.
+Unit tests: `RTS.Skirmish.Lobby` (rules of the rows) and `RTS.Skirmish.Lan` (the setup for two, the maps of the game).
+
+`run_lobby_test.sh` presses the lobby's own buttons. It broadcasts the presses, so it proves the wiring, not what the mouse can
+reach. The header of the Python file lists the widget names.
 
 `run_skirmish_ai.ps1 -Suite Outcome` runs the win/loss scenario (`-SkirmishOutcome`, `USkirmishOutcomeTestSubsystem`) on
 RTS_ToCopySmall. It spawns a deployed human HQ, a Soviet AI and a Strike Division AI, and checks the following: nobody is knocked out
@@ -157,20 +168,8 @@ screen. `-Suite OutcomeDefeat` makes
 the Soviet AI the human's ally and kills the human HQ: exactly one defeat while the ally stands. Lines are
 `RTS_SKIRMISH_OUTCOME_TEST` with a RESULT PASS/FAIL line.
 
-## Look (riveted steel, 2026-12-20)
+## Look
 
-The lobby wears the same steel as the co-op screens: title plate, three riveted panels with caption bands, the screwed
-map frame, steel dropdowns and keys, amber accents. Each player row carries the player's colour as an enamel stripe
-under glass, in the colour of the player's map marker; a closed slot leaves the stripe bare steel. The selected map and
-the selected player have the amber rim. The map is a plain picture.
-
-- The parts are in `GameUI/SteelSkin/RTSSteelSkin.h` (`FRTSSteelSkin` loads the materials, `FRTSSteelParts` builds the
-  widgets), shared with `Game/Net/Lobby/UI/W_CoopScreen`. The art and its importer are in
-  `UISkins/13_Frontstahl_Gunmetal/CoopLobby`.
-- Panel sizes come from `RTSSteel::PanelSize` (whole rivet gaps and rope turns), or the rails show a seam. The map frame
-  and the title plate are fixed pictures.
-- The three panels fill 1848 of the 1920 units, so a wider table column has to take its room from another column.
-- Missing skin assets fall back to plain rounded boxes.
-- The earlier holo-glass look (`MI_SkGlass_*`, `M_UISkinSliceGlass`, `M_UI_HoloMap`, `M_UI_HoloPing`, made by
-  `skirmish_glass_assets.py`) is no longer used by any code.
-
+The lobby is a `UW_CoopScreen`, so panels, dropdowns, cards and buttons are those of the co-op lobby. The parts are in
+`GameUI/SteelSkin/RTSSteelSkin.h`; the art and its importer are in `UISkins/13_Frontstahl_Gunmetal/CoopLobby`. Panel sizes come
+from `RTSSteel::PanelSize` (whole rivet gaps and rope turns), or the rails show a seam.

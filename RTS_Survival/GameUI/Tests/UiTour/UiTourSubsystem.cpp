@@ -55,7 +55,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/Skirmish/SkirmishLauncher.h"
-#include "RTS_Survival/Skirmish/UI/W_SkirmishSetupMenu.h"
+#include "RTS_Survival/Skirmish/UI/W_SkirmishLobby.h"
 #include "RTS_Survival/TechTree/TechTreeBaseWidget/TechTree.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -336,7 +336,7 @@ namespace RTSUiTourPrivate
 		}
 		return (Screen == EUiTourScreen::Browser && Browser) || (Screen == EUiTourScreen::Lobby && Lobby)
 			|| (Screen == EUiTourScreen::Profile && Frame.Find<UW_LobbyProfile>())
-			|| (Screen == EUiTourScreen::Skirmish && Frame.Find<UW_SkirmishSetupMenu>());
+			|| (Screen == EUiTourScreen::Skirmish && Frame.Find<UW_SkirmishLobby>());
 	}
 
 	bool Selection(const EUiTourScreen Screen, URTSGameInstance& Game, const FUiTourFrame& Frame, bool& bIssued)

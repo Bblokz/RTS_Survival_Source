@@ -16,8 +16,12 @@ namespace RTSCoopCustomMapPrivate
 		TEXT("/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_Highlands"),
 		TEXT("/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_RuinedCity"),
 		TEXT("/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_Winter"),
-		TEXT("/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_Marshland")
+		TEXT("/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_Marshland"),
+		TEXT("/Game/RTS_Survival/Maps/Skirmish/SK_Domruine"),
+		TEXT("/Game/RTS_Survival/Maps/Skirmish/SK_Kursk"),
+		TEXT("/Game/RTS_Survival/Maps/Skirmish/SK_Wrack")
 	};
+	const TCHAR* const ShippedFolder = TEXT("/Game/RTS_Survival/Maps/Skirmish/");
 
 	/** Refuses long texts before any memory is reserved for them. */
 	void TransferText(FArchive& Archive, FString& Text, const int32 MaxLetters)
@@ -79,6 +83,11 @@ bool FRTSCoopCustomMap::GetIsInstalled() const
 {
 	const FRTSCoopCustomMapSource& Source = FRTSCoopCustomMapSource::Get();
 	return Source.GetIsInstalled && Source.GetIsInstalled(*this);
+}
+
+bool FRTSCoopCustomMap::GetIsShipped() const
+{
+	return Package().StartsWith(RTSCoopCustomMapPrivate::ShippedFolder);
 }
 
 void FRTSCoopCustomMap::Put(FRTSStartWire& Wire) const

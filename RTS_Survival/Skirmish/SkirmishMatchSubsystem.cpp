@@ -79,7 +79,9 @@ const FSkirmishMatchSetup* USkirmishMatchSubsystem::GetSetupForThisWorld() const
 {
 	const UWorld* World = GetWorld();
 	const URTSGameInstance* GameInstance = World ? World->GetGameInstance<URTSGameInstance>() : nullptr;
-	if (not GameInstance || not GameInstance->GetHasActiveSkirmishMatch())
+	// Two people can play on the same map; that match has a setup of its own.
+	const bool bIsForTwo = World && World->URL.HasOption(TEXT("RTSCoop"));
+	if (not GameInstance || bIsForTwo || not GameInstance->GetHasActiveSkirmishMatch())
 	{
 		return nullptr;
 	}

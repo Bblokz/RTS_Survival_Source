@@ -33,7 +33,7 @@ protected:
 private:
 	void BindButtonCallbacks();
 	/** @brief A restart loads the map without its co-op match, and drops the other player. */
-	void HideRestartInParis() const;
+	void HideRestartInNetworkedMatch() const;
 	void BindResumeGameButton();
 	void BindSettingsButton();
 	void BindKeyBindingsButton();

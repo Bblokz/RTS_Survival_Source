@@ -22,6 +22,14 @@ param(
 	# ShieldRailPlayer: only the two bays on the HQ and the soldiers in its hatch; with -RailBaysPlaceholder the bays may be without works.
 	[switch]$RailBays,
 	[switch]$RailBaysPlaceholder,
+	# ShieldRailPlayer: only the Gun Works and the Guards House: they train, their machines run, they leave wrecks.
+	[switch]$RailWorks,
+	# ShieldRailPlayer: only the tier 2 building and the train that brings its goods from the edge of the map.
+	[switch]$RailSupply,
+	# ShieldRailPlayer: units that may be missing in the spawn list, for example 'Train_Tank_ZiS42+Train_Tank_M17'.
+	[string]$RailMayMissUnits = '',
+	# Sound is worked out but not played aloud, so a test can ask whether a sound runs.
+	[switch]$SilentAudio,
 	[string]$ShowcaseWallPush = '',
 	[string]$WallPlatformDesigns = '',
 	[string]$WallPlatformDifficulty = 'Brutal',
@@ -58,7 +66,7 @@ Write-Output "Results directory $Root"
 function Invoke-SkirmishTest($Name, $LaunchArgs, $Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall') {
 	$Log = Join-Path $Root "$Name.log"
 	$Arguments = @("`"$Project`"", $Map, '-unattended',
-		'-nosound', '-nop4', '-DisablePlugins=Fab,BpGeneratorUltimate', "`"-abslog=$Log`"") + $LaunchArgs
+		$(if ($SilentAudio) { '-deterministicaudio' } else { '-nosound' }), '-nop4', '-DisablePlugins=Fab,BpGeneratorUltimate', "`"-abslog=$Log`"") + $LaunchArgs
 	$Process = Start-Process $Editor -ArgumentList $Arguments -PassThru -WindowStyle Hidden
 	if (-not $Process.WaitForExit(900000)) {
 		$Process.Kill()
@@ -372,7 +380,7 @@ if ($Suite -eq 'Showcase') {
 if ($Suite -eq 'ShieldRailPlayer') {
 	$Log = Join-Path $Root "shieldrailplayer-$RailMap.log"
 	try {
-		Invoke-SkirmishTest "shieldrailplayer-$RailMap" (@('-game', '-ShieldRailPlayer', "-SkirmishRailMap=$RailMap") + $(if ($RailGuns) { @('-ShieldRailGuns') } else { @() }) + $(if ($RailBays) { @('-ShieldRailBays') } else { @() }) + $(if ($RailBaysPlaceholder) { @('-ShieldRailBaysPlaceholder') } else { @() }) + $(if ($RailShots) { @("-ShieldRailPlayerShots=$RailShots", '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1920', '-ResY=1080') } else { @('-nullrhi') })) "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
+		Invoke-SkirmishTest "shieldrailplayer-$RailMap" (@('-game', '-ShieldRailPlayer', "-SkirmishRailMap=$RailMap") + $(if ($RailGuns) { @('-ShieldRailGuns') } else { @() }) + $(if ($RailBays) { @('-ShieldRailBays') } else { @() }) + $(if ($RailBaysPlaceholder) { @('-ShieldRailBaysPlaceholder') } else { @() }) + $(if ($RailWorks) { @('-ShieldRailWorks') } else { @() }) + $(if ($RailSupply) { @('-ShieldRailSupply') } else { @() }) + $(if ($RailMayMissUnits) { @("-ShieldRailMayMissUnits=$RailMayMissUnits") } else { @() }) + $(if ($RailShots) { @("-ShieldRailPlayerShots=$RailShots", '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1920', '-ResY=1080') } else { @('-nullrhi') })) "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
 	} catch {
 		Write-Output "$_"
 	}

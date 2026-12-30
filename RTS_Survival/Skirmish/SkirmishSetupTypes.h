@@ -81,7 +81,7 @@ struct FSkirmishSlotSetup
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skirmish")
 	ESkirmishAIFaction AIFaction = ESkirmishAIFaction::Soviet;
 
-	// The human slot only: a Shield rail base instead of a German army, which is picked on the next screen.
+	// The human slot only: a Shield rail base instead of the German army of the player profile.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skirmish")
 	bool bHumanUsesShieldRails = false;
 
@@ -149,7 +149,7 @@ struct FSkirmishResolvedPlayer
 
 /**
  * @brief Everything the skirmish lobby decided: the map and one row per start position of that map. Kept on the game
- * instance while travelling through faction selection; USkirmishMatchSubsystem applies it when the map loads.
+ * instance while the map loads; USkirmishMatchSubsystem then applies it.
  * Written for any player count (1v1, 1v1v1, 1v1v1v1, 2v2, 1v2...): only the map definition limits the rows.
  */
 USTRUCT(BlueprintType)
@@ -200,11 +200,8 @@ namespace SkirmishSetup
 	RTS_SURVIVAL_API FText GetBuildFocusDescription(ESkirmishBuildFocus Focus);
 	RTS_SURVIVAL_API FText GetAIFactionName(ESkirmishAIFaction Faction);
 	RTS_SURVIVAL_API FText GetAIFactionDescription(ESkirmishAIFaction Faction);
-	RTS_SURVIVAL_API FText GetHumanSideName(bool bUsesShieldRails);
-	RTS_SURVIVAL_API FText GetHumanSideDescription(bool bUsesShieldRails);
 	/** @brief Sets the army of an AI player; rolls Random with the stream. */
 	void ResolveAIFaction(ESkirmishAIFaction Faction, FRandomStream& Random, FSkirmishResolvedPlayer& OutPlayer);
-	RTS_SURVIVAL_API FText GetOccupantName(ESkirmishSlotOccupant Occupant);
 	/** Lobby colour of a row; the same colour marks its start position on the preview. */
 	RTS_SURVIVAL_API FLinearColor GetSlotColor(int32 SlotIndex);
 }

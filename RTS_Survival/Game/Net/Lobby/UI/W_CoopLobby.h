@@ -7,6 +7,12 @@
 class UEditableTextBox;
 struct FRTSLobbyListing;
 
+namespace RTSCoopLobbyUI
+{
+	/** @return A status code of the lobby service in words the player can act on; empty when it needs none. */
+	FText Explain(const FString& Code);
+}
+
 /** @brief Open from the separate COOP button in StartGameUI.
  * @note OpenCoop: call from ButtonCoop.OnClicked with the owning player.
  */
@@ -109,6 +115,7 @@ class UW_CoopLobby final : public UW_ArmyScreen
 public:
 	static void Show(APlayerController& Player);
 protected:
+	virtual FText Title() const override;
 	virtual FText Subtitle() const override;
 	virtual void Populate(URTSLobbyService& Service) override;
 	virtual void Act(ERTSCoopButton Action, int32 Value, uint8 Seat) override;
@@ -145,7 +152,6 @@ private:
 	UWidget* MakePlayersPanel(bool bEditing);
 	UWidget* MakeSeatCard(uint8 Seat, bool bEditing);
 	UWidget* MakeEnemyCard(bool bEditing);
-	UWidget* MakeVariants(uint8 Seat);
 	void AddHostMark(UHorizontalBox& Heading);
 	void AddSeatHeading(UHorizontalBox& Heading, uint8 Seat);
 	FText WaitingFor(bool bContent) const;

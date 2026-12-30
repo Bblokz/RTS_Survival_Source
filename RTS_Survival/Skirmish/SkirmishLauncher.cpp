@@ -6,24 +6,56 @@
 // RTS_Statics pulls in RTSDamageTypes.h, which needs UDamageType declared first when this file compiles alone.
 #include "GameFramework/DamageType.h"
 #include "Kismet/GameplayStatics.h"
-#include "Misc/PackageName.h"
+#include "RTS_Survival/Game/Difficulty/GameDifficultySettings/RTSGameDifficultySettings.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
 #include "SkirmishMapDefinition.h"
-#include "UI/W_SkirmishSetupMenu.h"
+#include "UI/W_SkirmishLobby.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSkirmishLauncher, Log, All);
 
 namespace SkirmishLauncherConstants
 {
-	const TCHAR* FactionSelectionMap = TEXT("/Game/RTS_Survival/FactionSelection/RTS_FactionSelection");
 	const TCHAR* MapCatalogPath = TEXT("/Game/RTS_Survival/Skirmish/DA_SkirmishMaps.DA_SkirmishMaps");
-	constexpr int32 SetupMenuZOrder = 50;
+}
+
+namespace SkirmishLauncherPrivate
+{
+	/** What the faction, commander and difficulty screens set for the other modes. */
+	void SetArmy(URTSGameInstance& GameInstance, const bool bUsesShieldRails)
+	{
+		const FRTSLobbyProfile& Profile = RTSLobbyProfile::Get();
+		// What asks for the player's faction only knows German ones; the lobby slot decides about the rail base.
+		GameInstance.SetPlayerChosenFaction(bUsesShieldRails ? ERTSFaction::GerStrikeDivision : Profile.Faction);
+		GameInstance.SetPlayerCommander(bUsesShieldRails ? ERTSCommander::NoCommander : Profile.Commander);
+		GameInstance.SetPlayerTeamColor(RTSLobbyProfile::Colour(Profile));
+	}
+
+	void SetDifficulty(URTSGameInstance& GameInstance, const ERTSGameDifficulty Level)
+	{
+		const int32* const Percentage = GetDefault<URTSGameDifficultySettings>()->DifficultyPercentageByLevel.Find(Level);
+		if (not Percentage)
+		{
+			RTSFunctionLibrary::ReportError(TEXT("LaunchSkirmish: no difficulty percentage for ") + UEnum::GetValueAsString(Level));
+			return;
+		}
+		FRTSGameDifficulty Difficulty;
+		Difficulty.DifficultyLevel = Level;
+		Difficulty.DifficultyPercentage = *Percentage;
+		Difficulty.bIsInitialized = true;
+		GameInstance.SetSelectedGameDifficulty(Difficulty);
+	}
 }
 
 void USkirmishLauncher::OpenSkirmishSetup(const UObject* WorldContextObject)
+{
+	ReopenSkirmishSetup(WorldContextObject, FText::GetEmpty());
+}
+
+void USkirmishLauncher::ReopenSkirmishSetup(const UObject* WorldContextObject, const FText& Notice)
 {
 	const TArray<USkirmishMapDefinition*> Maps = GetSkirmishMaps();
 	if (Maps.IsEmpty())
@@ -32,20 +64,33 @@ void USkirmishLauncher::OpenSkirmishSetup(const UObject* WorldContextObject)
 		return;
 	}
 	const FSkirmishMatchSetup Setup = GetLobbyStartSetup(WorldContextObject, Maps);
-	APlayerController* PlayerController = UGameplayStatics::GetPlayerController(WorldContextObject, 0);
-	UW_SkirmishSetupMenu* Menu = IsValid(PlayerController)
-		                             ? CreateWidget<UW_SkirmishSetupMenu>(PlayerController, UW_SkirmishSetupMenu::StaticClass())
-		                             : nullptr;
-	if (not IsValid(Menu))
+	APlayerController* const Player = UGameplayStatics::GetPlayerController(WorldContextObject, 0);
+	constexpr bool bCanOpenToLan = true;
+	UW_SkirmishLobby* const Lobby = UW_SkirmishLobby::Show(Player, Maps, Setup, bCanOpenToLan);
+	if (not IsValid(Lobby))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("OpenSkirmishSetup: could not create the skirmish lobby."));
 		return;
 	}
-	Menu->AddToViewport(SkirmishLauncherConstants::SetupMenuZOrder);
-	Menu->InitSetupMenu(Maps, Setup);
+	Lobby->ShowNotice(Notice);
 }
 
-bool USkirmishLauncher::LaunchSkirmish(const UObject* WorldContextObject, const FSkirmishMatchSetup& Setup)
+void USkirmishLauncher::RememberSetup(const UObject* WorldContextObject, const FSkirmishMatchSetup& Setup,
+                                      const ERTSGameDifficulty Difficulty, const ERTSVehicleBalance Balance)
+{
+	URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
+	if (not IsValid(GameInstance))
+	{
+		return;
+	}
+	GameInstance->SetSkirmishMatchSetup(Setup);
+	GameInstance->DeactivateSkirmishMatch();
+	SkirmishLauncherPrivate::SetDifficulty(*GameInstance, Difficulty);
+	GameInstance->SetVehicleBalance(Balance);
+}
+
+bool USkirmishLauncher::LaunchSkirmish(const UObject* WorldContextObject, const FSkirmishMatchSetup& Setup,
+                                       const ERTSGameDifficulty Difficulty, const ERTSVehicleBalance Balance)
 {
 	URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
 	const USkirmishMapDefinition* Map = Setup.MapDefinition.LoadSynchronous();
@@ -64,15 +109,17 @@ bool USkirmishLauncher::LaunchSkirmish(const UObject* WorldContextObject, const 
 	FSkirmishMatchSetup Stored = Setup;
 	Stored.MapPackageName = Map->Map.ToSoftObjectPath().GetLongPackageName();
 	GameInstance->SetSkirmishMatchSetup(Stored);
-	GameInstance->SetPreGameLaunchRequest(ERTSPreGameSetupFlow::FactionAndDifficulty, Map->Map);
-	GameInstance->SetAllowUnitVariantSelection(true);
+	GameInstance->ResetPreGameLaunchRequest();
+	SkirmishLauncherPrivate::SetArmy(*GameInstance, Setup.Slots[Setup.GetHumanSlotIndex()].bHumanUsesShieldRails);
+	SkirmishLauncherPrivate::SetDifficulty(*GameInstance, Difficulty);
+	GameInstance->SetVehicleBalance(Balance);
 	UE_LOG(LogSkirmishLauncher, Display, TEXT("RTS_SKIRMISH_MENU launch map=%s players=%d match=%s"),
 	       *Stored.MapPackageName, Players.Num(), *FSkirmishMatchSetup::GetMatchLabel(Players).ToString());
-	UGameplayStatics::OpenLevel(WorldContextObject, FName(SkirmishLauncherConstants::FactionSelectionMap));
+	UGameplayStatics::OpenLevelBySoftObjectPtr(WorldContextObject, Map->Map);
 	return true;
 }
 
-TArray<USkirmishMapDefinition*> USkirmishLauncher::GetSkirmishMaps()
+TArray<USkirmishMapDefinition*> USkirmishLauncher::GetShippedMaps()
 {
 	TArray<USkirmishMapDefinition*> Maps;
 	const USkirmishMapCatalog* Catalog = LoadObject<USkirmishMapCatalog>(nullptr, SkirmishLauncherConstants::MapCatalogPath);
@@ -87,13 +134,14 @@ TArray<USkirmishMapDefinition*> USkirmishLauncher::GetSkirmishMaps()
 			Maps.Add(Map);
 		}
 	}
-	UWorldBuilderCustomMaps::AppendSkirmishMaps(Maps);
 	return Maps;
 }
 
-FString USkirmishLauncher::GetFactionSelectionMapShortName()
+TArray<USkirmishMapDefinition*> USkirmishLauncher::GetSkirmishMaps()
 {
-	return FPackageName::GetShortName(SkirmishLauncherConstants::FactionSelectionMap);
+	TArray<USkirmishMapDefinition*> Maps = GetShippedMaps();
+	UWorldBuilderCustomMaps::AppendSkirmishMaps(Maps);
+	return Maps;
 }
 
 FSkirmishMatchSetup USkirmishLauncher::GetLobbyStartSetup(const UObject* WorldContextObject,

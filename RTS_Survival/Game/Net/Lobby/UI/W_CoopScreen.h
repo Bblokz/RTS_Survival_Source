@@ -24,7 +24,9 @@ enum class ERTSCoopButton : uint8
 	SetDifficulty, SetPersonality, SetEnemyColour, SetColour, SetFaction, SetCommander, SetSupport, SetVariant,
 	OpenProfile, ResetVariants, SkipFilms, SetMap,
 	// Skirmish maps only. The seat of these is the player number, 1 to 4.
-	SetAI, SetAIPersonality, SetAIColour, SetTeam, SetStart
+	SetAI, SetAIPersonality, SetAIColour, SetTeam, SetStart,
+	// The solo skirmish lobby only.
+	SetFocus, SetBalance, PressStart, OpenToLan
 };
 
 /** @brief A pictured entry under an option's description, such as one ability of a commander. */
@@ -254,6 +256,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UCanvasPanel> M_Root;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> M_Title;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_Subtitle;

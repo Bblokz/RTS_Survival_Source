@@ -9,8 +9,8 @@ struct FRTSStartWire;
 class UTexture2D;
 
 /**
- * @brief Names a player-made map in the co-op lobby. Both PCs need the same file, so the lobby compares its digest and
- * never sends the map itself. The level comes from a fixed list: a package name from the other PC is not accepted.
+ * @brief Names a player-made map, or a skirmish map of the game, in the lobby for two. Both PCs need the same file, so the
+ * lobby compares its digest and never sends the map itself. The level comes from a fixed list: a package name from the other PC is not accepted.
  */
 USTRUCT()
 struct FRTSCoopCustomMap
@@ -44,6 +44,8 @@ struct FRTSCoopCustomMap
 	FString Package() const;
 	/** @return Whether this PC has exactly this map file. */
 	bool GetIsInstalled() const;
+	/** @return Whether it is a map of the game itself, which needs no file. */
+	bool GetIsShipped() const;
 	void Put(FRTSStartWire& Wire) const;
 	void Transfer(FArchive& Archive);
 

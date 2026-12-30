@@ -21,6 +21,7 @@
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
 #include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
+#include "RTS_Survival/Skirmish/SkirmishLauncher.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 namespace RTSLobbyService
@@ -46,24 +47,101 @@ namespace RTSLobbyService
 	}
 }
 
+bool URTSLobbyService::CloseLeftMatch()
+{
+	if (not M_Backend || M_State != ERTSLobbyState::InMatch || not GetWorld() || Frozen(GetWorld()))
+	{
+		return false;
+	}
+	// The escape menu left the match without telling this service. Close the old session before a new one opens.
+	if (Return && not bM_Host)
+	{
+		// Keep the seat on disk, so that Rejoin still works for a guest who left by choice.
+		Return->Remove(*GetWorld());
+		Return.Reset();
+	}
+	Leave(FString());
+	return true;
+}
+
 void URTSLobbyService::Open()
 {
-	if (M_Backend && M_State == ERTSLobbyState::InMatch && GetWorld() && not Frozen(GetWorld()))
+	bM_FromSkirmish = false;
+	if (CloseLeftMatch() || M_Backend || not GetWorld())
 	{
-		// The escape menu left the match without telling this service. Close the old session before the browser opens.
-		if (Return && not bM_Host)
-		{
-			// Keep the seat on disk, so that Rejoin still works for a guest who left by choice.
-			Return->Remove(*GetWorld());
-			Return.Reset();
-		}
-		Leave(FString());
 		return;
+	}
+	Connect();
+	Browser();
+}
+
+bool URTSLobbyService::HostSkirmish(const FRTSCoopShared& First, FString& OutReason)
+{
+	if (CloseLeftMatch())
+	{
+		// Pump opens the new lobby once the old session is gone.
+		M_FirstShared = First;
+		bM_FromSkirmish = true;
+		return true;
 	}
 	if (M_Backend || not GetWorld())
 	{
+		OutReason = TEXT("CreateFailed");
+		return false;
+	}
+	if (not Connect())
+	{
+		OutReason = M_Status;
+		M_Status.Reset();
+		return false;
+	}
+	M_FirstShared = First;
+	Host();
+	bM_FromSkirmish = M_State == ERTSLobbyState::Creating;
+	if (not bM_FromSkirmish)
+	{
+		OutReason = M_Status;
+		M_FirstShared.Reset();
+		Back();
+	}
+	return bM_FromSkirmish;
+}
+
+bool URTSLobbyService::TakeFirstSetup(FRTSCoopShared& OutShared)
+{
+	const bool bHasOne = M_FirstShared.IsSet() && M_FirstShared->Legal();
+	if (bHasOne)
+	{
+		OutShared = *M_FirstShared;
+	}
+	M_FirstShared.Reset();
+	return bHasOne;
+}
+
+void URTSLobbyService::ShowMenuScreen(UWorld& World)
+{
+	if (not bM_FromSkirmish)
+	{
+		Browser();
 		return;
 	}
+	if (M_FirstShared.IsSet())
+	{
+		Host();
+		if (M_State == ERTSLobbyState::Creating)
+		{
+			return;
+		}
+	}
+	const FText Notice = RTSCoopLobbyUI::Explain(M_Status);
+	bM_FromSkirmish = false;
+	M_FirstShared.Reset();
+	Back();
+	USkirmishLauncher::ReopenSkirmishSetup(&World, Notice);
+}
+
+bool URTSLobbyService::Connect()
+{
 	M_PreviousProtocol = FNetworkVersion::GetGameNetworkProtocolVersion();
 	M_PreviousCompatible = FNetworkVersion::GetGameCompatibleNetworkProtocolVersion();
 	bM_VersionSet = true;
@@ -74,8 +152,7 @@ void URTSLobbyService::Open()
 	{
 		Unbind();
 		Error(TEXT("Session provider unavailable"));
-		Browser();
-		return;
+		return false;
 	}
 	WatchMenu();
 	M_Failure = GEngine->OnNetworkFailure().AddUObject(this, &URTSLobbyService::NetworkFailure);
@@ -85,7 +162,7 @@ void URTSLobbyService::Open()
 	{
 		M_Smoke = MakeShared<FRTSLobbySmoke>();
 	}
-	Browser();
+	return true;
 }
 
 void URTSLobbyService::Browser()
@@ -608,6 +685,7 @@ void URTSLobbyService::Leave(const FString& Reason)
 		return;
 	}
 	M_State = ERTSLobbyState::Leaving;
+	M_FirstShared.Reset();
 	WatchMenu();
 	ClearReturn();
 	Error(Reason);
@@ -838,7 +916,11 @@ bool URTSLobbyService::Pump(float)
 		bM_Return = false;
 		StopWatchingMenu();
 		M_State = ERTSLobbyState::Idle;
-		Browser();
+		ShowMenuScreen(*World);
+		if (not M_Backend)
+		{
+			return false;
+		}
 	}
 	const double Now = FPlatformTime::Seconds();
 	if (M_Operation.Expired(Now) || (M_Deadline && Now >= M_Deadline))
