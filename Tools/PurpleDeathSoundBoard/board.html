@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Purple Death sound board</title>
+<style>
+:root{color-scheme:dark;--bg:#151217;--card:#1d1920;--cell:#262129;--line:#3a3340;--ink:#ece6dc;--dim:#a69cab;--ivory:#e8d9b5;--red:#d8483f;
+--T:#8d8a94;--A:#b9759f;--B:#5fa79b;--C:#c09a45;--D:#6f93c4;--E:#bd7350}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:74px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:1px solid var(--line);border-radius:6px;padding:7px 12px}
+button:hover{border-color:var(--ivory)}:focus-visible{outline:2px solid var(--ivory);outline-offset:2px}
+header.bar{position:sticky;top:0;z-index:5;background:#100d12;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;padding:10px 22px;min-height:62px}
+header.bar h1{font-size:17px;font-weight:600;margin:0;white-space:nowrap}
+.count{color:var(--dim);white-space:nowrap}.count b{color:var(--ink)}
+.sp{flex:1}label.c{display:flex;gap:8px;align-items:center;color:var(--dim);white-space:nowrap}input[type=range]{accent-color:var(--ivory);width:110px}input[type=checkbox]{accent-color:var(--ivory);width:17px;height:17px}
+.go{background:var(--ivory);color:#1b1610;border-color:var(--ivory);font-weight:600;white-space:nowrap}
+.wrap{display:grid;grid-template-columns:236px minmax(0,1fr)}
+nav{position:sticky;top:62px;align-self:start;height:calc(100vh - 62px);overflow:auto;padding:18px 10px 40px 22px;border-right:1px solid var(--line)}
+nav h3{font-size:12px;font-weight:600;color:var(--dim);margin:18px 0 4px}nav h3:first-child{margin-top:0}
+nav a{display:flex;justify-content:space-between;gap:8px;color:var(--ink);text-decoration:none;padding:4px 8px;border-radius:5px;font-size:13.5px}nav a:hover{background:var(--cell)}
+nav a i{font-style:normal;font-weight:700;color:var(--k,var(--dim))}
+main{padding:26px 26px 140px;min-width:0}
+.intro{max-width:78ch;margin:0 0 20px}.intro p{margin:0 0 10px;color:var(--dim)}.intro p.l{color:var(--ink);font-size:16px}
+.fams{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 34px}
+.fam{border-left:3px solid var(--k);background:var(--card);padding:10px 14px;border-radius:0 6px 6px 0;display:flex;flex-direction:column;gap:4px}.fam b{color:var(--k)}.fam span{font-size:13px;color:var(--dim);flex:1}.fam button{font-size:12.5px;padding:4px 8px;align-self:start}
+h2.g{font-size:22px;font-weight:600;margin:44px 0 14px}h2.g:first-of-type{margin-top:0}
+section{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:18px;margin:0 0 20px}
+section h3{font-size:18px;margin:0 0 2px;font-weight:600}section>p{margin:0 0 14px;color:var(--dim);max-width:85ch}
+.st{font-size:12.5px;font-weight:400;color:var(--dim);margin-left:10px}
+.grid{display:grid;gap:10px;overflow-x:auto;padding:2px}
+.dir{display:grid;grid-row:1/-1;grid-template-rows:subgrid;background:var(--bg);border:1px solid var(--line);border-top:3px solid var(--k);border-radius:7px;padding:10px;gap:7px;min-width:168px}
+.dir.on{border-color:var(--ivory);box-shadow:inset 0 0 0 1px var(--ivory)}
+.h{display:flex;flex-direction:column;gap:3px}.h b{font-size:14.5px;line-height:1.25}.h .f{color:var(--k);font-size:12.5px;font-weight:600}.h p{margin:0;font-size:13px;line-height:1.38}.h small{color:var(--dim);font-size:12px}
+.cell{display:grid;grid-template-columns:1fr auto;align-items:stretch}
+.p{display:flex;flex-direction:column;gap:3px;text-align:left;padding:7px 9px;background:var(--cell);min-width:0;width:100%;border-radius:6px 0 0 6px}
+.p span{font-size:12.5px;line-height:1.25;display:flex;justify-content:space-between;gap:6px}.p em{font-style:normal;color:var(--dim);white-space:nowrap}
+.p svg{width:100%;height:24px;display:block}.p svg path{stroke:#83798a;stroke-width:1.5;fill:none}.p svg path+path{stroke:var(--ivory)}
+.p.play{border-color:var(--red)}.p.wait{opacity:.6}
+.m{border-left:0;border-radius:0 6px 6px 0;padding:0 7px;font-size:15px;color:var(--dim);background:var(--cell)}.m.on{color:#1b1610;background:var(--ivory);border-color:var(--ivory)}
+.none{color:var(--dim);font-size:12.5px;padding:7px 9px;border:1px dashed var(--line);border-radius:6px;align-self:stretch}
+.acts{display:flex;flex-direction:column;gap:6px;align-self:end}.acts button{width:100%;font-size:13.5px}.dir.on .pick{background:var(--ivory);color:#1b1610;border-color:var(--ivory);font-weight:600}
+.foot{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}.foot input{flex:1;min-width:200px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:8px 10px;font:inherit;font-size:14px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;max-width:760px;width:92vw;padding:20px}dialog::backdrop{background:#000a}
+dialog textarea{width:100%;height:52vh;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;font:13px/1.5 Consolas,ui-monospace,monospace}dialog .r{display:flex;gap:10px;justify-content:flex-end;margin-top:12px;align-items:center}
+@media(max-width:900px){.wrap{display:block}nav{display:none}header.bar{flex-wrap:wrap;gap:8px 14px;padding:8px 14px}header.bar h1{width:100%}.sp{display:none}main{padding:16px 12px 120px}section{padding:14px 12px}
+.grid{display:flex;flex-direction:column}.dir{display:flex;flex-direction:column}html{scroll-padding-top:172px}.acts{align-self:stretch}.p svg{height:28px}.m{min-width:42px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header class="bar"><h1>Purple Death sound board</h1><span class="count"><b id="n">0</b> of <span id="tot"></span> chosen</span><span class="sp"></span>
+<label class="c">Volume <input id="vol" type="range" min="0" max="1" step=".02" value=".7"></label>
+<label class="c"><input id="bed" type="checkbox"> Battle noise behind it</label>
+<button id="stop">Stop</button><button class="go" id="out">Copy my choices</button></header>
+<div class="wrap"><nav id="nav"></nav><main>
+<div class="intro"><p class="l">Click a waveform to hear it, then press “Choose” under the direction you want.</p>
+<p>The small + takes a single sound from another direction, so you can mix. Every option in a row is equally loud here, so you compare character and not volume. Loops play until you click again. Your choices are kept in this browser; “Copy my choices” gives the text to paste back to Claude.</p></div>
+<div class="fams" id="fams"></div><div id="rows"></div></main></div>
+<dialog id="dlg"><p style="margin-top:0" id="msg"></p><textarea id="txt" readonly></textarea><div class="r"><button id="wipe">Clear all choices</button><span class="sp"></span><button id="close" class="go">Close</button></div></dialog>
+<!--AUDIO-->
+<script>
+const ROWS=/*ROWS*/,FAM=/*FAM*/,BED=/*BED*/,LEAD=.12,KEY='pdSoundBoard1';
+let S={pick:{},mix:{},note:{}};try{S=Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=i=>document.getElementById(i),el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.textContent=h;return e};
+const col=f=>`var(--${f})`;let ctx,out,bedSrc,run=0,live=[];const packs={},bufs={};
+function audio(){if(!ctx){ctx=new(window.AudioContext||webkitAudioContext)();out=ctx.createGain();out.connect(ctx.destination);out.gain.value=$('vol').value**1.5*1.6}if(ctx.state!='running')ctx.resume()}
+async function buf(row,key){const id=row+'/'+key;if(bufs[id])return bufs[id];packs[row]??=JSON.parse($('au_'+row).textContent);const b=atob(packs[row][key]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return bufs[id]=await ctx.decodeAudioData(u.buffer)}
+function start(b,at,loop,len){const s=ctx.createBufferSource();s.buffer=b;s.connect(out);if(loop){s.loop=true;s.loopStart=LEAD;s.loopEnd=LEAD+len;s.start(at,LEAD)}else s.start(at);live.push(s);return s}
+function halt(){run++;live.forEach(s=>{try{s.stop()}catch(e){}});live=[];document.querySelectorAll('.p.play,.p.wait').forEach(e=>{e.classList.remove('play','wait');bar(e,0)});document.querySelectorAll('[data-seq]').forEach(e=>e.textContent=e.dataset.seq)}
+function bar(e,q){const p=e.querySelector('path+path');if(p)p.style.clipPath=`inset(0 ${100-100*q}% 0 0)`}
+function watch(e,at,len,loop,me){const f=()=>{if(me!=run)return;const t=ctx.currentTime-at;if(t>=0){e.classList.remove('wait');e.classList.add('play');bar(e,loop?(t%len)/len:Math.min(t/len,1))}if(!loop&&t>=len){e.classList.remove('play');bar(e,0);return}requestAnimationFrame(f)};f()}
+const cellOf=(r,k)=>document.querySelector(`.p[data-r="${r}"][data-k="${k}"]`);
+async function play(r,k){const c=cellOf(r.id,k),was=c.classList.contains('play');halt();if(was)return;audio();const me=run;c.classList.add('wait');const b=await buf(r.id,k);if(me!=run)return;const sl=r.slots.find(s=>s.id==k.slice(1)),L=r.info[k][0],at=ctx.currentTime+.03;start(b,at,sl.loop,L);watch(c,at,L,sl.loop,me)}
+// A row in the order in which the game plays it.
+function plan(r,f){const g=r.info,L=i=>g[f+i]?g[f+i][0]:0,o=[];let t=0;for(const c of r.chain){if(c=='#beat'){for(let b=0;b<5;b++)o.push(['fore',b*1.333],['main',b*1.333+.253],['open',b*1.333+.667]);t=6.9;continue}
+ if(c=='#drill'){for(let b=0;b<5;b++)o.push(['ram',b*.6]);t=3.9;continue}
+ if(c=='#pack'){for(const q of [0,.21,.5,.62,1.02,1.25,1.61,1.75])o.push(['crawler',q]);t=2.6;continue}
+ if(!L(c))continue;const lp=r.slots.find(s=>s.id==c).loop;if(lp){const d=Math.min(L(c),6);o.push([c,t,d]);t+=d}else if(c=='puncture'){o.push([c,t]);t+=.32}else if(c=='lead'){o.push([c,t]);t+=.95}else{o.push([c,t]);t+=L(c)+(/^(warning|swell|windup|descent|undermine)$/.test(c)?0:.25)}}return o}
+async function seq(r,f,btn){const was=btn.textContent=='Stop';halt();if(was)return;audio();const me=run;btn.textContent='Stop';const o=plan(r,f),bs={};for(const [i] of o)bs[i]??=await buf(r.id,f+i);if(me!=run)return;const t0=ctx.currentTime+.06;let end=0;
+ for(const [i,t,d] of o){const L=r.info[f+i][0],lp=r.slots.find(s=>s.id==i).loop,s=start(bs[i],t0+t,lp,L);if(d)s.stop(t0+t+d);end=Math.max(end,t+(d||L));const c=cellOf(r.id,f+i);setTimeout(()=>{if(me==run)watch(c,t0+t,d||L,false,me)},t*1000)}
+ setTimeout(()=>{if(me==run)halt()},end*1000+150)}
+function svg(w){let d='';[...w].forEach((c,i)=>{const h=Math.max(.6,c*1.25);d+=`M${i*2+1} ${12-h}V${12+h}`});return `<svg viewBox="0 0 112 24" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/><path d="${d}" style="clip-path:inset(0 100% 0 0)"/></svg>`}
+const nameOf=(r,f)=>f=='T'?(r.new?'Keep it silent':'Today'):`${f} ${r.dirs[f].name}`;
+const src=(r,s)=>(S.mix[r.id]||{})[s]||S.pick[r.id];
+function paint(){let n=0;for(const r of ROWS){const p=S.pick[r.id];if(p)n++;const a=document.querySelector(`nav a[data-r="${r.id}"] i`);a.textContent=p?(p=='T'?'•':p)+(Object.keys(S.mix[r.id]||{}).length?'+':''):'';a.style.setProperty('--k',col(p||'T'));
+ document.querySelectorAll(`#s_${r.id} .dir`).forEach(d=>{const on=d.dataset.f==p;d.classList.toggle('on',on);const b=d.querySelector('.pick');b.textContent=on?'Chosen':(d.dataset.f=='T'?(r.new?'Keep it silent':'Keep today’s'):'Choose');b.setAttribute('aria-pressed',on)});
+ document.querySelectorAll(`#s_${r.id} .m`).forEach(m=>{const on=(S.mix[r.id]||{})[m.dataset.s]==m.dataset.f;m.classList.toggle('on',on);m.textContent=on?'✓':'+';m.setAttribute('aria-pressed',on)})}$('n').textContent=n;save()}
+function pick(r,f){S.pick[r.id]==f?delete S.pick[r.id]:S.pick[r.id]=f;const m=S.mix[r.id]||{};for(const s in m)if(m[s]==S.pick[r.id])delete m[s];paint()}
+function mix(r,f,s){const m=S.mix[r.id]??={};m[s]==f?delete m[s]:m[s]=f;if(!Object.keys(m).length)delete S.mix[r.id];paint()}
+function text(){const o=['Purple Death sound choices'];for(const r of ROWS){const p=S.pick[r.id],m=S.mix[r.id]||{},t=S.note[r.id];if(!p&&!Object.keys(m).length&&!t)continue;let l=`${r.id}: ${p?nameOf(r,p):'(no direction chosen)'}`;for(const s in m)l+=`; ${s} from ${nameOf(r,m[s])}`;if(t)l+=` | note: ${t}`;o.push(l)}
+ const left=ROWS.filter(r=>!S.pick[r.id]).map(r=>r.id);if(left.length)o.push('Not chosen yet: '+left.join(', '));return o.join('\n')}
+function build(){$('tot').textContent=ROWS.length;const nav=$('nav'),box=$('rows');let g='';const groups=["Growth","Spines","Buildings","Unit attacks","Units","Silent today","Not in the game yet"];
+ for(const f in FAM){const d=el('div','fam');d.style.setProperty('--k',col(f));d.append(el('b','',f+'  '+FAM[f][0]),el('span','',FAM[f][1]));const b=el('button','','Choose for all open rows');b.onclick=()=>{ROWS.forEach(r=>{if(!S.pick[r.id]&&r.dirs[f])S.pick[r.id]=f});paint()};d.append(b);$('fams').append(d)}
+ for(const gr of groups){nav.append(el('h3','',gr));box.append(el('h2','g',gr));for(const r of ROWS.filter(r=>r.group==gr)){
+  const a=el('a','',null);a.href='#s_'+r.id;a.dataset.r=r.id;a.append(el('span','',r.title),el('i'));nav.append(a);
+  const s=el('section');s.id='s_'+r.id;const h=el('h3','',r.title);h.append(el('span','st',r.new?'silent in the game today':'plays today'));s.append(h,el('p','',r.about));
+  const fs=['T',...Object.keys(r.dirs)],G=el('div','grid');G.style.gridTemplateColumns=`repeat(${fs.length},minmax(168px,1fr))`;G.style.gridTemplateRows=`auto repeat(${r.slots.length},auto) auto`;
+  for(const f of fs){const d=el('div','dir');d.dataset.f=f;d.style.setProperty('--k',col(f));const H=el('div','h'),D=r.dirs[f];
+   H.append(el('span','f',f=='T'?'Now':f+' '+FAM[f][0]),el('b','',f=='T'?(r.new?'Silence':'Today'):D.name),el('p','',f=='T'?(r.new?'Nothing plays here yet.':'What the game plays now.'):D.line));if(D)H.append(el('small','','From: '+D.made));d.append(H);
+   for(const x of r.slots){const k=f+x.id,i=r.info[k];if(!i&&r.new&&f=='T'){d.append(el('div'));continue}if(!i){d.append(el('div','none',x.label+': silent'+(f=='T'&&!r.new?' or a normal shell':'')));continue}
+    const c=el('div','cell'),p=el('button','p');p.dataset.r=r.id;p.dataset.k=k;p.innerHTML='<span><b style="font-weight:500"></b><em></em></span>'+svg(i[1]);p.querySelector('b').textContent=x.label;p.querySelector('em').textContent=i[0].toFixed(1)+' s'+(x.loop?' ↻':'');
+    if(f=='T'&&x.borrowed)p.title='Borrowed from: '+x.borrowed;if(f=='T'&&x.borrowed){const q=el('span','');q.style.color='var(--dim)';q.textContent='Borrowed: '+x.borrowed;p.append(q)}
+    p.onclick=()=>play(r,k);const m=el('button','m','+');m.dataset.f=f;m.dataset.s=x.id;m.title='Use only this sound from here';m.setAttribute('aria-label','Use only this sound from '+nameOf(r,f)+': '+x.label);m.onclick=()=>mix(r,f,x.id);c.append(p,m);d.append(c)}
+   const A=el('div','acts');if(r.chain&&plan(r,f).length>1){const b=el('button','','Play in order');b.dataset.seq='Play in order';b.onclick=()=>seq(r,f,b);A.append(b)}const b=el('button','pick');b.onclick=()=>pick(r,f);A.append(b);d.append(A);G.append(d)}
+  s.append(G);const F=el('div','foot'),n=el('input');n.placeholder='Note for this row, for example “B but darker”';n.setAttribute('aria-label','Note for '+r.title);n.value=S.note[r.id]||'';n.oninput=()=>{n.value?S.note[r.id]=n.value:delete S.note[r.id];save()};F.append(n);s.append(F);box.append(s)}}
+ paint()}
+$('vol').oninput=()=>{if(out)out.gain.value=$('vol').value**1.5*1.6};$('stop').onclick=()=>{halt();if($('bed').checked){$('bed').checked=false;$('bed').onchange()}};
+$('bed').onchange=async()=>{audio();if(bedSrc){bedSrc.stop();bedSrc=null}if($('bed').checked){const b=await buf('battle','Tbed');if(!$('bed').checked||bedSrc)return;bedSrc=ctx.createBufferSource();bedSrc.buffer=b;bedSrc.loop=true;bedSrc.loopStart=LEAD;bedSrc.loopEnd=LEAD+BED[0];bedSrc.connect(out);bedSrc.start(0,LEAD)}};
+$('out').onclick=async()=>{const t=text();$('txt').value=t;let ok=true;try{await navigator.clipboard.writeText(t)}catch(e){ok=false}$('dlg').showModal();if(!ok){$('txt').select();try{ok=document.execCommand('copy')}catch(e){}}$('msg').textContent=ok?'Copied. Paste it in the chat with Claude.':'Copy this text and paste it in the chat with Claude.'};
+$('close').onclick=()=>$('dlg').close();let sure=0;$('wipe').onclick=()=>{if(!sure){sure=1;$('wipe').textContent='Press again to clear';setTimeout(()=>{sure=0;$('wipe').textContent='Clear all choices'},3000);return}S={pick:{},mix:{},note:{}};save();location.reload()};
+addEventListener('keydown',e=>{if(e.key=='Escape')halt()});
+build();
+</script></body></html>
