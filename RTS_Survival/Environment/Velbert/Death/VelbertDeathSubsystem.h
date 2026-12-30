@@ -6,6 +6,7 @@
 #include "Engine/TimerHandle.h"
 #include "RTS_Survival/Environment/Warsaw/Death/WarsawDeathFireRule.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "VelbertDeathWarmUp.h"
 #include "VelbertDeathSubsystem.generated.h"
 
 class AVelbertDemeterSite;
@@ -77,12 +78,16 @@ private:
 	// Holds the models of the skin, so that the first salvo does not wait for the disk.
 	TSharedPtr<FStreamableHandle> M_LooksLoad;
 
+	FVelbertDeathWarmUp M_WarmUp;
+	FTimerHandle M_WarmUpTimer;
 	FTimerHandle M_CoverTimer;
 	FTimerHandle M_FireRuleTimer;
 	FWarsawDeathFireRule M_FireRule;
 	bool bM_HasOpenedOne = false;
 
 	void LoadLooks(const AVelbertDemeterSite& Site);
+	void StartWarmUp();
+	void UpdateWarmUp();
 	void UpdateFireRule();
 	/** @return The skin of this site, made when it is not there yet; null when the map has none. */
 	UVelbertDeathCover* FindOrMakeCover(int32 Number);

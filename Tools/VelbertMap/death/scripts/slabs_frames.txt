@@ -1,0 +1,52 @@
+# Every frame round the start of two growths: is anything grey, and for how many frames? 30 frames a second.
+1.00 exec scalability 3
+1.20 exec ShowFlag.PostProcessMaterial 0
+3.00 view 22400 -12400 0 3000 -58 0 90
+15.00 exec VEL.Death.Salvo 1
+24.860 shot a_f00
+24.893 shot a_f01
+24.927 shot a_f02
+24.960 shot a_f03
+24.993 shot a_f04
+25.027 shot a_f05
+25.060 shot a_f06
+25.093 shot a_f07
+25.127 shot a_f08
+25.160 shot a_f09
+25.193 shot a_f10
+25.227 shot a_f11
+25.260 shot a_f12
+25.293 shot a_f13
+25.327 shot a_f14
+25.360 shot a_f15
+25.393 shot a_f16
+25.427 shot a_f17
+25.460 shot a_f18
+25.493 shot a_f19
+25.527 shot a_f20
+25.560 shot a_f21
+32.00 view 22400 8200 0 3000 -58 0 90
+35.00 exec VEL.Death.Salvo 2
+44.860 shot b_f00
+44.893 shot b_f01
+44.927 shot b_f02
+44.960 shot b_f03
+44.993 shot b_f04
+45.027 shot b_f05
+45.060 shot b_f06
+45.093 shot b_f07
+45.127 shot b_f08
+45.160 shot b_f09
+45.193 shot b_f10
+45.227 shot b_f11
+45.260 shot b_f12
+45.293 shot b_f13
+45.327 shot b_f14
+45.360 shot b_f15
+45.393 shot b_f16
+45.427 shot b_f17
+45.460 shot b_f18
+45.493 shot b_f19
+45.527 shot b_f20
+45.560 shot b_f21
+47.00 quit

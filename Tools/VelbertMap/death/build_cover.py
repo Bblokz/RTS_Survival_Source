@@ -43,7 +43,7 @@ FVelbertCover V; V.Tex = Field; V.Grid = Grid; V.Heights = GroundHeights; V.Min 
 float3 Z = 0; float3 Edges = 0; float2 Extra = 0; float2 Ground[3]; int S;
 // This point and two beside it for the slope. The cells are read once for all three, the noise is only read.
 float2 At[3] = { Pos.xy, Pos.xy + float2(45, 0), Pos.xy + float2(0, 45) };
-FVelbertCoverShape Shape[3];
+FVelbertCoverShape Shape[3]; float Most[3];
 for (S = 0; S < 3; ++S)
 {
 	Ground[S] = V.Ground(At[S]);
@@ -52,6 +52,7 @@ for (S = 0; S < 3; ++S)
 	float Wide = FringeNoise.SampleLevel(FringeNoiseSampler, float2(Turn * 7.0, Far / 1600.0) + Nest.z * 0.1, 1).r;
 	float Close = FringeNoise.SampleLevel(FringeNoiseSampler, float2(Turn * 16.0, Far / 700.0) + 0.37, 2).r;
 	Shape[S].LookAt(Wide * 0.65 + Close * 0.35, 0, Ground[S].y > 0.5 ? Ground[S].y - 1.0 : 0.5);
+	Most[S] = Nest.w - 30.0 - 280.0 * (1.0 - Close);      // a torn limit, not a circle; the outermost ground belongs to the roots
 }
 int2 Own = int2(floor(Pos.xy / 200.0)) - int2(Grid.xy);
 float D = 0, Ph = 0, Sum = 0; bool bHurts = false;
@@ -68,7 +69,7 @@ for (int N = 0; N < 25; ++N)
 	for (S = 0; S < 3; ++S)
 	{
 		float Away = length(max(abs(At[S] - Middle) - 200.0, 0));
-		Edges[S] = max(Edges[S], Shape[S].Shown(Cv, Away, length(At[S] - Nest.xy), Nest.w - 90.0));      // the last 90 cm belong to the roots
+		Edges[S] = max(Edges[S], Shape[S].Shown(Cv, Away, length(At[S] - Nest.xy), Most[S]));
 		if (S == 0) { Near = Away; }
 	}
 	bHurts = bHurts || Near <= 0;

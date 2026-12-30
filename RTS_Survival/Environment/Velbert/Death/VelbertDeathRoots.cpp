@@ -15,17 +15,20 @@ namespace VelbertDeathRootNumbers
 	const TCHAR* const Models[UVelbertDeathRoots::NumKinds] = {TEXT("SM_PD_VeinFan_A"), TEXT("SM_PD_VeinFan_B")};
 	// The harm ends this far past the middle of a cell of the edge.
 	constexpr float HurtHalfCm = PurpleDeath::CellCm;
-	constexpr float LeastPastHarmCm = 100.f;
-	constexpr float MostPastHarmCm = 300.f;
+	constexpr float LeastPastHarmCm = 230.f;
+	constexpr float MostPastHarmCm = 400.f;
 	// The foot stands inside the skin, so the root comes out of it.
 	constexpr float FootMostCm = 90.f;
 	constexpr float AsideCm = 90.f;
 	constexpr float TurnDegrees = 32.f;
-	constexpr float LeastThickness = 0.6f;
-	constexpr float MostThickness = 1.7f;
-	constexpr float SinkCm = 4.f;
+	// Seen from 30 m a root has to be as thick as an arm, some as a leg.
+	constexpr float LeastThickness = 1.6f;
+	constexpr float MostThickness = 3.2f;
+	constexpr float LeastWidth = 1.6f;
+	constexpr float MostWidth = 2.6f;
+	constexpr float SinkCm = 1.f;
 	constexpr float MostPitchDegrees = 30.f;
-	constexpr float SecondShare = 0.45f;
+	constexpr float SecondShare = 0.8f;
 	constexpr int32 DataFloats = 2;
 	constexpr int32 FadeCm = 7000;
 	constexpr int32 CullCm = 9000;
@@ -73,18 +76,25 @@ bool UVelbertDeathRoots::Setup(const FVector& Site, const int32 Kind, const UVel
 void UVelbertDeathRoots::Wear(const UPurpleDeathGrowthSubsystem& Growth)
 {
 	UMaterialInstanceDynamic* const Skin = Growth.GetFieldMaterial(TEXT("M_PD_Detail"));
-	if (not IsValid(Skin) || GetMaterial(0) == Skin)
+	if (not IsValid(Skin))
 	{
 		return;
 	}
-	Skin->SetScalarParameterValue(TEXT("GlowStrength"), M_Glow);
-	Skin->SetScalarParameterValue(TEXT("ShadeLift"), M_ShadeLight);
-	Skin->SetScalarParameterValue(TEXT("Lift"), M_Brightness);
-	for (int32 Slot = 0; Slot < GetNumMaterials(); ++Slot)
+	if (GetMaterial(0) != Skin)
 	{
-		SetMaterial(Slot, Skin);
+		Skin->SetScalarParameterValue(TEXT("GlowStrength"), M_Glow);
+		Skin->SetScalarParameterValue(TEXT("ShadeLift"), M_ShadeLight);
+		Skin->SetScalarParameterValue(TEXT("Lift"), M_Brightness);
+		for (int32 Slot = 0; Slot < GetNumMaterials(); ++Slot)
+		{
+			SetMaterial(Slot, Skin);
+		}
 	}
-	SetVisibility(true);
+	// Until its shaders are prepared the engine would draw it in default grey.
+	if (not GetVisibleFlag() && not IsPSOPrecaching())
+	{
+		SetVisibility(true);
+	}
 }
 
 void UVelbertDeathRoots::Plant(const UPurpleDeathGrowthSubsystem& Growth)
@@ -163,7 +173,7 @@ void UVelbertDeathRoots::PlantCell(const FPurpleDeathField& Field, const FIntPoi
 	const float Pitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Rise, PurpleDeath::CellCm)), -MostPitchDegrees, MostPitchDegrees);
 	const float Along = float(Length / Model.Max.X);
 	const float Thickness = Along * Mine.FRandRange(LeastThickness, MostThickness);
-	const FTransform Place(FRotator(Pitch, Yaw, 0.f), FVector(Foot, Height - SinkCm), FVector(Along, Along, Thickness));
+	const FTransform Place(FRotator(Pitch, Yaw, 0.f), FVector(Foot, Height - SinkCm), FVector(Along, Along * Mine.FRandRange(LeastWidth, MostWidth), Thickness));
 	const int32 Instance = AddInstance(Place, true);
 	(void)SetCustomData(Instance, {float(Cell.X), float(Cell.Y)}, true);
 }

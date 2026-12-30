@@ -56,7 +56,8 @@ public:
 	void Follow(const UMaterialInstanceDynamic& Skin, const UPurpleDeathGrowthSubsystem& Growth);
 
 	/** @return Whether it knows its ground and the state of the growth, so it can take the place of the growth's own tiles. */
-	bool GetIsReady() const { return bM_IsReady; }
+	// The engine draws a new component in default grey until its shaders are prepared, each time, however often they were drawn before.
+	bool GetIsReady() const { return bM_IsReady && not IsPSOPrecaching(); }
 
 	/** @return Whether all ground this source can ever hurt lies under this skin. */
 	bool GetIsOver(const FPurpleDeathSource& Source) const;

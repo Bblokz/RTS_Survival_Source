@@ -414,7 +414,9 @@ bool FVelbertDeathSkinTest::RunTest(const FString& Parameters)
 	const FSkinCount Grown = Check(TEXT("fully grown"));
 	TestTrue(TEXT("it spread"), Grown.NumHurting > Young.NumHurting);
 	TestRoots(*this, Night, *Cover);
-	TestTrue(TEXT("the fringe is 2 to 3 m at its widest"), Grown.WidestCm >= 200.f && Grown.WidestCm <= 300.f);
+	// Measured between points of a 25 cm grid, so it reads up to half a diagonal more than it is.
+	constexpr float GridErrorCm = 18.f;
+	TestTrue(TEXT("the fringe is 2 to 3 m at its widest"), Grown.WidestCm >= 200.f && Grown.WidestCm <= 300.f + GridErrorCm);
 
 	for (TActorIterator<APurpleDeathGround> Ground(Night.World); Ground; ++Ground)
 	{

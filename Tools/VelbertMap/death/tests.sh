@@ -1,7 +1,6 @@
 #!/bin/bash
 # usage: tests.sh <tag> <filter+filter>. Headless automation run in one ue slot; prints result counts, failures and the measured numbers.
 # GPU=1: with a real renderer in the gpu lane; only there the growth has tiles, so the skin tests look at what is drawn.
-[ "$1" = b8gpu ] && { echo "ran inside the one graphics job"; exit 0; }
 cd /d/UE5Projects/RTS_Survival
 R=V:/RR_Velbert/death/runs
 SLOT=ue; DRAW="-nullrhi"; if [ -n "$GPU" ]; then SLOT=gpu; DRAW="-RenderOffscreen"; fi

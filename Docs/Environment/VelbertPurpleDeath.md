@@ -55,6 +55,15 @@ Wagon and trees are own actors (parent `VelbertLivingProp` of `living`): tanks c
 Tools: `dth_sites.py` (models), `dth_paint_sites.py`, `sites_layout.py` (where things stand), `build_sites.py`, `make_placement_r6.py`. The meshes hold the ground heights of their site: if terrain
 changes the ground there, run `dth_sites.py` and `build_sites.py` (`S_AGAIN=1`) again.
 
+## The skin on the growth (from the installation of round 8 on)
+
+While a growth is open, a skin lies over the ground tiles of the growth code: wet, dark, veined, torn at the edge. Everything that hurts lies under it; what reaches further out is harmless.
+- `VelbertDeathCover` (skin) and `VelbertDeathRoots` (roots round the edge). The shape of the edge is written once, in `VelbertDeathCoverShape.h`; `build_cover.py` copies it into `M_VEL_DTH_Cover`, so build the material again after a change there.
+- `CoverMaterial` in `DA_VEL_PurpleDeath` is the switch: empty means no skin and no roots.
+- The first drawing of the material on a computer shows grey slabs for about 1.5 s. So the part `SkinWarmUp` of `BP_VEL_DTH_DeadCanister_Bare` draws it from map start, far under and far above the map. The bounds of that actor therefore span about 1 km each way: never seat it by its bounds.
+- The growth's `BurstDust` is made for daylight and is a white cloud at night.
+- Measure with `cover_cost2.py`, look with `scripts/slabs_*.txt`. The tests `RTS.VelbertDeath.Skin*` need a renderer (`GPU=1 tests.sh`).
+
 ## For the next one who works on it
 
 - Code `Source/RTS_Survival/Environment/Velbert/Death/`, assets `/Game/RTS_Survival/Blueprints/Environment/Velbert/Death/`, numbers `DA_VEL_PurpleDeath`,

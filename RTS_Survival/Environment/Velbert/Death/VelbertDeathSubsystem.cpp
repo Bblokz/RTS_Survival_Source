@@ -8,11 +8,16 @@
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathField.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGround.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSettings.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathMeshes.h"
 #include "RTS_Survival/Missions/Velbert/VelbertEngine.h"
 #include "TimerManager.h"
+#include "UObject/UObjectIterator.h"
 #include "VelbertDeathBody.h"
 #include "VelbertDeathCover.h"
 #include "VelbertDeathRoots.h"
@@ -23,9 +28,38 @@ namespace VelbertDeathSubsystem
 {
 	constexpr float FireRuleSeconds = 0.5f;
 	constexpr float CoverSeconds = 0.1f;
+	constexpr float WarmUpSeconds = 0.1f;
 	// All 2401 points are known long before the 10 s of the warning are over.
 	constexpr int32 GroundPointsPerStep = 100;
 	const TCHAR* const MeshFolder = TEXT("/Game/RTS_Survival/Environment/PurpleDeathGrowth/Meshes/");
+	const TCHAR* const MaterialFolder = TEXT("/Game/RTS_Survival/Environment/PurpleDeathGrowth/Materials/");
+	// What the growth itself makes in the frame in which it opens (APurpleDeathGround::DetailKinds). A growth that is not
+	// "dangerous" prepares nothing ahead, so its ground and these would be grey in that frame, and loading them would hold it up.
+	const TCHAR* const GrowthSkin = TEXT("M_PD_Ground");
+	const TCHAR* const DetailSkin = TEXT("M_PD_Detail");
+	const TCHAR* const NestModel = TEXT("SM_PD_NestBody");
+	const TCHAR* const DetailModels[] = {
+		TEXT("SM_PD_VeinFan_A"), TEXT("SM_PD_VeinFan_B"), TEXT("SM_PD_Pustules_A"), TEXT("SM_PD_Pustules_B"),
+		TEXT("SM_PD_Tendril"), TEXT("SM_PD_Skirt_A"), TEXT("SM_PD_Skirt_B")};
+	constexpr float DustRangeCm = 500.f;
+
+	/**
+	 * @brief The growth bursts with a cloud of house dust, made for daylight: at night on open ground it is a white square of
+	 * 8 m for 3 s. The first opening of a match has none, its effect is not loaded yet; so the later ones get none either.
+	 */
+	void RemoveHouseDust(const UWorld& World, const FVector& Location)
+	{
+		const UNiagaraSystem* const Dust = UPurpleDeathGrowthSettings::Get().BurstDust.Get();
+		for (TObjectIterator<UNiagaraComponent> Cloud; Dust != nullptr && Cloud; ++Cloud)
+		{
+			if (Cloud->GetWorld() == &World && Cloud->GetAsset() == Dust &&
+				FVector::Dist(Cloud->GetComponentLocation(), Location) < DustRangeCm)
+			{
+				Cloud->DeactivateImmediate();
+				Cloud->SetVisibility(false);
+			}
+		}
+	}
 }
 
 bool UVelbertDeathSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -40,7 +74,9 @@ void UVelbertDeathSubsystem::Deinitialize()
 	{
 		World->GetTimerManager().ClearTimer(M_FireRuleTimer);
 		World->GetTimerManager().ClearTimer(M_CoverTimer);
+		World->GetTimerManager().ClearTimer(M_WarmUpTimer);
 	}
+	M_WarmUp.Stop();
 	M_LooksLoad.Reset();
 	Super::Deinitialize();
 }
@@ -60,23 +96,67 @@ void UVelbertDeathSubsystem::LoadLooks(const AVelbertDemeterSite& Site)
 	{
 		return;
 	}
-	TArray<const TCHAR*> Names = {UVelbertDeathCover::TileName};
+	TArray<const TCHAR*> Names = {UVelbertDeathCover::TileName, VelbertDeathSubsystem::NestModel};
+	Names.Append(VelbertDeathSubsystem::DetailModels, UE_ARRAY_COUNT(VelbertDeathSubsystem::DetailModels));
 	for (int32 Kind = 0; Kind < UVelbertDeathRoots::NumKinds; ++Kind)
 	{
 		Names.Add(UVelbertDeathRoots::GetModelName(Kind));
 	}
 	TArray<FSoftObjectPath> Paths;
-	for (const TCHAR* const Name : Names)
+	const auto AddPath = [&Paths](const TCHAR* const Folder, const TCHAR* const Name)
 	{
-		const FString Package = FString(VelbertDeathSubsystem::MeshFolder) + Name;
+		const FString Package = FString(Folder) + Name;
 		if (FPackageName::DoesPackageExist(Package))
 		{
 			Paths.Emplace(Package + TEXT(".") + Name);
 		}
+	};
+	for (const TCHAR* const Name : Names)
+	{
+		AddPath(VelbertDeathSubsystem::MeshFolder, Name);
 	}
+	AddPath(VelbertDeathSubsystem::MaterialFolder, VelbertDeathSubsystem::GrowthSkin);
+	AddPath(VelbertDeathSubsystem::MaterialFolder, VelbertDeathSubsystem::DetailSkin);
 	if (not Paths.IsEmpty())
 	{
-		M_LooksLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
+		M_LooksLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(
+			MoveTemp(Paths), FStreamableDelegate::CreateUObject(this, &UVelbertDeathSubsystem::StartWarmUp));
+	}
+}
+
+void UVelbertDeathSubsystem::StartWarmUp()
+{
+	const TArray<AVelbertDemeterSite*> Sites = GetSites();
+	AVelbertDemeterSite* const* const Found = Sites.FindByPredicate([](const AVelbertDemeterSite* Site)
+	{
+		return IsValid(Site->GetTuning()) && IsValid(Site->GetTuning()->CoverMaterial.Get());
+	});
+	if (Found == nullptr || GetWorld() == nullptr)
+	{
+		return;
+	}
+	AVelbertDemeterSite& Holder = **Found;
+	M_WarmUp.Add(Holder, FPurpleDeathMeshes::Find(UVelbertDeathCover::TileName), Holder.GetTuning()->CoverMaterial.Get());
+	for (int32 Kind = 0; Kind < UVelbertDeathRoots::NumKinds; ++Kind)
+	{
+		M_WarmUp.Add(Holder, FPurpleDeathMeshes::Find(UVelbertDeathRoots::GetModelName(Kind)), nullptr);
+	}
+	M_WarmUp.Add(Holder, FPurpleDeathMeshes::Find(UVelbertDeathCover::TileName),
+	             FPurpleDeathMeshes::FindMaterial(VelbertDeathSubsystem::GrowthSkin));
+	M_WarmUp.Add(Holder, FPurpleDeathMeshes::Find(VelbertDeathSubsystem::NestModel), nullptr);
+	for (const TCHAR* const Model : VelbertDeathSubsystem::DetailModels)
+	{
+		M_WarmUp.Add(Holder, FPurpleDeathMeshes::Find(Model), FPurpleDeathMeshes::FindMaterial(VelbertDeathSubsystem::DetailSkin));
+	}
+	GetWorld()->GetTimerManager().SetTimer(M_WarmUpTimer, this, &UVelbertDeathSubsystem::UpdateWarmUp,
+	                                       VelbertDeathSubsystem::WarmUpSeconds, true);
+}
+
+void UVelbertDeathSubsystem::UpdateWarmUp()
+{
+	if (M_WarmUp.Update())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(M_WarmUpTimer);
 	}
 }
 
@@ -136,6 +216,7 @@ void UVelbertDeathSubsystem::NoteGrowthOpened(const AVelbertDemeterSite& Site)
 	GetWorld()->GetTimerManager().SetTimer(M_FireRuleTimer, this, &UVelbertDeathSubsystem::UpdateFireRule,
 	                                       VelbertDeathSubsystem::FireRuleSeconds, true);
 	UpdateFireRule();
+	VelbertDeathSubsystem::RemoveHouseDust(*GetWorld(), Site.GetActorLocation());
 	OpenCover(Site.GetSiteNumber());
 	if (bM_HasOpenedOne)
 	{
@@ -253,7 +334,8 @@ void UVelbertDeathSubsystem::UpdateCovers()
 	}
 	// One component holds the growth's own tiles of all sites, and two skins on the same ground would flicker. So the skins
 	// take over only when they cover everything that hurts; otherwise the tiles show everywhere. What stands in it stays.
-	const bool bCoversShow = not Ready.IsEmpty() && IsValid(Growth) && GetIsAllUnder(*Growth, Ready);
+	// At a checkpoint right after the start the skins may not be ready to be drawn yet; that would be grey slabs.
+	const bool bCoversShow = not M_WarmUp.GetIsBusy() && not Ready.IsEmpty() && IsValid(Growth) && GetIsAllUnder(*Growth, Ready);
 	for (UVelbertDeathCover* const Cover : Ready)
 	{
 		if (Cover->GetVisibleFlag() != bCoversShow)
