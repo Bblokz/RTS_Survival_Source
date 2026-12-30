@@ -56,6 +56,8 @@ namespace TankTrailPrivate
 	// full-depth body covers the ramp; where a tank stopped or reversed, the rut ends in a slope instead of a vertical
 	// wall that the landscape shading turned into a black dot. The ramps also close the gaps of turning tanks.
 	constexpr float EndCapLengthFraction = 1.5f;
+	// Of a single mark: this share of its width at the front and at the back is slope.
+	constexpr float MarkSlopeFraction = 0.25f;
 	constexpr int32 TrianglesPerStrip = 6;
 	constexpr int32 StripsPerSegment = 3;
 
@@ -257,7 +259,7 @@ void UTankTrailSubsystem::OnActorSpawned(AActor* SpawnedActor)
 
 void UTankTrailSubsystem::RegisterTank(ATrackedTankMaster* Tank)
 {
-	if (not IsValid(Tank))
+	if (not IsValid(Tank) || not Tank->GetLeavesTrackRuts())
 	{
 		return;
 	}
@@ -355,6 +357,11 @@ void UTankTrailSubsystem::UpdateTrails()
 		Vehicle.LastLeftTrack = LeftTrack;
 		Vehicle.LastRightTrack = RightTrack;
 	}
+	for (const FTankTrailMark& Mark : M_Marks)
+	{
+		AddMarkTriangles(Mark, Triangles);
+	}
+	M_Marks.Reset();
 	if (Triangles.Num() > 0)
 	{
 		DrawTriangles(Triangles);
@@ -400,6 +407,25 @@ void UTankTrailSubsystem::AddTrackSegment(const FVector2D& From, const FVector2D
 	AddRutStrip(From - EndCap, From, Side, TrackWidth, 0.f, RutAlpha, OutTriangles);
 	AddRutStrip(From, To, Side, TrackWidth, RutAlpha, RutAlpha, OutTriangles);
 	AddRutStrip(To, To + EndCap, Side, TrackWidth, RutAlpha, 0.f, OutTriangles);
+}
+
+void UTankTrailSubsystem::AddMark(const FVector2D& Place, const float WidthCm)
+{
+	if (GetIsTrailRenderingActive() && WidthCm > 0.f)
+	{
+		M_Marks.Add({Place, WidthCm});
+	}
+}
+
+void UTankTrailSubsystem::AddMarkTriangles(const FTankTrailMark& Mark, TArray<FCanvasUVTri>& OutTriangles) const
+{
+	using namespace TankTrailPrivate;
+	const FVector2D Side(0.0, 1.0);
+	const FVector2D Half(Mark.WidthCm * 0.5f, 0.0);
+	const FVector2D Flat = Half - FVector2D(Mark.WidthCm * MarkSlopeFraction, 0.0);
+	AddRutStrip(Mark.Place - Half, Mark.Place - Flat, Side, Mark.WidthCm, 0.f, RutAlpha, OutTriangles);
+	AddRutStrip(Mark.Place - Flat, Mark.Place + Flat, Side, Mark.WidthCm, RutAlpha, RutAlpha, OutTriangles);
+	AddRutStrip(Mark.Place + Flat, Mark.Place + Half, Side, Mark.WidthCm, RutAlpha, 0.f, OutTriangles);
 }
 
 void UTankTrailSubsystem::AddRutStrip(const FVector2D& Start, const FVector2D& End, const FVector2D& Side,

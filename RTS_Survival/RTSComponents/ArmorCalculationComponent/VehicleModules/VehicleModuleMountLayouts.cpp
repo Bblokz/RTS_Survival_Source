@@ -156,6 +156,7 @@ namespace VehicleModuleMountLayoutsPrivate
 		switch (TankSubtype)
 		{
 		case ETankSubtype::Tank_T34_85:
+		case ETankSubtype::Tank_PD_HuskTank:
 		case ETankSubtype::Tank_T34_85_Karusel:
 		case ETankSubtype::Tank_T34_85_Yozh:
 		case ETankSubtype::Tank_T34_85_Rubin:

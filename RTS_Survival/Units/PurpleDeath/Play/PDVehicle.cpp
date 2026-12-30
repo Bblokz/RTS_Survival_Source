@@ -17,8 +17,10 @@
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/NavCollision/RTSNavCollision.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Units/PurpleDeath/Legs/PDVehicleLegsAnimInstance.h"
+#include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSVehicleAvoidanceSubsystem.h"
 #include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSVehicleFootprint.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
@@ -31,10 +33,8 @@ namespace PDVehicleStatics
 	constexpr float MeshZOffsetCm = 200.f;
 
 	constexpr float SinkStepSeconds = 0.033f;
-	constexpr float LieSeconds = 6.f;
-	constexpr float SinkSeconds = 5.f;
-	// Deep enough for the highest of them.
-	constexpr float SinkDepthCm = 350.f;
+	// How far from its own place on the hull it looks for ground when no vehicle is left to stand beside.
+	const FVector GroundSearchExtent(200.f, 200.f, 800.f);
 }
 
 TArray<FArmorSettings> PDVehicleArmor::MakePlates(const FBox& Box, const FPDHull& Hull)
@@ -113,6 +113,13 @@ void APDVehicle::PostInitializeComponents()
 	PostInitializeComponents_CreateLoop();
 	PostInitializeComponents_CreateHitBody();
 	Super::PostInitializeComponents();
+	// Not ChassisMesh: the Blueprint hands that one over when it begins play.
+	if (const USkeletalMeshComponent* const Body = FindBody())
+	{
+		M_FootMarks.Setup(Body, GetFootMarkCm());
+		// Before the optimizer starts.
+		M_OwnTickOption = Body->VisibilityBasedAnimTickOption;
+	}
 	if (ULandscapeDeformComponent* const TrackMarks = FindComponentByClass<ULandscapeDeformComponent>())
 	{
 		// Before BeginPlay, where it would start to press the tracks of a tank into the ground.
@@ -122,6 +129,56 @@ void APDVehicle::PostInitializeComponents()
 	{
 		GetRTSComponent()->SetUnitSubtype(ENomadicSubtype::Nomadic_None, GetHull().Subtype);
 	}
+}
+
+void APDVehicle::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UpdateKeepsPose();
+	if (IsUnitAlive() && GetIsOnGround() && not IsHidden() && GetAttachParentActor() == nullptr)
+	{
+		M_FootMarks.Update(DeltaSeconds);
+	}
+}
+
+void APDVehicle::UpdateKeepsPose()
+{
+	if (not IsValid(ChassisMesh))
+	{
+		return;
+	}
+	if (not GetNeedsPoseNow())
+	{
+		ReturnPoseToOptimizer();
+		return;
+	}
+	bM_KeepsPose = true;
+	// Again each frame: the optimizer changes both whenever the camera comes or goes.
+	ChassisMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
+	if (not ChassisMesh->IsComponentTickEnabled())
+	{
+		ChassisMesh->SetComponentTickEnabled(true);
+	}
+}
+
+void APDVehicle::ReturnPoseToOptimizer()
+{
+	if (not bM_KeepsPose)
+	{
+		return;
+	}
+	bM_KeepsPose = false;
+	ChassisMesh->VisibilityBasedAnimTickOption = M_OwnTickOption;
+	const URTSOptimizer* const Optimizer = FindComponentByClass<URTSOptimizer>();
+	const bool bIsOptimizing = IsValid(Optimizer)
+		&& Optimizer->GetCurrentOptimizationDistance() != ERTSOptimizationDistance::None;
+	if (not bIsOptimizing || not IsUnitAlive())
+	{
+		return;
+	}
+	// It only acts when the camera comes or goes, so it has to begin anew to see to this mesh now.
+	SetUnitOptimizationEnabled(false);
+	SetUnitOptimizationEnabled(true);
 }
 
 void APDVehicle::PostInitializeComponents_CreateLoop()
@@ -241,6 +298,91 @@ float APDVehicle::TakeDamage(const float DamageAmount, FDamageEvent const& Damag
 	return Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 }
 
+void APDVehicle::MountVehicle(AActor& Vehicle, const FTransform& Place)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || GetIsMounted() || not IsUnitAlive() || not IsValid(ChassisMesh))
+	{
+		return;
+	}
+	SetChassisAnchored(true);
+	SwitchSolidPartsOff();
+	SetFooting(EVehicleFooting::RidingOnVehicle);
+	if (IsValid(RTSNavCollision))
+	{
+		RTSNavCollision->EnableAffectNavmesh(false);
+	}
+	SetActorTransform(Place, false, nullptr, ETeleportType::TeleportPhysics);
+	AttachToActor(&Vehicle, FAttachmentTransformRules::KeepWorldTransform);
+}
+
+void APDVehicle::DismountVehicle(const bool bDead)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not GetIsMounted())
+	{
+		return;
+	}
+	const AActor* const Vehicle = GetAttachParentActor();
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	if (not bDead)
+	{
+		SetActorTransform(FindPlaceBesideVehicle(Vehicle), false, nullptr, ETeleportType::ResetPhysics);
+	}
+	SetFooting(EVehicleFooting::OnGround);
+	if (bDead)
+	{
+		return;
+	}
+	SwitchSolidPartsOn();
+	SetChassisAnchored(false);
+}
+
+void APDVehicle::SwitchSolidPartsOff()
+{
+	M_SolidPartsOffWhileMounted.Reset();
+	for (UPrimitiveComponent* const Part : TInlineComponentArray<UPrimitiveComponent*>(this))
+	{
+		// What only answers questions, such as the hit body and the selection area, stays as it is.
+		if (not CollisionEnabledHasPhysics(Part->GetCollisionEnabled()))
+		{
+			continue;
+		}
+		M_SolidPartsOffWhileMounted.Add({Part, Part->GetCollisionEnabled()});
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+}
+
+void APDVehicle::SwitchSolidPartsOn()
+{
+	for (const FSolidPart& Solid : M_SolidPartsOffWhileMounted)
+	{
+		if (Solid.Part.IsValid())
+		{
+			Solid.Part->SetCollisionEnabled(Solid.Collision);
+		}
+	}
+	M_SolidPartsOffWhileMounted.Reset();
+}
+
+FTransform APDVehicle::FindPlaceBesideVehicle(const AActor* const Vehicle) const
+{
+	// Vehicles stand a little above the ground their nav point lies on, and the search below keeps that height.
+	bool bHasGround = false;
+	FVector Place = IsValid(Vehicle) ? Vehicle->GetActorLocation()
+		                : URTSBlueprintFunctionLibrary::RTSProjectLocationToNavigation(
+			                this, GetActorLocation(), PDVehicleStatics::GroundSearchExtent, bHasGround);
+	const FRTSVehicleFootprint Footprint = RTSVehicleFootprint::BuildFromChassisMesh(ChassisMesh);
+	const UWorld* const World = GetWorld();
+	const URTSVehicleAvoidanceSubsystem* const Avoidance =
+		IsValid(World) ? World->GetSubsystem<URTSVehicleAvoidanceSubsystem>() : nullptr;
+	FVector FreePlace;
+	if (IsValid(Avoidance) && Footprint.GetIsValid()
+		&& Avoidance->FindFreeLocationNear(Place, Footprint.GetCornerRadius(), this, FreePlace))
+	{
+		Place = FreePlace;
+	}
+	return FTransform(FRotator(0.f, GetActorRotation().Yaw, 0.f), Place, GetActorScale3D());
+}
+
 void APDVehicle::LieDown()
 {
 	const UWorld* const World = GetWorld();
@@ -249,10 +391,7 @@ void APDVehicle::LieDown()
 		return;
 	}
 	bM_IsLyingDead = true;
-	if (UPDVehicleLegsAnimInstance* const Legs = GetLegs())
-	{
-		Legs->StartDeath(M_PushOfLastHit);
-	}
+	PlayDeathPose(M_PushOfLastHit);
 	SetChassisAnchored(true);
 	SetActorEnableCollision(false);
 	if (IsValid(RTSNavCollision))
@@ -281,17 +420,26 @@ void APDVehicle::LieDown()
 	                                  bLoops);
 }
 
+void APDVehicle::PlayDeathPose(const FVector& Push)
+{
+	if (UPDVehicleLegsAnimInstance* const Legs = GetLegs())
+	{
+		Legs->StartDeath(Push);
+	}
+}
+
 void APDVehicle::UpdateSinking()
 {
 	using namespace PDVehicleStatics;
+	const FPDCorpse Corpse = GetCorpse();
 	M_SecondsDead += SinkStepSeconds;
-	if (M_SecondsDead < LieSeconds)
+	if (M_SecondsDead < Corpse.LieSeconds)
 	{
 		return;
 	}
-	AddActorWorldOffset(FVector(0.f, 0.f, -SinkDepthCm * SinkStepSeconds / SinkSeconds));
-	if (M_SecondsDead < LieSeconds + SinkSeconds)
+	if (M_SecondsDead < Corpse.LieSeconds + Corpse.SinkSeconds)
 	{
+		AddActorWorldOffset(FVector(0.f, 0.f, -Corpse.SinkDepthCm * SinkStepSeconds / Corpse.SinkSeconds));
 		return;
 	}
 	if (const UWorld* const World = GetWorld())

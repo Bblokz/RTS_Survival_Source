@@ -30,5 +30,7 @@ private:
 	AActor* FindCreature() const;
 	/** The nearest ordinary unit that was spawned together with the creature, or null. */
 	AActor* FindOpponent(const AActor& Creature) const;
+	/** @brief The units and guns the map itself has near this place would join in. */
+	void ClearBystanders(const AActor& Creature) const;
 	static void AttackWhenIdle(AActor& Unit, AActor& Enemy);
 };

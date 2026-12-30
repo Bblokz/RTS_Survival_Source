@@ -43,6 +43,9 @@ def dump_components(asset, name):
 
 for path in os.environ["PD_DUMP"].split(","):
     asset = unreal.load_asset(path)
+    if asset is None:
+        print("PDPLAY dump MISSING", path)
+        continue
     name = path.split("/")[-1]
     ok = export(asset, name + ".t3d")
     if isinstance(asset, unreal.Blueprint):

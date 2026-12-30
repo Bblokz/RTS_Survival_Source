@@ -6,10 +6,13 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "Camera/CameraActor.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "PDTrueGap.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
@@ -21,15 +24,29 @@
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
+#include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/Units/PurpleDeath/Legs/PDVehicleLegsAnimInstance.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDBurster.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDCrawler.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDHuskGrowthComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDHuskSoldier.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDLandingMark.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDLatcher.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDMortarBloom.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDPodTube.h"
 #include "RTS_Survival/Units/PurpleDeath/Play/PDQuillWalker.h"
 #include "RTS_Survival/Units/PurpleDeath/Play/PDReach.h"
 #include "RTS_Survival/Units/PurpleDeath/Play/PDVehicle.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
-#include "RTS_Survival/Units/PurpleDeath/Play/PDQuillTurret.h"
 #include "RTS_Survival/Units/PurpleDeath/Play/PDUnitNumbers.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDUnits.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
@@ -58,9 +75,19 @@ namespace PDUnitsMapTestPrivate
 	};
 
 	constexpr uint8 Crawlers = static_cast<uint8>(ESquadSubtype::Squad_PD_Crawlers);
+	constexpr uint8 HuskSquad = static_cast<uint8>(ESquadSubtype::Squad_PD_HuskSquad);
 	constexpr uint8 Ram = static_cast<uint8>(ETankSubtype::Tank_PD_Ram);
 	constexpr uint8 QuillWalker = static_cast<uint8>(ETankSubtype::Tank_PD_QuillWalker);
+	constexpr uint8 Latcher = static_cast<uint8>(ETankSubtype::Tank_PD_Latcher);
+	constexpr uint8 Burster = static_cast<uint8>(ETankSubtype::Tank_PD_Burster);
+	constexpr uint8 MortarBloom = static_cast<uint8>(ETankSubtype::Tank_PD_MortarBloom);
+	constexpr uint8 HuskTank = static_cast<uint8>(ETankSubtype::Tank_PD_HuskTank);
+	constexpr uint8 PurpleSwarm = static_cast<uint8>(ETankSubtype::Tank_PD_PurpleSwarm);
+	constexpr uint8 RustSwarm = static_cast<uint8>(ETankSubtype::Tank_PD_RustSwarm);
+	constexpr uint8 Panzer4 = static_cast<uint8>(ETankSubtype::Tank_PzIV_H);
 	constexpr uint8 Jaegers = static_cast<uint8>(ESquadSubtype::Squad_Ger_JagerTruppKar98k);
+	// Carries no gun: what happens to it and beside it is the creature's own work.
+	constexpr uint8 Unarmed = static_cast<uint8>(ETankSubtype::Tank_PzIV_Harvester);
 	constexpr uint8 Marder = static_cast<uint8>(ETankSubtype::Tank_Marder);
 	constexpr uint8 Luchs = static_cast<uint8>(ETankSubtype::Tank_PzII_Luchs);
 
@@ -72,6 +99,22 @@ namespace PDUnitsMapTestPrivate
 		{TEXT("Ram_P2"), EAllUnitType::UNType_Tank, Ram, 2, EAllUnitType::UNType_Tank, Marder, 2500.f, false},
 		{TEXT("QuillWalker_P1"), EAllUnitType::UNType_Tank, QuillWalker, 1, EAllUnitType::UNType_Tank, Marder, 4000.f, false},
 		{TEXT("QuillWalker_P2"), EAllUnitType::UNType_Tank, QuillWalker, 2, EAllUnitType::UNType_Tank, Marder, 4000.f, false},
+		{TEXT("Latcher_P1"), EAllUnitType::UNType_Tank, Latcher, 1, EAllUnitType::UNType_Tank, Unarmed, 2500.f, false},
+		{TEXT("Latcher_P2"), EAllUnitType::UNType_Tank, Latcher, 2, EAllUnitType::UNType_Tank, Unarmed, 2500.f, false},
+		{TEXT("Burster_P1"), EAllUnitType::UNType_Tank, Burster, 1, EAllUnitType::UNType_Tank, Unarmed, 1800.f, false},
+		{TEXT("Burster_P2"), EAllUnitType::UNType_Tank, Burster, 2, EAllUnitType::UNType_Tank, Unarmed, 1800.f, false},
+		{TEXT("BursterShot_P2"), EAllUnitType::UNType_Tank, Burster, 2, EAllUnitType::UNType_Tank, Unarmed, 1800.f, false},
+		// Near enough to see its victim itself: in co-op the fog of war decides, not the marks of this test.
+		{TEXT("MortarBloom_P1"), EAllUnitType::UNType_Tank, MortarBloom, 1, EAllUnitType::UNType_Tank, Unarmed, 4200.f, false},
+		{TEXT("MortarBloom_P2"), EAllUnitType::UNType_Tank, MortarBloom, 2, EAllUnitType::UNType_Tank, Unarmed, 4200.f, false},
+		{TEXT("HuskTank_P1"), EAllUnitType::UNType_Tank, HuskTank, 1, EAllUnitType::UNType_Tank, Panzer4, 3000.f, false},
+		{TEXT("HuskTank_P2"), EAllUnitType::UNType_Tank, HuskTank, 2, EAllUnitType::UNType_Tank, Panzer4, 3000.f, false},
+		{TEXT("HuskSquad_P1"), EAllUnitType::UNType_Squad, HuskSquad, 1, EAllUnitType::UNType_Squad, Jaegers, 2200.f, false},
+		{TEXT("HuskSquad_P2"), EAllUnitType::UNType_Squad, HuskSquad, 2, EAllUnitType::UNType_Squad, Jaegers, 2200.f, false},
+		{TEXT("PurpleSwarm_P1"), EAllUnitType::UNType_Tank, PurpleSwarm, 1, EAllUnitType::UNType_Squad, Jaegers, 2200.f, false},
+		{TEXT("PurpleSwarm_P2"), EAllUnitType::UNType_Tank, PurpleSwarm, 2, EAllUnitType::UNType_Squad, Jaegers, 2200.f, false},
+		{TEXT("RustSwarm_P1"), EAllUnitType::UNType_Tank, RustSwarm, 1, EAllUnitType::UNType_Tank, Panzer4, 2500.f, false},
+		{TEXT("RustSwarm_P2"), EAllUnitType::UNType_Tank, RustSwarm, 2, EAllUnitType::UNType_Tank, Panzer4, 2500.f, false},
 	};
 
 	/** @return The seat of the first or the second side; in co-op player 2 is a friend and the computer sits further on. */
@@ -87,9 +130,10 @@ namespace PDUnitsMapTestPrivate
 
 	constexpr int32 UnitSlot = 0;
 	constexpr int32 VictimSlot = 1;
+	constexpr int32 FriendSlot = 2;
 	constexpr int32 FirstCoverSlot = 10;
-	constexpr int32 NumCreaturesInCover = 3;
-	constexpr int32 NumInCover = 5;
+	constexpr int32 NumCreaturesInCover = 8;
+	constexpr int32 NumInCover = 10;
 
 	constexpr double StartDelaySeconds = 4.0;
 	constexpr double SettleSeconds = 4.0;
@@ -179,9 +223,9 @@ void UPDUnitsMapTest::Tick(const float DeltaTime)
 	}
 	ShowToEverybody(M_Unit.Get());
 	ShowToEverybody(M_Victim.Get());
+	ShowToEverybody(M_Friend.Get());
 	LogFight();
 	LogLosses();
-	FollowQuill();
 	switch (M_Phase)
 	{
 	case EPDUnitsTestPhase::WaitingForStart: return TickWaitingForStart();
@@ -283,7 +327,11 @@ FString UPDUnitsMapTest::DescribeWeapons(const AActor& Vehicle)
 			Text += FString::Printf(TEXT(" turned=%d yaw=%.0f"), Turret->GetIsRotatedToEngage(), Turret->GetActorRotation().Yaw);
 		}
 	}
-	if (const APDQuillWalker* const Walker = Cast<APDQuillWalker>(&Vehicle))
+	if (const APDLatcher* const Latcher = Cast<APDLatcher>(&Vehicle))
+	{
+		Text += FString::Printf(TEXT(" latch=%d prey=%s"), static_cast<int32>(Latcher->GetLatch()), *GetNameSafe(Latcher->GetPrey()));
+	}
+	if (const APDBracedWalker* const Walker = Cast<APDBracedWalker>(&Vehicle))
 	{
 		Text += Walker->GetIsBraced() ? TEXT(" braced") : TEXT(" loose");
 	}
@@ -369,49 +417,12 @@ void UPDUnitsMapTest::LogShot(const FMapTestShellLaunchReport& Shot)
 	const AActor* const Gun = Cast<AActor>(Shot.WeaponOwner.Get());
 	UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST SHOT by %s yaw=%.1f at %.1f s"), *GetNameSafe(Shot.WeaponOwner.Get()),
 	       IsValid(Gun) ? Gun->GetActorRotation().Yaw : 0.f, GetPhaseSeconds());
-	if (IsValid(Gun) && Gun->IsA<APDQuillTurret>())
-	{
-		M_GunOfQuill = const_cast<AActor*>(Gun);
-		M_Quill.Reset();
-	}
-}
-
-void UPDUnitsMapTest::FollowQuill()
-{
-	if (M_GunOfQuill.IsValid())
-	{
-		constexpr float NearMuzzleCm = 1500.f;
-		float NearestCm = NearMuzzleCm;
-		for (TActorIterator<AProjectile> It(GetWorld()); It; ++It)
-		{
-			const float Cm = FVector::Dist(It->GetActorLocation(), M_GunOfQuill->GetActorLocation());
-			if (Cm < NearestCm && not It->IsHidden())
-			{
-				NearestCm = Cm;
-				M_Quill = *It;
-			}
-		}
-		UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST QUILL gun=%s muzzle=%s victim=%s found=%s"),
-		       *M_GunOfQuill->GetActorLocation().ToCompactString(),
-		       *Cast<APDQuillTurret>(M_GunOfQuill.Get())->GetQuillDirection().ToCompactString(),
-		       *GetCentre(M_Victim.Get()).ToCompactString(), *GetNameSafe(M_Quill.Get()));
-		M_GunOfQuill.Reset();
-		M_QuillWas = FVector::ZeroVector;
-	}
-	if (not M_Quill.IsValid() || M_Quill->GetActorLocation().Equals(M_QuillWas, 1.f))
-	{
-		M_Quill.Reset();
-		return;
-	}
-	M_QuillWas = M_Quill->GetActorLocation();
-	UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST QUILL at %s hidden=%d"), *M_QuillWas.ToCompactString(),
-	       M_Quill->IsHidden());
 }
 
 void UPDUnitsMapTest::CheckSpacing()
 {
 	const TArray<AActor*> Pack = GetBodies(M_Unit.Get());
-	if (Pack.Num() < 2)
+	if (Pack.Num() < 2 || not Pack[0]->IsA<APDCrawler>())
 	{
 		return;
 	}
@@ -489,6 +500,17 @@ float UPDUnitsMapTest::GetHealth(AActor* const Unit)
 	return Sum;
 }
 
+float UPDUnitsMapTest::GetFullHealth(AActor* const Unit)
+{
+	float Sum = 0.f;
+	for (const AActor* const Body : GetBodies(Unit))
+	{
+		const UHealthComponent* const Health = Body->FindComponentByClass<UHealthComponent>();
+		Sum += IsValid(Health) ? Health->GetMaxHealth() : 0.f;
+	}
+	return Sum;
+}
+
 FVector UPDUnitsMapTest::GetCentre(AActor* const Unit)
 {
 	const TArray<AActor*> Bodies = GetBodies(Unit);
@@ -519,10 +541,10 @@ void UPDUnitsMapTest::Kill(AActor* const Unit)
 	}
 }
 
-FVector UPDUnitsMapTest::PutOnGround(const FVector& Location) const
+FVector UPDUnitsMapTest::PutOnGround(const UObject& Context, const FVector& Location)
 {
 	FVector OnGround = Location;
-	(void)GlobalAbilityHelpers::TryFindGroundLocation(this, Location, OnGround);
+	(void)GlobalAbilityHelpers::TryFindGroundLocation(&Context, Location, OnGround);
 	return OnGround;
 }
 
@@ -560,6 +582,14 @@ void UPDUnitsMapTest::OnSpawned(AActor* const Actor, const int32 Slot)
 	{
 		M_Victim = Actor;
 	}
+	else if (Slot == FriendSlot)
+	{
+		M_Friend = Actor;
+		if (ASquadController* const Squad = Cast<ASquadController>(Actor))
+		{
+			Squad->SetAggroStance(ERTSAggroBehaviour::Stance_HoldPosition);
+		}
+	}
 	else if (M_InCover.IsValidIndex(Slot - FirstCoverSlot))
 	{
 		M_InCover[Slot - FirstCoverSlot] = Actor;
@@ -573,13 +603,12 @@ void UPDUnitsMapTest::OnSpawned(AActor* const Actor, const int32 Slot)
 
 // ---- The steps ----
 
-void UPDUnitsMapTest::TickWaitingForStart()
+bool UPDUnitsMapTest::StartMatch(UWorld& World)
 {
-	using namespace PDUnitsMapTestPrivate;
-	ACPPController* const Controller = FRTS_Statics::GetRTSController(GetWorld());
+	ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
 	if (not IsValid(Controller))
 	{
-		return;
+		return false;
 	}
 	UPlayerStartGameControl* const StartControl = Controller->FindComponentByClass<UPlayerStartGameControl>();
 	if (IsValid(StartControl) && StartControl->GetIsWaitingForPlayerToStart())
@@ -589,6 +618,16 @@ void UPDUnitsMapTest::TickWaitingForStart()
 	if (Controller->GetIsGameOnPause())
 	{
 		Controller->PauseGame(ERTSPauseGameOptions::ForceUnpause);
+	}
+	return true;
+}
+
+void UPDUnitsMapTest::TickWaitingForStart()
+{
+	using namespace PDUnitsMapTestPrivate;
+	if (not StartMatch(*GetWorld()))
+	{
+		return;
 	}
 	M_StartTime = M_StartTime < 0.0 ? GetNow() : M_StartTime;
 	if (GetNow() - M_StartTime < StartDelaySeconds)
@@ -600,27 +639,31 @@ void UPDUnitsMapTest::TickWaitingForStart()
 	(void)FParse::Value(FCommandLine::Get(), TEXT("PDUnitsAnchorX="), X);
 	(void)FParse::Value(FCommandLine::Get(), TEXT("PDUnitsAnchorY="), Y);
 	M_Anchor = PutOnGround(FVector(X, Y, 0.f));
-	AddMissingRows();
-	ClearEnemies();
+	AddMissingRows(*GetWorld());
+	ClearEnemies(*GetWorld());
 	FProjectileMapTestHooks::OnArmorHit().AddUObject(this, &UPDUnitsMapTest::LogArmorHit);
 	FProjectileMapTestHooks::OnShellLaunched().AddUObject(this, &UPDUnitsMapTest::LogShot);
 	M_Case = INDEX_NONE;
 	NextCase();
 }
 
-void UPDUnitsMapTest::AddMissingRows()
+void UPDUnitsMapTest::AddMissingRows(UWorld& World)
 {
 	using namespace PDUnitsMapTestPrivate;
-	ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(this);
-	const bool bIsMissing = IsValid(Spawner)
-		&& not Spawner->GetHasClassForTrainingOption(FTrainingOption(EAllUnitType::UNType_Tank, Ram));
-	UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST ROWS %s"),
-	       bIsMissing ? TEXT("missing in the spawner Blueprint, added for this run") : TEXT("in the spawner Blueprint"));
+	ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(&World);
+	if (not IsValid(Spawner))
+	{
+		return;
+	}
+	const auto GetIsMissing = [Spawner](const EAllUnitType Type, const uint8 Subtype)
+	{
+		return not Spawner->GetHasClassForTrainingOption(FTrainingOption(Type, Subtype));
+	};
 	const FArrayProperty* const Squads = CastField<FArrayProperty>(
 		ARTSAsyncSpawner::StaticClass()->FindPropertyByName(TEXT("SetupGerSquads")));
 	const FArrayProperty* const Tanks = CastField<FArrayProperty>(
 		ARTSAsyncSpawner::StaticClass()->FindPropertyByName(TEXT("SetupMediumGerVehicles")));
-	if (not bIsMissing || Squads == nullptr || Tanks == nullptr)
+	if (Squads == nullptr || Tanks == nullptr)
 	{
 		return;
 	}
@@ -628,20 +671,45 @@ void UPDUnitsMapTest::AddMissingRows()
 	{
 		return TSoftClassPtr<AActor>(FSoftObjectPath(FString(TEXT("/Game/RTS_Survival/Units/PurpleDeath/")) + Path));
 	};
-	Squads->ContainerPtrToValuePtr<TArray<FSquadTrainingOptionSetup>>(Spawner)->Add(
-		{ESquadSubtype::Squad_PD_Crawlers, GetClassAt(TEXT("Crawler/Squad_PD_Crawlers.Squad_PD_Crawlers_C"))});
+	if (GetIsMissing(EAllUnitType::UNType_Squad, Crawlers))
+	{
+		Squads->ContainerPtrToValuePtr<TArray<FSquadTrainingOptionSetup>>(Spawner)->Add(
+			{ESquadSubtype::Squad_PD_Crawlers, GetClassAt(TEXT("Crawler/Squad_PD_Crawlers.Squad_PD_Crawlers_C"))});
+	}
+	if (GetIsMissing(EAllUnitType::UNType_Squad, HuskSquad))
+	{
+		Squads->ContainerPtrToValuePtr<TArray<FSquadTrainingOptionSetup>>(Spawner)->Add(
+			{ESquadSubtype::Squad_PD_HuskSquad, GetClassAt(TEXT("HuskSquad/Squad_PD_HuskSquad.Squad_PD_HuskSquad_C"))});
+	}
 	TArray<FTankTrainingOptionSetup>& TankRows = *Tanks->ContainerPtrToValuePtr<TArray<FTankTrainingOptionSetup>>(Spawner);
-	TankRows.Add({ETankSubtype::Tank_PD_Ram, GetClassAt(TEXT("Ram/BP_PD_Ram.BP_PD_Ram_C"))});
-	TankRows.Add({ETankSubtype::Tank_PD_QuillWalker, GetClassAt(TEXT("QuillWalker/BP_PD_QuillWalker.BP_PD_QuillWalker_C"))});
+	const TPair<ETankSubtype, const TCHAR*> OurTanks[] = {
+		{ETankSubtype::Tank_PD_PurpleSwarm, TEXT("PurpleSwarm/BP_PD_PurpleSwarm.BP_PD_PurpleSwarm_C")},
+		{ETankSubtype::Tank_PD_RustSwarm, TEXT("RustSwarm/BP_PD_RustSwarm.BP_PD_RustSwarm_C")},
+		{ETankSubtype::Tank_PD_SporeFog, TEXT("SporeFog/BP_PD_SporeFog.BP_PD_SporeFog_C")},
+		{ETankSubtype::Tank_PD_Ram, TEXT("Ram/BP_PD_Ram.BP_PD_Ram_C")},
+		{ETankSubtype::Tank_PD_QuillWalker, TEXT("QuillWalker/BP_PD_QuillWalker.BP_PD_QuillWalker_C")},
+		{ETankSubtype::Tank_PD_Latcher, TEXT("Latcher/BP_PD_Latcher.BP_PD_Latcher_C")},
+		{ETankSubtype::Tank_PD_Burster, TEXT("Burster/BP_PD_Burster.BP_PD_Burster_C")},
+		{ETankSubtype::Tank_PD_MortarBloom, TEXT("MortarBloom/BP_PD_MortarBloom.BP_PD_MortarBloom_C")},
+		{ETankSubtype::Tank_PD_HuskTank, TEXT("HuskTank/BP_PD_HuskTank.BP_PD_HuskTank_C")},
+		{ETankSubtype::Tank_PD_Carrier, TEXT("Carrier/BP_PD_Carrier.BP_PD_Carrier_C")}};
+	for (const TPair<ETankSubtype, const TCHAR*>& Tank : OurTanks)
+	{
+		if (GetIsMissing(EAllUnitType::UNType_Tank, static_cast<uint8>(Tank.Key)))
+		{
+			UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST ROWS not in the spawner Blueprint, added for this run: %s"), Tank.Value);
+			TankRows.Add({Tank.Key, GetClassAt(Tank.Value)});
+		}
+	}
 	// Builds its map from the rows again.
 	static_cast<AActor*>(Spawner)->PostInitializeComponents();
 }
 
-void UPDUnitsMapTest::ClearEnemies() const
+void UPDUnitsMapTest::ClearEnemies(UWorld& World)
 {
 	constexpr int32 Enemy = 2;
 	FString Names;
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	for (TActorIterator<AActor> It(&World); It; ++It)
 	{
 		const URTSComponent* const RTS = It->FindComponentByClass<URTSComponent>();
 		// Without its headquarters the enemy has lost and the match ends.
@@ -653,6 +721,38 @@ void UPDUnitsMapTest::ClearEnemies() const
 		It->Destroy();
 	}
 	UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST CLEARED%s"), *Names);
+}
+
+bool UPDUnitsMapTest::GetIsUnitStanding() const
+{
+	constexpr float StandingCms = 10.f;
+	for (const AActor* const Body : GetBodies(M_Unit.Get()))
+	{
+		if (Body->GetVelocity().Size2D() > StandingCms)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void UPDUnitsMapTest::ClearWrecksAndCrews() const
+{
+	constexpr float NearCm = 8000.f;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		const FString Type = It->GetClass()->GetName();
+		const bool bIsLeftOver = Type.StartsWith(TEXT("Env_Dest_")) || Type.StartsWith(TEXT("Squad_Ger_TankCrew"));
+		if (not bIsLeftOver || FVector::Dist2D(It->GetActorLocation(), M_Anchor) > NearCm)
+		{
+			continue;
+		}
+		for (AActor* const Body : GetBodies(*It))
+		{
+			Body->Destroy();
+		}
+		It->Destroy();
+	}
 }
 
 void UPDUnitsMapTest::NextCase()
@@ -688,6 +788,12 @@ void UPDUnitsMapTest::StartCase()
 	bM_HasLainDead = false;
 	M_BracedDrivingSeconds = 0.f;
 	bM_OrderedAttack = false;
+	if (M_Friend.IsValid())
+	{
+		Kill(M_Friend.Get());
+		M_Friend.Reset();
+	}
+	M_Notes = FPDFightNotes();
 	EnterPhase(EPDUnitsTestPhase::Spawning);
 	Spawn(static_cast<uint8>(Case.Type), Case.Subtype, PDUnitsMapTestPrivate::GetSeat(Case.Owner), M_Anchor, PDUnitsMapTestPrivate::UnitSlot);
 }
@@ -740,6 +846,38 @@ void UPDUnitsMapTest::CheckSpawnedUnit(AActor& Unit)
 	Check(M_UnitHealth > 0.f, TEXT("health"), FString::Printf(TEXT("%.0f"), M_UnitHealth));
 }
 
+void UPDUnitsMapTest::KeepBonesMoving() const
+{
+	const APDVehicle* const Creature = Cast<APDVehicle>(M_Unit.Get());
+	const UPDVehicleLegsAnimInstance* const Legs = IsValid(Creature) ? Creature->GetLegs() : nullptr;
+	USkeletalMeshComponent* const Mesh = IsValid(Legs) ? Legs->GetSkelMeshComponent() : nullptr;
+	if (not IsValid(Mesh) || Creature->GetFootMarkCm() <= 0.f)
+	{
+		return;
+	}
+	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	Mesh->SetComponentTickEnabled(true);
+}
+
+void UPDUnitsMapTest::CheckFootMarks()
+{
+	const APDVehicle* const Creature = Cast<APDVehicle>(M_Unit.Get());
+	if (not IsValid(Creature))
+	{
+		return;
+	}
+	const FPDFootMarks& Marks = Creature->GetFootMarks();
+	const FString Details = FString::Printf(TEXT("claws=%d landed=%d"), Marks.GetNumClaws(), Marks.GetNumLanded());
+	if (Creature->GetFootMarkCm() <= 0.f)
+	{
+		Check(Marks.GetNumLanded() == 0, TEXT("leaves_no_foot_marks"), Details);
+		return;
+	}
+	// Where it stood and at least two steps.
+	constexpr int32 LeastPerClaw = 3;
+	Check(Marks.GetNumClaws() > 0 && Marks.GetNumLanded() >= LeastPerClaw * Marks.GetNumClaws(), TEXT("leaves_foot_marks"), Details);
+}
+
 void UPDUnitsMapTest::TickMoving()
 {
 	using namespace PDUnitsMapTestPrivate;
@@ -749,8 +887,9 @@ void UPDUnitsMapTest::TickMoving()
 		NextCase();
 		return;
 	}
+	KeepBonesMoving();
 	const FVector Centre = GetCentre(M_Unit.Get());
-	const APDQuillWalker* const Walker = Cast<APDQuillWalker>(M_Unit.Get());
+	const APDBracedWalker* const Walker = Cast<APDBracedWalker>(M_Unit.Get());
 	constexpr float DrivingCms = 150.f;
 	const bool bDrivesBraced = IsValid(Walker) && Walker->GetIsBraced() && Walker->GetVelocity().Size2D() > DrivingCms;
 	M_BracedDrivingSeconds += bDrivesBraced ? GetWorld()->GetDeltaSeconds() : 0.f;
@@ -762,6 +901,7 @@ void UPDUnitsMapTest::TickMoving()
 	const float Moved = FVector::Dist2D(Centre, M_MoveStart);
 	Check(ToGoal <= ArrivedCm, TEXT("arrives"), FString::Printf(TEXT("to_goal=%.0f moved=%.0f seconds=%.1f mean_cms=%.0f"),
 	                                                         ToGoal, Moved, GetPhaseSeconds(), Moved / GetPhaseSeconds()));
+	CheckFootMarks();
 	if (Cases[M_Case].bRamsWall)
 	{
 		EnterPhase(EPDUnitsTestPhase::RammingWall);
@@ -771,6 +911,13 @@ void UPDUnitsMapTest::TickMoving()
 	const FCase& Case = Cases[M_Case];
 	Spawn(static_cast<uint8>(Case.VictimType), Case.VictimSubtype, GetSeat(3 - Case.Owner), Centre + Across * Case.VictimDistance,
 	      VictimSlot);
+	if (Case.Subtype == Burster && Case.Type == EAllUnitType::UNType_Tank)
+	{
+		// Its own soldiers stand in the burst.
+		constexpr float BesideVictimCm = 350.f;
+		Spawn(static_cast<uint8>(EAllUnitType::UNType_Squad), Jaegers, GetSeat(Case.Owner),
+		      Centre + Across * Case.VictimDistance + Along * BesideVictimCm, FriendSlot);
+	}
 }
 
 void UPDUnitsMapTest::StartWall()
@@ -847,6 +994,11 @@ void UPDUnitsMapTest::TickSpawningVictim()
 		}
 		return;
 	}
+	constexpr float LastStepsSeconds = 4.f;
+	if (not GetIsUnitStanding() && GetPhaseSeconds() < LastStepsSeconds)
+	{
+		return;
+	}
 	ICommands* const Commands = Cast<ICommands>(M_Unit.Get());
 	if (Commands == nullptr)
 	{
@@ -854,10 +1006,17 @@ void UPDUnitsMapTest::TickSpawningVictim()
 		StartDying();
 		return;
 	}
-	M_VictimHealth = GetHealth(M_Victim.Get());
+	ClearWrecksAndCrews();
+	// The unit may already have hit it while it came to rest.
+	M_VictimHealth = GetFullHealth(M_Victim.Get());
 	M_UnitHealth = GetHealth(M_Unit.Get());
 	M_LowestUnitHealth = M_UnitHealth;
 	CheckSpacing();
+	M_Notes.FriendHealth = GetHealth(M_Friend.Get());
+	if (ATankMaster* const Vehicle = Cast<ATankMaster>(M_Victim.Get()))
+	{
+		CheckFooting(*Vehicle);
+	}
 	const TArray<AActor*> Victims = GetBodies(M_Victim.Get());
 	const ECommandQueueError Result = Victims.IsEmpty() ? ECommandQueueError::QueueInactive
 		: Commands->AttackActor(Victims[0], true);
@@ -865,7 +1024,8 @@ void UPDUnitsMapTest::TickSpawningVictim()
 	LogVictimParts();
 	ICommands* const VictimCommands = Cast<ICommands>(M_Victim.Get());
 	const TArray<AActor*> Bodies = GetBodies(M_Unit.Get());
-	if (VictimCommands != nullptr && not Bodies.IsEmpty())
+	const bool bVictimStays = M_Unit->IsA<APDBurster>() || M_Unit->IsA<APDMortarBloom>();
+	if (VictimCommands != nullptr && not Bodies.IsEmpty() && not bVictimStays)
 	{
 		// So that it surely shoots back.
 		(void)VictimCommands->AttackActor(Bodies[0], true);
@@ -876,14 +1036,33 @@ void UPDUnitsMapTest::TickSpawningVictim()
 void UPDUnitsMapTest::TickAttacking()
 {
 	using namespace PDUnitsMapTestPrivate;
+	NoteFight();
+	if (GetWatchesEndOfRide())
+	{
+		return;
+	}
 	M_LowestUnitHealth = FMath::Min(M_LowestUnitHealth, GetHealth(M_Unit.Get()));
 	const float Victim = GetHealth(M_Victim.Get());
 	// Long enough for a few hits, so the numbers in the log say something.
 	constexpr float FightShare = 0.4f;
-	const bool bBothHurt = Victim < M_VictimHealth * FightShare && (M_LowestUnitHealth < M_UnitHealth || Victim <= 0.f);
-	if (not bBothHurt && M_Unit.IsValid() && GetHealth(M_Unit.Get()) > 0.f && GetPhaseSeconds() < AttackTimeoutSeconds)
+	const APDLatcher* const Rider = Cast<APDLatcher>(M_Unit.Get());
+	const bool bRides = IsValid(Rider) && Victim > 0.f;
+	const bool bBothHurt = not bRides && Victim < M_VictimHealth * FightShare
+		&& (M_LowestUnitHealth < M_UnitHealth || Victim <= 0.f);
+	const bool bUnitLives = M_Unit.IsValid() && GetHealth(M_Unit.Get()) > 0.f;
+	if (not bBothHurt && bUnitLives && GetPhaseSeconds() < AttackTimeoutSeconds)
 	{
 		return;
+	}
+	if (M_Unit.IsValid() && M_Unit->IsA<APDBurster>() && not bUnitLives)
+	{
+		// The game works out area damage beside the game thread, so it comes a few frames after the burst.
+		constexpr float AreaDamageSeconds = 0.4f;
+		M_Notes.SecondsSinceBurst += GetWorld()->GetDeltaSeconds();
+		if (M_Notes.SecondsSinceBurst < AreaDamageSeconds)
+		{
+			return;
+		}
 	}
 	FinishAttack(Victim < M_VictimHealth);
 }
@@ -895,22 +1074,379 @@ void UPDUnitsMapTest::FinishAttack(const bool bHurt)
 	const bool bIsHurt = M_LowestUnitHealth < M_UnitHealth;
 	const FString Own = FString::Printf(TEXT("own %.0f -> %.0f bounced=%d"), M_UnitHealth, M_LowestUnitHealth, M_NumBounced);
 	M_NumBounced = 0;
-	if (not bIsHurt && GetHealth(M_Victim.Get()) <= 0.f)
+	const bool bNobodyShot = M_Unit.IsValid() && (M_Unit->IsA<APDLatcher>() || M_Unit->IsA<APDMortarBloom>());
+	if (not bIsHurt && (GetHealth(M_Victim.Get()) <= 0.f || bNobodyShot))
 	{
-		UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST CHECK NONE %s is_hurt_by_weapons its victim died first, %s"),
+		UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST CHECK NONE %s is_hurt_by_weapons nobody hit it, %s"),
 		       PDUnitsMapTestPrivate::Cases[M_Case].Name, *Own);
 	}
 	else
 	{
 		Check(bIsHurt, TEXT("is_hurt_by_weapons"), Own);
 	}
-	if (const APDQuillWalker* const Walker = Cast<APDQuillWalker>(M_Unit.Get()))
+	CheckNotes();
+	if (const APDBracedWalker* const Walker = Cast<APDBracedWalker>(M_Unit.Get()))
 	{
 		constexpr float NoticesWithinSeconds = 0.3f;
-		Check(Walker->GetIsBraced() && M_BracedDrivingSeconds <= NoticesWithinSeconds, TEXT("braces_only_when_standing"),
+		Check(M_Notes.bWasBraced && M_BracedDrivingSeconds <= NoticesWithinSeconds, TEXT("braces_only_when_standing"),
 		      FString::Printf(TEXT("braced=%d drove_braced_seconds=%.2f"), Walker->GetIsBraced(), M_BracedDrivingSeconds));
 	}
 	StartDying();
+}
+
+// ---- What is special about each ----
+
+void UPDUnitsMapTest::NoteFight()
+{
+	if (not M_Unit.IsValid())
+	{
+		return;
+	}
+	if (const APDBracedWalker* const Walker = Cast<APDBracedWalker>(M_Unit.Get()))
+	{
+		M_Notes.bWasBraced |= Walker->GetIsBraced();
+	}
+	if (const APDMortarBloom* const Bloom = Cast<APDMortarBloom>(M_Unit.Get()); IsValid(Bloom) && IsValid(Bloom->GetPodTube()))
+	{
+		M_Notes.NumMarks = Bloom->GetPodTube()->GetNumMarks();
+	}
+	if (const UPDHuskGrowthComponent* const Growth = M_Unit->FindComponentByClass<UPDHuskGrowthComponent>())
+	{
+		M_Notes.NumGrowthPieces = Growth->GetNumPieces();
+	}
+	NoteReach();
+	NoteHusks();
+	if (APDBurster* const Burster = Cast<APDBurster>(M_Unit.Get()))
+	{
+		NoteBurster(*Burster);
+	}
+	if (APDLatcher* const Latcher = Cast<APDLatcher>(M_Unit.Get()))
+	{
+		PlaceCamera();
+		NoteLatcher(*Latcher);
+		OrderLatcherOff(*Latcher);
+	}
+}
+
+void UPDUnitsMapTest::NoteReach()
+{
+	const bool bStruck = GetHealth(M_Victim.Get()) < M_VictimHealth;
+	if (bStruck || not M_Victim.IsValid())
+	{
+		return;
+	}
+	const ECollisionChannel Channel = FRTSPlayerCollision::GetWeaponTraceChannel(
+		PDUnitsMapTestPrivate::GetSeat(PDUnitsMapTestPrivate::Cases[M_Case].Owner));
+	bool bIsInReach = false;
+	for (const AActor* const Body : GetBodies(M_Unit.Get()))
+	{
+		const PDTrueGap::FStand Stand = PDTrueGap::FindStand(*Body, GetBodies(M_Victim.Get()), Channel);
+		M_Notes.bHasToTouch |= Stand.ReachCm > 0.f;
+		M_Notes.MostSecondsInReach = PDTrueGap::GetMostSecondsToStrike(*Body);
+		bIsInReach |= Stand.GetIsInReach();
+	}
+	M_Notes.SecondsInReach += bIsInReach ? GetWorld()->GetDeltaSeconds() : 0.f;
+}
+
+void UPDUnitsMapTest::NoteHusks()
+{
+	int32 NumHusks = 0;
+	int32 NumWearing = 0;
+	for (const AActor* const Body : GetBodies(M_Unit.Get()))
+	{
+		const APDHuskSoldier* const Husk = Cast<APDHuskSoldier>(Body);
+		NumHusks += IsValid(Husk) ? 1 : 0;
+		NumWearing += IsValid(Husk) && Husk->GetWearsGrowth() ? 1 : 0;
+	}
+	M_Notes.NumHuskSoldiers = FMath::Max(M_Notes.NumHuskSoldiers, NumHusks);
+	M_Notes.NumWearGrowth = FMath::Max(M_Notes.NumWearGrowth, NumWearing);
+}
+
+void UPDUnitsMapTest::NoteBurster(APDBurster& Burster)
+{
+	using namespace PDUnitsMapTestPrivate;
+	M_Notes.SwellSeconds += Burster.GetIsSwelling() && Burster.IsUnitAlive() ? GetWorld()->GetDeltaSeconds() : 0.f;
+	const bool bIsToBeShot = FString(Cases[M_Case].Name).Contains(TEXT("Shot"));
+	// Somebody is quick enough while it swells.
+	constexpr float ShotAfterSeconds = 0.3f;
+	if (bIsToBeShot && Burster.IsUnitAlive() && M_Notes.SwellSeconds > ShotAfterSeconds)
+	{
+		UE_LOG(LogPDUnitsTest, Display, TEXT("PD_UNITS_TEST SHOT DOWN after swelling %.2f s"), M_Notes.SwellSeconds);
+		Kill(&Burster);
+	}
+}
+
+bool UPDUnitsMapTest::GetIsFarOutOfView(const AActor& Creature)
+{
+	const URTSOptimizer* const Optimizer = Creature.FindComponentByClass<URTSOptimizer>();
+	return IsValid(Optimizer) && Optimizer->GetCurrentOptimizationDistance() == ERTSOptimizationDistance::OutFOVFar;
+}
+
+void UPDUnitsMapTest::PlaceCamera()
+{
+	APlayerController* const Player = FRTS_Statics::GetRTSController(GetWorld());
+	if (not IsValid(Player) || not M_Unit.IsValid())
+	{
+		return;
+	}
+	if (not M_Camera.IsValid())
+	{
+		M_Camera = GetWorld()->SpawnActor<ACameraActor>();
+	}
+	const FVector Unit = M_Unit->GetActorLocation();
+	const bool bIsSeen = PDUnitsMapTestPrivate::Cases[M_Case].Owner == 2;
+	const FVector Near(-2000.f, 0.f, 2000.f);
+	const FVector Far(-20000.f, 0.f, 3000.f);
+	const FVector Eye = Unit + (bIsSeen ? Near : Far);
+	const FVector Way = bIsSeen ? Unit - Eye : -FVector::ForwardVector;
+	M_Camera->SetActorLocationAndRotation(Eye, Way.Rotation());
+	// The game's own camera takes the view back.
+	Player->SetViewTarget(M_Camera.Get());
+}
+
+void UPDUnitsMapTest::NoteLatcher(const APDLatcher& Latcher)
+{
+	const bool bLeaps = Latcher.GetLatch() == EPDLatch::Leaping;
+	M_Notes.LeapsUnseen += bLeaps && not M_Notes.bWasLeaping && GetIsFarOutOfView(Latcher) ? 1 : 0;
+	M_Notes.bWasLeaping = bLeaps;
+	const UPDVehicleLegsAnimInstance* const Legs = Latcher.GetLegs();
+	const USkeletalMeshComponent* const Mesh = IsValid(Legs) ? Legs->GetSkelMeshComponent() : nullptr;
+	M_Notes.bPoseIsGivenBack |= M_Notes.LetGoStep == 1 && Latcher.GetLatch() == EPDLatch::OnGround
+		&& GetIsFarOutOfView(Latcher) && IsValid(Mesh) && not Mesh->IsComponentTickEnabled();
+	ATankMaster* const Prey = Latcher.GetPrey();
+	if (Latcher.GetLatch() != EPDLatch::Riding || not IsValid(Prey))
+	{
+		return;
+	}
+	M_Notes.RideSeconds += GetWorld()->GetDeltaSeconds();
+	M_Notes.UnseenRideSeconds += GetIsFarOutOfView(Latcher) ? GetWorld()->GetDeltaSeconds() : 0.f;
+	M_Notes.bHangsOnVictim |= Latcher.GetAttachParentActor() == Prey && Prey == M_Victim.Get();
+	// A shot of somebody of the victim's side, from the side and a little above.
+	const int32 Shooter = PDUnitsMapTestPrivate::GetSeat(3 - PDUnitsMapTestPrivate::Cases[M_Case].Owner);
+	const FVector Middle = Latcher.GetComponentsBoundingBox().GetCenter();
+	const FVector From = Middle + FVector(1500.f, 700.f, 500.f);
+	FCollisionQueryParams Line(FName(TEXT("PDTestLine")), false, Prey);
+	FRTSPlayerCollision::ApplyWeaponIgnoreMask(Line, Shooter);
+	FHitResult Hit;
+	const bool bHits = GetWorld()->LineTraceSingleByChannel(Hit, From, Middle + (Middle - From) * 0.2f,
+	                                                        FRTSPlayerCollision::GetWeaponTraceChannel(Shooter), Line);
+	M_Notes.bCanBeShotOff |= bHits && Hit.GetActor() == &Latcher;
+	NoteVictimUnderLatcher(*Prey);
+}
+
+void UPDUnitsMapTest::NoteVictimUnderLatcher(ATankMaster& Prey)
+{
+	if (not M_Notes.bVictimDrives)
+	{
+		// Its owner still commands it.
+		M_Notes.bVictimDrives = true;
+		constexpr float DriveCm = 4000.f;
+		const FTankData Data = URTSBlueprintFunctionLibrary::BP_GetTankDataOfPlayer(
+			Prey.GetRTSComponent()->GetOwningPlayer(), Prey.GetRTSComponent()->GetSubtypeAsTankSubtype(), this);
+		constexpr float KmhToCms = 27.78f;
+		M_Notes.VictimFreeCms = Data.VehicleMaxSpeedKmh * KmhToCms;
+		(void)Prey.MoveToLocation(PutOnGround(Prey.GetActorLocation() + PDUnitsMapTestPrivate::Along * DriveCm), true,
+		                          FRotator::ZeroRotator);
+	}
+	// It may still roll from before.
+	constexpr float SlowedAfterSeconds = 1.5f;
+	if (M_Notes.RideSeconds > SlowedAfterSeconds)
+	{
+		M_Notes.VictimCms = FMath::Max(M_Notes.VictimCms, Prey.GetVelocity().Size2D());
+	}
+}
+
+void UPDUnitsMapTest::OrderLatcherOff(APDLatcher& Latcher)
+{
+	constexpr float RideFirstSeconds = 4.f;
+	constexpr double LookAfterSeconds = 6.0;
+	constexpr float WayOffCm = 1500.f;
+	if (M_Notes.LetGoStep == 0 && M_Notes.RideSeconds > RideFirstSeconds)
+	{
+		M_Notes.LetGoStep = 1;
+		M_Notes.LetGoTime = GetNow();
+		const FVector Goal = PutOnGround(Latcher.GetActorLocation() - PDUnitsMapTestPrivate::Along * WayOffCm);
+		(void)Latcher.MoveToLocation(Goal, true, FRotator::ZeroRotator);
+		return;
+	}
+	if (M_Notes.LetGoStep != 1 || GetNow() - M_Notes.LetGoTime < LookAfterSeconds)
+	{
+		return;
+	}
+	M_Notes.LetGoStep = 2;
+	const float ToVictim = M_Victim.IsValid() ? FVector::Dist2D(Latcher.GetActorLocation(), M_Victim->GetActorLocation()) : -1.f;
+	const float Height = Latcher.GetActorLocation().Z - PutOnGround(Latcher.GetActorLocation()).Z;
+	constexpr float OnGroundCm = 200.f;
+	Check(Latcher.GetLatch() == EPDLatch::OnGround && Latcher.GetIsOnGround() && Latcher.GetAttachParentActor() == nullptr
+	      && FMath::Abs(Height) < OnGroundCm, TEXT("lets_go_when_ordered"),
+	      FString::Printf(TEXT("latch=%d from_victim=%.0f height=%.0f"), static_cast<int32>(Latcher.GetLatch()), ToVictim, Height));
+	if (M_Victim.IsValid())
+	{
+		(void)Latcher.AttackActor(M_Victim.Get(), true);
+	}
+}
+
+bool UPDUnitsMapTest::GetWatchesEndOfRide()
+{
+	const APDLatcher* const Latcher = Cast<APDLatcher>(M_Unit.Get());
+	ATankMaster* const Prey = Cast<ATankMaster>(M_Victim.Get());
+	if (Latcher == nullptr)
+	{
+		return false;
+	}
+	const bool bVictimLives = GetHealth(Prey) > 0.f;
+	const bool bIsToBeKilled = PDUnitsMapTestPrivate::Cases[M_Case].Owner == 2 && M_Notes.LetGoStep == 2;
+	if (M_Notes.RideEndTime <= 0.0 && bVictimLives && bIsToBeKilled && Latcher->GetLatch() == EPDLatch::Riding)
+	{
+		M_Notes.bKilledOnVictim = true;
+		M_Notes.RideEndTime = GetNow();
+		Kill(M_Unit.Get());
+		constexpr float DriveCm = 5000.f;
+		(void)Prey->MoveToLocation(PutOnGround(Prey->GetActorLocation() - PDUnitsMapTestPrivate::Along * DriveCm), true,
+		                           FRotator::ZeroRotator);
+	}
+	if (M_Notes.RideEndTime <= 0.0 && not bVictimLives)
+	{
+		M_Notes.RideEndTime = GetNow();
+	}
+	if (M_Notes.RideEndTime <= 0.0)
+	{
+		return false;
+	}
+	if (M_Notes.bKilledOnVictim && bVictimLives)
+	{
+		M_Notes.VictimCmsAfterRide = FMath::Max(M_Notes.VictimCmsAfterRide, Prey->GetVelocity().Size2D());
+	}
+	constexpr double LookSeconds = 7.0;
+	return GetNow() - M_Notes.RideEndTime < LookSeconds;
+}
+
+void UPDUnitsMapTest::CheckEndOfRide()
+{
+	const APDLatcher* const Latcher = Cast<APDLatcher>(M_Unit.Get());
+	const bool bHangs = Latcher != nullptr && Latcher->GetAttachParentActor() != nullptr;
+	if (PDUnitsMapTestPrivate::Cases[M_Case].Owner == 2)
+	{
+		constexpr float Margin = 1.15f;
+		const float SlowedCms = M_Notes.VictimFreeCms * PDUnitNumbers::Latcher::PreyTravelMlt * Margin;
+		Check(M_Notes.bKilledOnVictim && not bHangs && M_Notes.VictimCmsAfterRide > SlowedCms, TEXT("its_death_frees_the_vehicle"),
+		      FString::Printf(TEXT("killed_on_it=%d fastest_after=%.0f slowed=%.0f cm/s"), M_Notes.bKilledOnVictim,
+		                      M_Notes.VictimCmsAfterRide, SlowedCms));
+		return;
+	}
+	const bool bLives = Latcher != nullptr && GetHealth(M_Unit.Get()) > 0.f;
+	Check(bLives && not bHangs && GetHealth(M_Victim.Get()) <= 0.f && Latcher->GetLatch() == EPDLatch::OnGround
+	      && Latcher->GetIsOnGround(), TEXT("outlives_its_victim"),
+	      FString::Printf(TEXT("lives=%d hangs=%d"), bLives, bHangs));
+}
+
+void UPDUnitsMapTest::CheckNotes()
+{
+	using namespace PDUnitsMapTestPrivate;
+	const uint8 Subtype = Cases[M_Case].Subtype;
+	if (M_Notes.bHasToTouch)
+	{
+		Check(M_Notes.SecondsInReach <= M_Notes.MostSecondsInReach, TEXT("strikes_soon_in_reach"),
+		      FString::Printf(TEXT("seconds=%.2f of %.0f"), M_Notes.SecondsInReach, M_Notes.MostSecondsInReach));
+	}
+	if (M_Notes.NumHuskSoldiers > 0)
+	{
+		Check(M_Notes.NumWearGrowth == M_Notes.NumHuskSoldiers && PDUnits::GetIsOfGrowth(M_Unit.Get()), TEXT("wears_its_growth"),
+		      FString::Printf(TEXT("%d of %d"), M_Notes.NumWearGrowth, M_Notes.NumHuskSoldiers));
+	}
+	if (Cases[M_Case].Type != EAllUnitType::UNType_Tank)
+	{
+		return;
+	}
+	if (Subtype == Latcher)
+	{
+		CheckLatcherNotes();
+	}
+	if (Subtype == Burster)
+	{
+		CheckBursterNotes();
+	}
+	if (Subtype == MortarBloom)
+	{
+		Check(M_Notes.NumMarks > 0, TEXT("marks_where_pods_land"), FString::Printf(TEXT("marks=%d"), M_Notes.NumMarks));
+	}
+	if (Subtype == HuskTank)
+	{
+		constexpr int32 HullAndTurret = 2;
+		Check(M_Notes.NumGrowthPieces == HullAndTurret && PDUnits::GetIsOfGrowth(M_Unit.Get()), TEXT("wears_its_growth"),
+		      FString::Printf(TEXT("pieces=%d"), M_Notes.NumGrowthPieces));
+	}
+}
+
+void UPDUnitsMapTest::CheckLatcherNotes()
+{
+	Check(M_Notes.bHangsOnVictim, TEXT("rides_its_victim"), FString::Printf(TEXT("seconds=%.1f"), M_Notes.RideSeconds));
+	Check(M_Notes.bCanBeShotOff, TEXT("can_be_shot_off"));
+	constexpr float DrivesCms = 60.f;
+	constexpr float Margin = 1.15f;
+	Check(M_Notes.VictimCms > DrivesCms && M_Notes.VictimCms < M_Notes.VictimFreeCms * PDUnitNumbers::Latcher::PreyTravelMlt * Margin,
+	      TEXT("victim_drives_but_slower"),
+	      FString::Printf(TEXT("fastest=%.0f without=%.0f cm/s"), M_Notes.VictimCms, M_Notes.VictimFreeCms));
+	Check(M_Notes.LetGoStep == 2, TEXT("was_ordered_off"));
+	CheckEndOfRide();
+	const FString Unseen = FString::Printf(TEXT("leaps_unseen=%d unseen_ride=%.1f of %.1f s given_back=%d"), M_Notes.LeapsUnseen,
+	                                       M_Notes.UnseenRideSeconds, M_Notes.RideSeconds, M_Notes.bPoseIsGivenBack);
+	if (PDUnitsMapTestPrivate::Cases[M_Case].Owner == 1)
+	{
+		Check(M_Notes.LeapsUnseen > 0 && M_Notes.UnseenRideSeconds > 0.f && M_Notes.bPoseIsGivenBack,
+		      TEXT("leaps_where_nobody_looks"), Unseen);
+		return;
+	}
+	Check(M_Notes.LeapsUnseen == 0 && M_Notes.UnseenRideSeconds <= 0.f, TEXT("leaps_before_the_camera"), Unseen);
+}
+
+void UPDUnitsMapTest::CheckBursterNotes()
+{
+	const bool bIsAlive = M_Unit.IsValid() && M_Unit->IsUnitAlive();
+	Check(not bIsAlive, TEXT("bursts_once"));
+	if (FString(PDUnitsMapTestPrivate::Cases[M_Case].Name).Contains(TEXT("Shot")))
+	{
+		const float Loss = M_VictimHealth - GetHealth(M_Victim.Get());
+		Check(Loss > 0.f && Loss < PDUnitNumbers::Burster::DirectDamage, TEXT("bursts_weaker_when_shot"),
+		      FString::Printf(TEXT("loss=%.0f"), Loss));
+	}
+	else
+	{
+		constexpr float ToleranceSeconds = 0.35f;
+		Check(FMath::Abs(M_Notes.SwellSeconds - PDUnitNumbers::Burster::SwellSeconds) < ToleranceSeconds, TEXT("swells_first"),
+		      FString::Printf(TEXT("seconds=%.2f"), M_Notes.SwellSeconds));
+	}
+	const float FriendNow = GetHealth(M_Friend.Get());
+	Check(M_Notes.FriendHealth > 0.f && FriendNow >= M_Notes.FriendHealth, TEXT("own_side_unhurt"),
+	      FString::Printf(TEXT("%.0f -> %.0f"), M_Notes.FriendHealth, FriendNow));
+}
+
+void UPDUnitsMapTest::CheckFooting(ATankMaster& Vehicle)
+{
+	const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Vehicle);
+	const int32 Viewer = PDUnitsMapTestPrivate::GetSeat(PDUnitsMapTestPrivate::Cases[M_Case].Owner);
+	const auto Describe = [&Vehicle, Owner, Viewer]()
+	{
+		return FString::Printf(TEXT("%d/%d/%d"), RTSFunctionLibrary::RTSGetVisibleToMask(&Vehicle, Owner),
+		                       RTSFunctionLibrary::RTSIsVisibleTarget(&Vehicle, Viewer),
+		                       RTSFunctionLibrary::RTSIsVisibleTargetOfOwner(&Vehicle, Owner, Viewer));
+	};
+	const FString Hidden = TEXT("0/0/0");
+	const FString Before = Describe();
+	Vehicle.SetCanBeDamaged(false);
+	const FString Invulnerable = Describe();
+	Vehicle.SetFooting(EVehicleFooting::UnderGround);
+	const FString Under = Describe();
+	Vehicle.SetFooting(EVehicleFooting::OnGround);
+	const bool bStaysInvulnerable = not Vehicle.CanBeDamaged();
+	Vehicle.SetCanBeDamaged(true);
+	Vehicle.SetFooting(EVehicleFooting::UnderGround);
+	const FString UnderToo = Describe();
+	Vehicle.SetFooting(EVehicleFooting::OnGround);
+	Check(Before != Hidden && Invulnerable == Before && Under == Hidden && UnderToo == Hidden && Describe() == Before
+	      && bStaysInvulnerable && Vehicle.CanBeDamaged(), TEXT("only_under_ground_is_unseen"),
+	      FString::Printf(TEXT("before=%s invulnerable=%s under=%s/%s restored=%d/%d"), *Before, *Invulnerable, *Under, *UnderToo,
+	                      bStaysInvulnerable, Vehicle.CanBeDamaged()));
 }
 
 void UPDUnitsMapTest::StartDying()
@@ -922,6 +1458,16 @@ void UPDUnitsMapTest::StartDying()
 	}
 	Kill(M_Unit.Get());
 	Kill(M_Victim.Get());
+	for (const TWeakObjectPtr<AActor>& Body : M_Dying)
+	{
+		const APDHuskSoldier* const Husk = Cast<APDHuskSoldier>(Body.Get());
+		M_Notes.NumHeadsBurst += IsValid(Husk) && Husk->GetHasHeadBurst() ? 1 : 0;
+	}
+	if (M_Notes.NumHuskSoldiers > 0)
+	{
+		Check(M_Notes.NumHeadsBurst > 0 && M_Notes.NumHeadsBurst == M_Dying.Num(), TEXT("heads_burst"),
+		      FString::Printf(TEXT("%d of %d"), M_Notes.NumHeadsBurst, M_Dying.Num()));
+	}
 	EnterPhase(EPDUnitsTestPhase::Dying);
 }
 
@@ -940,7 +1486,7 @@ void UPDUnitsMapTest::TickDying()
 		return;
 	}
 	Check(NumLeft == 0, TEXT("dies_and_is_cleared"), FString::Printf(TEXT("left=%d seconds=%.1f"), NumLeft, GetPhaseSeconds()));
-	if (Cases[M_Case].Type == EAllUnitType::UNType_Tank)
+	if (Cases[M_Case].Type == EAllUnitType::UNType_Tank && Cases[M_Case].Subtype != HuskTank)
 	{
 		Check(bM_HasLainDead, TEXT("lies_dead_first"));
 	}
@@ -983,7 +1529,8 @@ void UPDUnitsMapTest::TickGrowingCover()
 	constexpr float RingCm = 1900.f;
 	const TPair<EAllUnitType, uint8> Units[NumInCover] = {
 		{EAllUnitType::UNType_Squad, Crawlers}, {EAllUnitType::UNType_Tank, Ram}, {EAllUnitType::UNType_Tank, QuillWalker},
-		{EAllUnitType::UNType_Squad, Jaegers}, {EAllUnitType::UNType_Tank, Luchs}};
+		{EAllUnitType::UNType_Tank, Latcher}, {EAllUnitType::UNType_Tank, Burster}, {EAllUnitType::UNType_Tank, MortarBloom},
+		{EAllUnitType::UNType_Tank, HuskTank}, {EAllUnitType::UNType_Squad, HuskSquad}, {EAllUnitType::UNType_Squad, Jaegers}, {EAllUnitType::UNType_Tank, Luchs}};
 	for (int32 Index = 0; Index < NumInCover; ++Index)
 	{
 		// All of the human player: the rule holds for every owner, and nobody shoots at anybody.
@@ -995,12 +1542,15 @@ void UPDUnitsMapTest::TickGrowingCover()
 void UPDUnitsMapTest::TickStandingInCover()
 {
 	using namespace PDUnitsMapTestPrivate;
-	if (GetPhaseSeconds() < SettleSeconds)
+	const bool bAllThere = not TArrayView<const TWeakObjectPtr<AActor>>(M_InCover).Left(NumCreaturesInCover).ContainsByPredicate(
+		[](const TWeakObjectPtr<AActor>& Unit) { return not GetIsReady(Unit.Get()) || GetHealth(Unit.Get()) <= 0.f; });
+	if (GetPhaseSeconds() < SettleSeconds || (M_CoverHealth.IsEmpty() && not bAllThere && GetPhaseSeconds() < CoverSeconds))
 	{
 		return;
 	}
 	if (M_CoverHealth.IsEmpty())
 	{
+		M_PhaseStart = GetNow() - SettleSeconds;
 		for (const TWeakObjectPtr<AActor>& Unit : M_InCover)
 		{
 			M_CoverHealth.Add(GetHealth(Unit.Get()));
@@ -1013,7 +1563,8 @@ void UPDUnitsMapTest::TickStandingInCover()
 	}
 	const UPurpleDeathGrowthSubsystem* const Growth = GetWorld()->GetSubsystem<UPurpleDeathGrowthSubsystem>();
 	static const TCHAR* const Names[NumInCover] = {
-		TEXT("Crawlers"), TEXT("Ram"), TEXT("QuillWalker"), TEXT("Jaegers"), TEXT("Luchs")};
+		TEXT("Crawlers"), TEXT("Ram"), TEXT("QuillWalker"), TEXT("Latcher"), TEXT("Burster"), TEXT("MortarBloom"),
+		TEXT("HuskTank"), TEXT("HuskSquad"), TEXT("Jaegers"), TEXT("Luchs")};
 	for (int32 Index = 0; Index < NumInCover; ++Index)
 	{
 		AActor* const Unit = M_InCover[Index].Get();

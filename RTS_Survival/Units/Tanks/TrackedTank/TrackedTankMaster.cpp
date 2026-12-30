@@ -353,7 +353,23 @@ bool ATrackedTankMaster::GetIsAnchoredInPlace() const
 	// The dig-in component is optional; vehicles without one are never anchored.
 	const bool bIsDugIn = IsValid(M_DigInComponent) && M_DigInComponent->GetIsDiggingInOrDugIn();
 	const bool bIsLayingBridge = IsValid(M_BridgeLayer) && M_BridgeLayer->GetIsAnchoring();
-	return bIsDugIn || bIsLayingBridge || M_PartsHoldingHull.IsValid();
+	return bIsDugIn || bIsLayingBridge || M_PartsHoldingHull.IsValid() || bM_IsHullHeldByAbility;
+}
+
+void ATrackedTankMaster::SetHullHeldByAbility(const bool bHold)
+{
+	bM_IsHullHeldByAbility = bHold;
+	if (bHold)
+	{
+		StopRotating();
+		SetChassisAnchored(true);
+		return;
+	}
+	// A dig-in or parts on the ground may still need the hull to stay.
+	if (not GetIsAnchoredInPlace())
+	{
+		SetChassisAnchored(false);
+	}
 }
 
 void ATrackedTankMaster::SetHullHeldByParts(UFoldingWingRowComponent* HoldingParts)
@@ -1836,7 +1852,7 @@ void ATrackedTankMaster::PlayMoveStartSound()
 
 void ATrackedTankMaster::PlayEngineGasSoundEffect(const float LateSeconds)
 {
-	if (not PDUnits::GetIsOfGrowth(this))
+	if (not PDUnits::GetIsCreature(this))
 	{
 		UMoveStartSmoke::TryStart(*this, LateSeconds);
 	}

@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Units/SquadController.h"
+
+#include "Navigation/PathFollowingComponent.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Orders/PDMergeOrder.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrageLog.h"
 #include "RTS_Survival/Units/Squads/SquadReplacement.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -908,6 +911,7 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 			PlayerController->RemoveSquadFromSelectionAndUpdateUI(this);
 		}
 		const bool bShouldPlayAnnouncer = DeathType != ERTSDeathType::Scavenging
+			&& not bM_IsLossUnannounced
 			&& GetIsValidRTSComponent()
 			&& RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::LostSquad);
 		if (bShouldPlayAnnouncer)
@@ -938,6 +942,12 @@ void ASquadController::OnSquadUnitDiedBeforeCompletingCommand(const EAbilityID U
 
 void ASquadController::OnSquadUnitCommandComplete(const EAbilityID CompletedAbilityID)
 {
+	// Arrival and stale squad movement reports cannot advance a Merge execution.
+	if (CompletedAbilityID == EAbilityID::IdPDMerge
+		|| (M_UnitCommandData && M_UnitCommandData->GetCurrentActiveCommand() == EAbilityID::IdPDMerge))
+	{
+		return;
+	}
 	// The dead unit already left M_TSquadUnits: counting it as well would end the command one arrival early.
 	if (not bM_IsReportingDeadUnitCommand)
 	{
@@ -1590,6 +1600,7 @@ void ASquadController::BeginPlay()
 
 void ASquadController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	PDMergeOrders::Abandon(*this, M_UnitCommandData);
 	Super::EndPlay(EndPlayReason);
 	NetCopy_ShowInCargo(nullptr);
 	M_SquadStartGameAction.OnUnitDies(GetWorld());
@@ -2507,6 +2518,10 @@ ECommandQueueError ASquadController::AttackActorBeforeActiveCommand(AActor* Targ
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
+	}
+	if (GetActiveCommandID() == EAbilityID::IdPDMerge)
+	{
+		return ECommandQueueError::AbilityNotAllowed;
 	}
 	// The attack starts inside this call, so ExecuteAttackCommand still sees the flag.
 	TGuardValue<bool> IssuingAutonomousAttack(bM_IsIssuingAutonomousAttack, true);
@@ -4019,6 +4034,63 @@ void ASquadController::RegisterReinforcedUnit(ASquadUnit* ReinforcedUnit)
 	M_TSquadUnits.Add(ReinforcedUnit);
 	ApplyVeterancyCamoToSquadUnit(ReinforcedUnit);
 	UpdateReinforcementAvailability();
+}
+
+void ASquadController::AddJoiningSquadUnit(ASquadUnit& Joiner)
+{
+	const bool bIsSelected = GetHasSelectedSquadUnit();
+	BeginReinforcementSpawnGrid(GetActorLocation());
+	const FVector BesideSquad = GetNextReinforcementSpawnLocation();
+
+	MatchSoldierToSquadOwner(&Joiner);
+	Joiner.SetSquadController(this);
+	Joiner.OnSquadSpawned(false, 0.f, Joiner.GetActorLocation());
+	RegisterReinforcedUnit(&Joiner);
+	OnSquadFullyReinforced();
+
+	// The re-init counts the living only; the places that stay empty must still show as lost health.
+	const int32 NumEmptyPlaces = IsValid(SquadReinforcement)
+		                             ? SquadReinforcement->GetExpectedSquadUnitCount() - M_TSquadUnits.Num()
+		                             : 0;
+	if (NumEmptyPlaces > 0 && IsValid(SquadHealthComponent) && IsValid(Joiner.HealthComponent))
+	{
+		SquadHealthComponent->InitializeFullSquadMax(
+			SquadHealthComponent->GetMaxHealth() + NumEmptyPlaces * Joiner.HealthComponent->GetMaxHealth());
+	}
+	UpdateSquadWeaponIcon();
+	if (USelectionComponent* const Selection = Joiner.GetSelectionComponent(); bIsSelected && IsValid(Selection))
+	{
+		Selection->SetUnitSelected();
+	}
+
+	const EAbilityID Order = GetActiveCommandID();
+	if (Order == EAbilityID::IdPDMerge)
+	{
+		Joiner.HoldPDMergePosition();
+		return;
+	}
+	if (Order == EAbilityID::IdMove)
+	{
+		// Goes where a walking mate goes, and reports his own arrival like him.
+		for (const ASquadUnit* const Mate : M_TSquadUnits)
+		{
+			if (Mate == &Joiner || not GetIsValidSquadUnit(Mate) || Mate->GetActiveCommand() != EAbilityID::IdMove
+				|| not Mate->GetIsPathFollowingActive() || not IsValid(Mate->M_AISquadUnit)
+				|| not IsValid(Mate->M_AISquadUnit->GetPathFollowingComponent()))
+			{
+				continue;
+			}
+			Joiner.ExecuteMoveToSelfPathFinding(
+				Mate->M_AISquadUnit->GetPathFollowingComponent()->GetPathDestination(), EAbilityID::IdMove);
+			return;
+		}
+	}
+	if (Order != EAbilityID::IdIdle)
+	{
+		// He has no part in this order, so it must not wait for him; the next one includes him.
+		M_UnitsCompletedCommand++;
+	}
+	Joiner.MoveToEvasionLocation(BesideSquad);
 }
 
 void ASquadController::ApplyVeterancyCamoToSquadUnits(const int32 Level)

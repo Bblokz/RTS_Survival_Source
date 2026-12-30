@@ -677,6 +677,11 @@ bool ASquadUnit::GetIsCoverPointRejectedForTarget(const int64 PointId) const
 
 bool ASquadUnit::GetCanAutoTargetFromHeldCover(const FVector& TargetLocation) const
 {
+	// An asynchronous weapon search may have started before this Merge.
+	if (M_ActiveCommand == EAbilityID::IdPDMerge)
+	{
+		return false;
+	}
 	if (not GetIsHoldingTrenchCover())
 	{
 		return true;
@@ -1763,6 +1768,7 @@ void ASquadUnit::ExecutePlannedMove(const FSquadUnitPlannedPosition& PlannedPosi
 {
 	CancelAutomaticCoverForCommandMovement(TEXT("ExecutePlannedMove"));
 	M_ActiveCommand = EAbilityID::IdMove;
+	M_MoveReport.BeginMove();
 	M_UnstartedMove.Begin(GetArrivalLocationForPlannedPosition(PlannedPosition), GetActorLocation());
 	SetPlayerPlannedPosition(PlannedPosition);
 	if (bM_IsInParachuteDrop)
@@ -3669,6 +3675,10 @@ void ASquadUnit::ExecuteMoveToSelfPathFinding(const FVector& MoveToLocation, con
 	PrepareForRangeClosingMovement(AbilityToMoveFor);
 	// Used to indicate what to do when move completes.
 	M_ActiveCommand = AbilityToMoveFor;
+	if (AbilityToMoveFor == EAbilityID::IdMove)
+	{
+		M_MoveReport.BeginMove();
+	}
 	M_UnstartedMove.Begin(MoveToLocation, GetActorLocation());
 	MoveToAndBindOnCompleted(MoveToLocation, bUsePathfinding, AbilityToMoveFor);
 }
@@ -3682,6 +3692,10 @@ void ASquadUnit::ExecuteMoveAlongPath(const FNavPathSharedPtr& Path, const EAbil
 
 	PrepareForRangeClosingMovement(AbilityToMoveFor);
 	M_ActiveCommand = AbilityToMoveFor;
+	if (AbilityToMoveFor == EAbilityID::IdMove)
+	{
+		M_MoveReport.BeginMove();
+	}
 	M_CurrentPath = Path;
 	M_UnstartedMove.Begin(Path->GetDestinationLocation(), GetActorLocation());
 
@@ -4668,6 +4682,10 @@ void ASquadUnit::AttachEffectAtEquipmentMesh(UNiagaraSystem* Effect, const FName
 
 void ASquadUnit::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult::Type Result)
 {
+	if (M_ActiveCommand == EAbilityID::IdPDMerge)
+	{
+		return;
+	}
 	if (bM_IsRedirectingMarch)
 	{
 		// RedirectMarch replaced this move; the march goes on towards the new end.
@@ -5654,6 +5672,14 @@ void ASquadUnit::OnCommandComplete()
 {
 	if (GetIsValidSquadController())
 	{
+		const bool bCounts = M_MoveReport.NoteReport(M_ActiveCommand, M_SquadController->GetActiveCommandID());
+		UE_LOG(LogRTSSquadUnitCover, Verbose, TEXT("RTS_COMMAND_REPORT unit=%s squad=%s command=%s squad_command=%s second=%d"),
+		       *GetName(), *GetNameSafe(M_SquadController), *UEnum::GetValueAsString(M_ActiveCommand),
+		       *UEnum::GetValueAsString(M_SquadController->GetActiveCommandID()), bCounts ? 0 : 1);
+		if (not bCounts)
+		{
+			return;
+		}
 		// Notify the squad controller that this unit has completed its command.
 		M_SquadController->OnSquadUnitCommandComplete(M_ActiveCommand);
 		M_ActiveCommand = EAbilityID::IdIdle;

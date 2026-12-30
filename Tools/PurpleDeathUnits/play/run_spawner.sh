@@ -1,5 +1,5 @@
 #!/bin/bash
-# Enters the three units in RTS_BP_RTSAsyncSpawner while holding the lock that everybody takes for that Blueprint.
+# Enters our units in RTS_BP_RTSAsyncSpawner while holding the lock that everybody takes for that Blueprint.
 ROOT=D:/UE5Projects/RTS_Survival
 FILE=$ROOT/Content/RTS_Survival/Blueprints/Player/RTS_BP_RTSAsyncSpawner.uasset
 # A game or editor that has the Blueprint open makes the save fail (error 32), so say who it is and stop.

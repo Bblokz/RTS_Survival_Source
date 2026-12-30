@@ -83,6 +83,8 @@ class RTS_SURVIVAL_API ATrackedTankMaster : public ATankMaster, public IVehicleA
 
 public:
 	void PlayEngineGasSoundEffect(float LateSeconds = 0.f);
+	/** @return Whether its tracks press ruts into the landscape (UTankTrailSubsystem); creatures walk or float. */
+	virtual bool GetLeavesTrackRuts() const { return true; }
 	void NetCopy_ApplyRank(int32 Level, EVeterancyIconSet Icons, bool bPromoted);
 	uint8 NetCopy_ReadDigIn() const
 	{
@@ -117,6 +119,10 @@ public:
 	 * @param HoldingParts The row whose parts touch the ground; null once they are folded in.
 	 */
 	void SetHullHeldByParts(UFoldingWingRowComponent* HoldingParts);
+
+	/** @brief An ability keeps the hull where it stands, as a dig-in does; the turrets keep working. */
+	void SetHullHeldByAbility(bool bHold);
+	bool GetIsHullHeldByAbility() const { return bM_IsHullHeldByAbility; }
 
 	/** @param WingRow The row that has to be in before this vehicle drives; it registers itself when it begins play. */
 	void SetRowToFoldBeforeDriving(UFoldingWingRowComponent* WingRow);
@@ -404,6 +410,7 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<UFoldingWingRowComponent> M_PartsHoldingHull;
+	bool bM_IsHullHeldByAbility = false;
 
 	// Optional: only vehicles whose parts must be in before they drive have one, so unset is no error.
 	UPROPERTY()

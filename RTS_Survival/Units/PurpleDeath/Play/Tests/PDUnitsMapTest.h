@@ -6,7 +6,50 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "PDUnitsMapTest.generated.h"
 
+class APDBurster;
+class APDLatcher;
+class APDMortarBloom;
+class ATankMaster;
 class UHealthComponent;
+
+/** What a creature did during its fight, collected every frame. */
+struct FPDFightNotes
+{
+	float SwellSeconds = 0.f;
+	float SecondsSinceBurst = 0.f;
+	float RideSeconds = 0.f;
+	// Seconds of that far out of every camera's view.
+	float UnseenRideSeconds = 0.f;
+	int32 LeapsUnseen = 0;
+	bool bWasLeaping = false;
+	// The optimizer treats its mesh again as it likes after it let go.
+	bool bPoseIsGivenBack = false;
+	// When its victim died, or it was killed on its victim; 0 before.
+	double RideEndTime = 0.0;
+	bool bKilledOnVictim = false;
+	float VictimCmsAfterRide = 0.f;
+	// Fastest it drove with the creature on it, and what it can do without.
+	float VictimCms = 0.f;
+	float VictimFreeCms = 0.f;
+	bool bVictimDrives = false;
+	bool bHangsOnVictim = false;
+	bool bCanBeShotOff = false;
+	int32 NumMarks = 0;
+	bool bWasBraced = false;
+	int32 NumGrowthPieces = 0;
+	// Soldiers of a Husk Squad that wear their growth, and whose head has burst as they died.
+	int32 NumHuskSoldiers = 0;
+	int32 NumWearGrowth = 0;
+	int32 NumHeadsBurst = 0;
+	// Orders it off its victim once: 0 not yet, 1 ordered, 2 looked at.
+	int32 LetGoStep = 0;
+	double LetGoTime = 0.0;
+	float FriendHealth = 0.f;
+	// For a creature that has to touch: how long it truly stood in reach before its victim lost anything.
+	bool bHasToTouch = false;
+	float SecondsInReach = 0.f;
+	float MostSecondsInReach = 0.f;
+};
 
 UENUM()
 enum class EPDUnitsTestPhase : uint8
@@ -43,9 +86,20 @@ public:
 	/** Soldiers of a squad, or the vehicle itself. */
 	static TArray<AActor*> GetBodies(AActor* Unit);
 	static float GetHealth(AActor* Unit);
+	static float GetFullHealth(AActor* Unit);
 
 	/** A run without graphics has no fog: the enemy then stays hidden and the player's units are never seen. */
 	static void ShowToEverybody(AActor* Unit);
+
+	/** @brief Gets the match under way without a player at the controls. @return Whether it runs. */
+	static bool StartMatch(UWorld& World);
+	/** Lets the test run before the spawner Blueprint has the rows; the log says so. */
+	static void AddMissingRows(UWorld& World);
+	/** The units that stand on the map would join the fight. */
+	static void ClearEnemies(UWorld& World);
+	static FVector PutOnGround(const UObject& Context, const FVector& Location);
+	static bool GetIsReady(AActor* Unit);
+	static void Kill(AActor* Unit);
 
 private:
 	EPDUnitsTestPhase M_Phase = EPDUnitsTestPhase::WaitingForStart;
@@ -66,6 +120,15 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_Wall;
+
+	// Soldiers of the unit's own side beside its victim.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_Friend;
+
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_Camera;
+
+	FPDFightNotes M_Notes;
 
 	// Creatures first, ordinary units after them.
 	UPROPERTY()
@@ -92,18 +155,45 @@ private:
 	void Finish();
 
 	void TickWaitingForStart();
-	/** Lets the test run before the spawner Blueprint has the rows; the log says so. */
-	void AddMissingRows();
-	/** The units that stand on the map would join the fight. */
-	void ClearEnemies() const;
 	void StartCase();
 	void NextCase();
 	void TickSpawning();
 	void CheckSpawnedUnit(AActor& Unit);
 	void TickMoving();
+	/** Without graphics nobody sees it, and the bones that the foot marks are read from would rest. */
+	void KeepBonesMoving() const;
+	/** A mark for every claw that landed on the way, and none for what has no claws on the ground. */
+	void CheckFootMarks();
 	void TickSpawningVictim();
 	void TickAttacking();
 	void FinishAttack(bool bHurt);
+	/** Watches what is special about each creature during the fight. */
+	void NoteFight();
+	/** @brief By balls round the creature and not by the distance it reads itself, which may be what is wrong. */
+	void NoteReach();
+	void NoteLatcher(const APDLatcher& Latcher);
+	/** @brief Player 1's Latcher works far from every camera, player 2's right before it. */
+	void PlaceCamera();
+	/** @return Whether the optimizer has the creature at its furthest level. */
+	static bool GetIsFarOutOfView(const AActor& Creature);
+	void NoteVictimUnderLatcher(ATankMaster& Prey);
+	void OrderLatcherOff(APDLatcher& Latcher);
+	/**
+	 * @brief Player 1's Latcher rides until its victim dies, player 2's is killed on its victim.
+	 * @return Whether the test still looks at what comes after that.
+	 */
+	bool GetWatchesEndOfRide();
+	void CheckEndOfRide();
+	void NoteHusks();
+	void NoteBurster(APDBurster& Burster);
+	void CheckNotes();
+	void CheckLatcherNotes();
+	void CheckBursterNotes();
+	/**
+	 * @brief A vehicle that cannot be damaged is exactly as visible as before unless it is under the ground, and surfacing
+	 * gives it back the setting it had.
+	 */
+	void CheckFooting(ATankMaster& Vehicle);
 	void StartWall();
 	void TickRammingWall();
 	void StartDying();
@@ -122,7 +212,7 @@ private:
 	 */
 	void Spawn(uint8 Type, uint8 Subtype, int32 Owner, const FVector& Location, int32 Slot);
 	void OnSpawned(AActor* Actor, int32 Slot);
-	FVector PutOnGround(const FVector& Location) const;
+	FVector PutOnGround(const FVector& Location) const { return PutOnGround(*this, Location); }
 	/** Once a second while something fights or rams: where each body is and what it is doing. */
 	void LogFight();
 	/** What each weapon of the vehicle aims at and whether it is loaded. */
@@ -136,19 +226,13 @@ private:
 	void LogArmorHit(const struct FMapTestArmorHitReport& Hit);
 	int32 M_NumBounced = 0;
 	void LogShot(const struct FMapTestShellLaunchReport& Shot);
-	/** @brief Where the last quill is, every frame until it stops. */
-	void FollowQuill();
-
-	/** Gun whose quill still has to be found among the projectiles. */
-	TWeakObjectPtr<AActor> M_GunOfQuill;
-	TWeakObjectPtr<AActor> M_Quill;
-	FVector M_QuillWas = FVector::ZeroVector;
 	/** @brief How close two of a pack are where the move ends. */
 	void CheckSpacing();
+	bool GetIsUnitStanding() const;
+	/** @brief The wreck of the last case and the men who climb out of it would catch the shells of this one. */
+	void ClearWrecksAndCrews() const;
 	/** Each loss of health, with the shells that are near at that moment. */
 	void LogLosses();
 	void LogLoss(AActor* Unit, const TCHAR* Name, float& InOutLast) const;
 	static FVector GetCentre(AActor* Unit);
-	static bool GetIsReady(AActor* Unit);
-	static void Kill(AActor* Unit);
 };

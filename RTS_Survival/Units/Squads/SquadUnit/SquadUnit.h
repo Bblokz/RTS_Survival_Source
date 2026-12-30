@@ -331,6 +331,8 @@ class RTS_SURVIVAL_API ASquadUnit : public ACharacterObjectsMaster, public IExpe
 	friend struct FRTSGarrison;
 
 	friend class ASquadController;
+	friend struct FPDMergeOrdersTestAccess;
+	void RetireForPDMerge();
 	// Shipping global ability test runner (RTS_WITH_ALL_GLOBAL_ABILITIES): reads the controller pointer.
 	friend struct FAllGlobalAbilitiesTestAccess;
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
@@ -504,6 +506,11 @@ public:
 #endif
 
 	inline AInfantryWeaponMaster* GetInfantryWeapon() const { return M_InfantryWeapon; }
+
+	/** @return Whether the requested Merge walk has a complete path or has reached its goal. */
+	bool MoveForPDMerge(const FVector& Goal);
+	void HoldPDMergePosition();
+	void EndPDMergeMovement();
 
 	// Stops a pending OnSquadSpawned placement, so a unit placed by other means (a parachute drop) is not
 	// teleported back to its spawn grid point.
@@ -1733,6 +1740,7 @@ private:
 	FAIMoveRequest MakeSoldierMoveRequest(const FVector& Goal) const;
 
 	FSquadUnstartedMove M_UnstartedMove;
+	FSquadMoveReport M_MoveReport;
 	FTimerHandle M_UnstartedMoveTimer;
 	int32 M_TimesPlacedNearMates = 0;
 

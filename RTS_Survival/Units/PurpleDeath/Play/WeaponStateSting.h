@@ -28,6 +28,12 @@ public:
 	 */
 	void SetPoison(float DamagePerSecond, float Seconds);
 
+	/**
+	 * @brief Host: hurts the target without a stab and without asking its armour, for a sting that is already through it.
+	 * A kill counts as one of this weapon.
+	 */
+	void HurtThroughArmor(AActor& Target, float Damage);
+
 	FOnStingStab OnStab;
 
 protected:
@@ -36,6 +42,12 @@ protected:
 	virtual void OnAsyncTraceHitValidActor(const FHitResult& TraceHit, FVector& OutEndLocation,
 	                                       const FRotator& ImpactRotation,
 	                                       const ERTSSurfaceType SurfaceTypeHit) override;
+
+	// The questions a sting asks its owner, also for the kinds of sting that derive from this one.
+	/** @return What the owner has as target; null when it was ordered to attack the ground. */
+	AActor* GetStabTarget() const;
+	/** @return The place the owner aims at. */
+	FVector GetOwnerAimPoint() const;
 
 private:
 	float M_PoisonDamagePerSecond = 0.f;

@@ -16,7 +16,7 @@ Tracked tanks leave twin ruts in soft ground (grass, desert, sand and gravel lay
    - On Ger_Trains that is 3938 x 5907 R8, about 23 MB of video memory.
    - It writes the bounds and texel size into `MPC_TankTrails`.
    - It resizes the target back to 4x4 when the world ends.
-2. **Every tracked tank is tracked.**
+2. **Every tracked tank is tracked.** A class that overrides `ATrackedTankMaster::GetLeavesTrackRuts` with false leaves no ruts (the Purple Death creatures that walk or float); `AddMark` presses one separate mark, which their claws use where they land (`PDFootMarks`).
    - Tanks are picked up through a scan at BeginPlay plus `OnActorSpawned`, so the tank code needed no changes.
    - Track width (20 % of hull width, clamped to 30–90 cm) and spacing come from the root component's local bounds.
 3. **Drawing runs at 10 Hz in one draw call.**

@@ -21,6 +21,7 @@
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckEngineFireDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeTypes.h"
+#include "RTS_Survival/Units/Tanks/VehicleFooting.h"
 #include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
 #include "TankMaster.generated.h"
 
@@ -415,6 +416,16 @@ public:
 	bool GetIsSwallowed() const { return bM_IsSwallowed; }
 
 	/**
+	 * @brief Says what carries this vehicle. While it is not on the ground nothing steers round it and it runs over
+	 * nobody; below the ground nothing sees it or can aim at it either. The caller moves it and switches its collision.
+	 * @note Host and guest. Below the ground its engine flag CanBeDamaged is off; surfacing gives back the old value.
+	 */
+	void SetFooting(EVehicleFooting NewFooting);
+	EVehicleFooting GetFooting() const { return M_Footing; }
+	bool GetIsOnGround() const { return M_Footing == EVehicleFooting::OnGround; }
+	bool GetIsUnderGround() const { return M_Footing == EVehicleFooting::UnderGround; }
+
+	/**
 	 * @brief Testing aid: kills this tank with a regular death of the given variant, as if a projectile flying along
 	 * KillShotDirection hit it (zero for a death without a killing projectile).
 	 * @param Variant The regular death to play; overrides the shuffle for this death only.
@@ -610,6 +621,13 @@ public:
 	// -----End overwrite cargo interface-----
 
 	virtual void GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const override;
+	virtual bool GetDoAimOffsetPointsChange() const override { return bM_HasHadAimPointLift; }
+
+	/**
+	 * @brief Lifts the points weapons aim at, such as while the hull is part in the ground; 0 ends it.
+	 * @param LiftCm In the space of the vehicle.
+	 */
+	void SetAimPointLift(float LiftCm);
 	virtual void ExecuteDetachTowCommand() override;
 	virtual void OnActorBeingTowed(AActor* TowingVehicle, UVehicleTowComponent* TowComp) override;
 
@@ -755,6 +773,9 @@ protected:
 	// Defines which version of ANavData (Different instances of RecastNavMesh) this pawn can use.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite)
 	ERTSNavAgents NavAgentType = ERTSNavAgents::LightTank;
+	float M_AimPointLiftCm = 0.f;
+	// Stays set: weapons that read lifted points must read them again once the lift has ended.
+	bool bM_HasHadAimPointLift = false;
 	bool bM_AttackGroundActive;
 	FVector M_AttackGroundLocation;
 
@@ -1107,6 +1128,9 @@ private:
 
 	// ---- Taken by the Purple Death ----
 	bool bM_IsSwallowed = false;
+	EVehicleFooting M_Footing = EVehicleFooting::OnGround;
+	// CanBeDamaged of the actor from before it went below the ground.
+	bool bM_CouldBeDamagedAboveGround = true;
 	// In place of the Blueprint event of a death, which leaves a wreck.
 	void EndSwallowedActor();
 	// Swallowed, and its crew has no recording of a death: asking for one would cost an error report in that frame.

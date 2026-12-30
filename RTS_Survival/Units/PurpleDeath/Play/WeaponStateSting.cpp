@@ -8,6 +8,7 @@
 #include "PDReach.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPDSting, Log, All);
 
@@ -42,6 +43,14 @@ void UWeaponStateSting::SetPoison(const float DamagePerSecond, const float Secon
 {
 	M_PoisonDamagePerSecond = DamagePerSecond;
 	M_PoisonSeconds = Seconds;
+}
+
+void UWeaponStateSting::HurtThroughArmor(AActor& Target, const float Damage)
+{
+	if (FluxDamageHitActor_DidActorDie(&Target, Damage))
+	{
+		OnActorKilled(&Target);
+	}
 }
 
 void UWeaponStateSting::FireWeaponSystem()
@@ -97,6 +106,16 @@ void UWeaponStateSting::OnAsyncTraceHitValidActor(const FHitResult& TraceHit, FV
 	}
 }
 
+AActor* UWeaponStateSting::GetStabTarget() const
+{
+	return IsValid(WeaponOwner.GetObject()) ? WeaponOwner->GetTargetActor(WeaponIndex) : nullptr;
+}
+
+FVector UWeaponStateSting::GetOwnerAimPoint() const
+{
+	return IsValid(WeaponOwner.GetObject()) ? WeaponOwner->GetTargetLocation(WeaponIndex) : FVector::ZeroVector;
+}
+
 FVector UWeaponStateSting::GetStabStart() const
 {
 	const AActor* const Owner = MeshComponent->GetOwner();
@@ -111,11 +130,11 @@ FVector UWeaponStateSting::GetStabGoal(const FVector& Start) const
 	{
 		return ExplicitAimPoint;
 	}
-	const AActor* const Target = WeaponOwner->GetTargetActor(WeaponIndex);
+	const AActor* const Target = GetStabTarget();
 	if (not IsValid(Target))
 	{
 		// Ordered to attack the ground.
-		return WeaponOwner->GetTargetLocation(WeaponIndex);
+		return GetOwnerAimPoint();
 	}
 	FVector Surface = Target->GetActorLocation();
 	(void)PDReach::FindNearestSurface(*Target, Start, TraceChannel, Surface);
@@ -128,7 +147,7 @@ bool UWeaponStateSting::TryMakeHitOnSoldier(const FVector& Start, const FVector&
 	{
 		return false;
 	}
-	ASquadUnit* const Soldier = Cast<ASquadUnit>(WeaponOwner->GetTargetActor(WeaponIndex));
+	ASquadUnit* const Soldier = Cast<ASquadUnit>(GetStabTarget());
 	const float MostDistance = WeaponData.Range + WeaponStateStingStatics::SoldierMovedCm;
 	if (not IsValid(Soldier) || FVector::Dist(Start, Goal) > MostDistance)
 	{

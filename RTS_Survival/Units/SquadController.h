@@ -154,6 +154,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnSquadFullyLoaded, ASquadController*);
 // Fired after a reinforced squad re-applied its data values to every soldier (new soldiers included).
 DECLARE_MULTICAST_DELEGATE(FOnSquadReinforcementDataApplied);
 
+// A soldier's weapon killed something, whether or not it was what he aimed at. Host and single player only.
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnSquadWeaponKill, AActor* /*KilledActor*/);
+
 USTRUCT()
 struct FTargetPickupItemState
 {
@@ -329,6 +332,7 @@ class RTS_SURVIVAL_API ASquadController : public AActor, public ICommands,
 
 public:
 	friend struct FSquadWeaponSwitch;
+	friend struct FPDMergeOrdersTestAccess;
 	// Shipping global ability test runner (RTS_WITH_ALL_GLOBAL_ABILITIES): reads the unit list.
 	friend struct FAllGlobalAbilitiesTestAccess;
 	friend class RTS_SURVIVAL_API AWeaponPickup;
@@ -464,6 +468,19 @@ public:
 	 */
 	void KeepFirstSquadUnitClasses(int32 Count);
 
+	/** @brief For short-lived squads of abilities: no announcer line when the last one dies. */
+	void SetLossGoesUnannounced() { bM_IsLossUnannounced = true; }
+
+	/** For abilities. */
+	FOnSquadWeaponKill OnSquadWeaponKill;
+
+	/**
+	 * @brief Takes a freshly spawned soldier into a squad that is already in the field: owner, squad data, health bar,
+	 * selection, and a walk to the others. Does not stall the order that is under way.
+	 * @param Joiner Soldier of this squad's roster, standing where he appears.
+	 */
+	void AddJoiningSquadUnit(ASquadUnit& Joiner);
+
 	/** @brief Ends HoldSquadHiddenForTraining without placing or showing anyone: the caller reveals each soldier. */
 	void ReleaseSquadHiddenHold() { bM_IsHeldHiddenForTraining = false; }
 
@@ -524,6 +541,12 @@ public:
 	 * @param DeathType Used for last-unit cleanup behavior.
 	 */
 	virtual void UnitInSquadDied(ASquadUnit* UnitDied, bool bUnitSelected, ERTSDeathType DeathType);
+
+	/** @return Whether this living member can leave the squad and close its reinforcement slot. */
+	bool CanRetirePDMergeMember(const ASquadUnit& Member) const;
+
+	/** @brief Consumes one preflighted member. This can destroy the now-empty squad. */
+	void RetirePDMergeMember(ASquadUnit& Member);
 
 	// Checks if all squad units did complete the command; if so, calls DoneExecutingCommand with the CompletedAbilityID.
 	virtual void OnSquadUnitCommandComplete(EAbilityID CompletedAbilityID);
@@ -734,6 +757,8 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	bool bM_IsLossUnannounced = false;
+
 	/** Destroys the units still in the squad when the controller itself is destroyed (not on map unload). */
 	void EndPlay_DestroyRemainingSquadUnits();
 

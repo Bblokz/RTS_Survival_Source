@@ -1834,6 +1834,12 @@ void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		{
 			continue;
 		}
+		const AActor* const Carrier = Target->GetAttachParentActor();
+		if (Carrier != nullptr && Carrier == GetAttachParentActor())
+		{
+			// Clings to the hull that carries this turret: out of its reach, for others to shoot off.
+			continue;
+		}
 		if (not GetCanEngageTargetActor(Target))
 		{
 			continue;

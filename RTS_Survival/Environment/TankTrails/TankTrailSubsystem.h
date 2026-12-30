@@ -24,6 +24,13 @@ struct FTankTrailVehicle
 	bool bHasLastTracks = false;
 };
 
+/** A single mark in the ground, such as of one foot. */
+struct FTankTrailMark
+{
+	FVector2D Place = FVector2D::ZeroVector;
+	float WidthCm = 0.f;
+};
+
 /** What the trail writer did so far; read by the trail benchmark. */
 struct FTankTrailStats
 {
@@ -57,6 +64,9 @@ public:
 	const FTankTrailStats& GetStats() const { return M_Stats; }
 	UTextureRenderTarget2D* GetTrailRenderTarget() const { return M_RenderTarget; }
 
+	/** @brief Presses one separate mark into the ground, drawn with the next ruts; nothing while trails are off. */
+	void AddMark(const FVector2D& Place, float WidthCm);
+
 private:
 	UPROPERTY()
 	TObjectPtr<UTextureRenderTarget2D> M_RenderTarget = nullptr;
@@ -65,6 +75,8 @@ private:
 	TObjectPtr<UMaterialParameterCollection> M_ParameterCollection = nullptr;
 
 	TArray<FTankTrailVehicle> M_Vehicles;
+	// Since the last update.
+	TArray<FTankTrailMark> M_Marks;
 	FTankTrailStats M_Stats;
 	FDelegateHandle M_ActorSpawnedHandle;
 
@@ -100,6 +112,8 @@ private:
 	static void MeasureTracks(FTankTrailVehicle& Vehicle, const ATrackedTankMaster& Tank);
 	void AddTrackSegment(const FVector2D& From, const FVector2D& To, float TrackWidth,
 	                     TArray<FCanvasUVTri>& OutTriangles) const;
+
+	void AddMarkTriangles(const FTankTrailMark& Mark, TArray<FCanvasUVTri>& OutTriangles) const;
 
 	/**
 	 * @brief One piece of rut with soft side edges whose depth can ramp along its length, so trail ends slope out.

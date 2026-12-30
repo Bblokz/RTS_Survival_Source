@@ -267,6 +267,19 @@ enum class ETankSubtype : uint8
 	Tank_M3_Halftrack UMETA(DisplayName = "Rus Halftrack M3 Carrier"),
 	Tank_SU_57 UMETA(DisplayName = "Rus Halftrack SU-57"),
 	Tank_M17 UMETA(DisplayName = "Rus Halftrack M17 Quad .50"),
+	// More creatures of the Purple Death; the worms are in Units/PurpleDeath/Worms.
+	Tank_PD_Latcher UMETA(DisplayName = "Purple Death Latcher"),
+	Tank_PD_Burster UMETA(DisplayName = "Purple Death Burster"),
+	Tank_PD_MortarBloom UMETA(DisplayName = "Purple Death Mortar Bloom"),
+	Tank_PD_HuskTank UMETA(DisplayName = "Purple Death Husk Tank"),
+	Tank_PD_Burrower UMETA(DisplayName = "Purple Death Burrower"),
+	Tank_PD_Reclaimer UMETA(DisplayName = "Purple Death Reclaimer"),
+	Tank_PD_Lasher UMETA(DisplayName = "Purple Death Lasher"),
+	Tank_PD_RootRunner UMETA(DisplayName = "Purple Death Root Runner"),
+	Tank_PD_Carrier UMETA(DisplayName = "Purple Death Carrier"),
+	Tank_PD_PurpleSwarm UMETA(DisplayName = "Purple Death Purple Swarm"),
+	Tank_PD_RustSwarm UMETA(DisplayName = "Purple Death Rust Swarm"),
+	Tank_PD_SporeFog UMETA(DisplayName = "Purple Death Spore Fog"),
 };
 
 
@@ -369,6 +382,10 @@ static bool Global_GetIsMediumTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_122_Kovsh:
 	case ETankSubtype::Tank_T44_100L:
 	case ETankSubtype::Tank_T44_155:
+	case ETankSubtype::Tank_PD_HuskTank:
+	case ETankSubtype::Tank_PD_Burrower:
+	case ETankSubtype::Tank_PD_Reclaimer:
+	case ETankSubtype::Tank_PD_Lasher:
 		return true;
 	default:
 		return false;
@@ -438,6 +455,14 @@ static bool Global_GetIsLightTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_76_Stork:
 	case ETankSubtype::Tank_MS1:
 	case ETankSubtype::Tank_T50:
+	case ETankSubtype::Tank_PD_Latcher:
+	case ETankSubtype::Tank_PD_Burster:
+	case ETankSubtype::Tank_PD_MortarBloom:
+	case ETankSubtype::Tank_PD_RootRunner:
+	case ETankSubtype::Tank_PD_Carrier:
+	case ETankSubtype::Tank_PD_PurpleSwarm:
+	case ETankSubtype::Tank_PD_RustSwarm:
+	case ETankSubtype::Tank_PD_SporeFog:
 		return true;
 	default:
 		return false;
@@ -692,6 +717,7 @@ enum class ESquadSubtype: uint8
 	Squad_Pol_Support UMETA(DisplayName = "Pol Support (Warsaw pockets, MG 34 and PIAT)"),
 	// Creatures of the Purple Death, a pack of six. Appended to preserve the numeric subtype IDs.
 	Squad_PD_Crawlers UMETA(DisplayName = "Purple Death Crawlers"),
+	Squad_PD_HuskSquad UMETA(DisplayName = "Purple Death Husk Squad"),
 };
 
 
@@ -745,6 +771,8 @@ enum class EAircraftSubtype : uint8
 	Aircraft_Su2 UMETA(DisplayName = "Aircraft Su-2"),
 	// Su-2 "Ivanov" attack variant: two underwing NS-37 anti-tank cannon pods instead of the bombs.
 	Aircraft_Su2Attack UMETA(DisplayName = "Aircraft Su-2 Attack"),
+	// Flying crane of the Purple Death.
+	Aircraft_PD_Carrier UMETA(DisplayName = "Aircraft Purple Death Carrier"),
 };
 
 
@@ -865,6 +893,8 @@ static FString Global_GetSquadDisplayName(const ESquadSubtype SquadSubType)
 		return "Polish Support";
 	case ESquadSubtype::Squad_PD_Crawlers:
 		return "Crawlers";
+	case ESquadSubtype::Squad_PD_HuskSquad:
+		return "Husk Squad";
 	case ESquadSubtype::Squad_Ger_RedSpine:
 		return "Red Spine Walkers";
 	case ESquadSubtype::Squad_Ger_FelsKrieger:
@@ -978,6 +1008,54 @@ static FString Global_GetTankDisplayName(ETankSubtype TankSubtype)
 	if (TankSubtype == ETankSubtype::Tank_PD_QuillWalker)
 	{
 		return "Quill Walker";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_Latcher)
+	{
+		return "Latcher";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_Burster)
+	{
+		return "Burster";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_MortarBloom)
+	{
+		return "Mortar Bloom";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_HuskTank)
+	{
+		return "Husk Tank";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_Burrower)
+	{
+		return "Burrower";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_Reclaimer)
+	{
+		return "Reclaimer";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_Lasher)
+	{
+		return "Lasher";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_RootRunner)
+	{
+		return "Root Runner";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_Carrier)
+	{
+		return "Carrier";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_PurpleSwarm)
+	{
+		return "Purple Swarm";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_RustSwarm)
+	{
+		return "Rust Swarm";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_SporeFog)
+	{
+		return "Spore Fog";
 	}
 
 	// Use StaticEnum to retrieve the UEnum* for ETankSubtype

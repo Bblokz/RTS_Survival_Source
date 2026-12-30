@@ -185,7 +185,7 @@ EDITS = [
      '\tvoid StartGeneratingSpawnLocations(const FVector& GridOriginLocation);\n',
      '\tvirtual void StartGeneratingSpawnLocations(const FVector& GridOriginLocation);\n'),
     # ---- No track smoke when a creature starts to walk ----
-    ("Units/Tanks/TrackedTank/TrackedTankMaster.cpp", "GetIsOfGrowth",
+    ("Units/Tanks/TrackedTank/TrackedTankMaster.cpp", "if (not PDUnits::",
      '\tUMoveStartSmoke::TryStart(*this, LateSeconds);\n',
      '\tif (not PDUnits::GetIsOfGrowth(this))\n\t{\n\t\tUMoveStartSmoke::TryStart(*this, LateSeconds);\n\t}\n'),
     ("Units/Tanks/TrackedTank/TrackedTankMaster.cpp", "Play/PDUnits.h",
@@ -194,6 +194,322 @@ EDITS = [
     ("Units/Tanks/TankMaster.cpp", "DeathVoiceLine == EAnnouncerVoiceLineType::None",
      '\tDeathVoiceLine = OverrideAnnouncerDeathVoiceLine(DeathVoiceLine);\n',
      '@\tif (DeathVoiceLine == EAnnouncerVoiceLineType::None)\n\t{\n\t\t// Nobody mourns a creature of the Purple Death.\n\t\treturn;\n\t}\n'),
+    # ==== Second wave: ten more units ====
+    ("Units/Enums/Enum_UnitType.h", "Tank_PD_Latcher UMETA",
+     '\tTank_M17 UMETA(DisplayName = "Rus Halftrack M17 Quad .50"),\n',
+     '@\t// More creatures of the Purple Death; the worms are in Units/PurpleDeath/Worms.\n'
+     '\tTank_PD_Latcher UMETA(DisplayName = "Purple Death Latcher"),\n'
+     '\tTank_PD_Burster UMETA(DisplayName = "Purple Death Burster"),\n'
+     '\tTank_PD_MortarBloom UMETA(DisplayName = "Purple Death Mortar Bloom"),\n'
+     '\tTank_PD_HuskTank UMETA(DisplayName = "Purple Death Husk Tank"),\n'
+     '\tTank_PD_Burrower UMETA(DisplayName = "Purple Death Burrower"),\n'
+     '\tTank_PD_Reclaimer UMETA(DisplayName = "Purple Death Reclaimer"),\n'
+     '\tTank_PD_Lasher UMETA(DisplayName = "Purple Death Lasher"),\n'
+     '\tTank_PD_RootRunner UMETA(DisplayName = "Purple Death Root Runner"),\n'),
+    ("Units/Enums/Enum_UnitType.h", "Squad_PD_HuskSquad UMETA",
+     '\tSquad_PD_Crawlers UMETA(DisplayName = "Purple Death Crawlers"),\n',
+     '@\tSquad_PD_HuskSquad UMETA(DisplayName = "Purple Death Husk Squad"),\n'),
+    ("Units/Enums/Enum_UnitType.h", "Aircraft_PD_Carrier UMETA",
+     '\tAircraft_Su2Attack UMETA(DisplayName = "Aircraft Su-2 Attack"),\n',
+     '@\t// Flying crane of the Purple Death.\n'
+     '\tAircraft_PD_Carrier UMETA(DisplayName = "Aircraft Purple Death Carrier"),\n'),
+    ("Units/Enums/Enum_UnitType.h", 'return "Husk Squad";',
+     '\tcase ESquadSubtype::Squad_PD_Crawlers:\n\t\treturn "Crawlers";\n',
+     '@\tcase ESquadSubtype::Squad_PD_HuskSquad:\n\t\treturn "Husk Squad";\n'),
+    ("Units/Enums/Enum_UnitType.h", 'return "Latcher";',
+     '\tif (TankSubtype == ETankSubtype::Tank_PD_QuillWalker)\n\t{\n\t\treturn "Quill Walker";\n\t}\n',
+     '@' + "".join('\tif (TankSubtype == ETankSubtype::Tank_PD_%s)\n\t{\n\t\treturn "%s";\n\t}\n' % pair for pair in (
+         ("Latcher", "Latcher"), ("Burster", "Burster"), ("MortarBloom", "Mortar Bloom"), ("HuskTank", "Husk Tank"),
+         ("Burrower", "Burrower"), ("Reclaimer", "Reclaimer"), ("Lasher", "Lasher"), ("RootRunner", "Root Runner")))),
+    # The AI weighs them like the vehicles their numbers come from.
+    ("Units/Enums/Enum_UnitType.h", "case ETankSubtype::Tank_PD_Latcher:",
+     '\tcase ETankSubtype::Tank_MS1:\n\tcase ETankSubtype::Tank_T50:\n\t\treturn true;\n',
+     '\tcase ETankSubtype::Tank_MS1:\n\tcase ETankSubtype::Tank_T50:\n\tcase ETankSubtype::Tank_PD_Latcher:\n'
+     '\tcase ETankSubtype::Tank_PD_Burster:\n\tcase ETankSubtype::Tank_PD_MortarBloom:\n'
+     '\tcase ETankSubtype::Tank_PD_RootRunner:\n\t\treturn true;\n'),
+    ("Units/Enums/Enum_UnitType.h", "case ETankSubtype::Tank_PD_HuskTank:",
+     '\tcase ETankSubtype::Tank_T44_100L:\n\tcase ETankSubtype::Tank_T44_155:\n\t\treturn true;\n',
+     '\tcase ETankSubtype::Tank_T44_100L:\n\tcase ETankSubtype::Tank_T44_155:\n\tcase ETankSubtype::Tank_PD_HuskTank:\n'
+     '\tcase ETankSubtype::Tank_PD_Burrower:\n\tcase ETankSubtype::Tank_PD_Reclaimer:\n'
+     '\tcase ETankSubtype::Tank_PD_Lasher:\n\t\treturn true;\n'),
+    # Husk Tank and Husk Squad fire what they had; the Carrier has no weapon.
+    ("Weapons/WeaponData/WeaponSystems.h", "PD_LatcherSting UMETA",
+     '\tM2_12_7MM UMETA(DisplayName = "M2 12.7MM (M3 Halftrack)")\n',
+     '\tM2_12_7MM UMETA(DisplayName = "M2 12.7MM (M3 Halftrack)"),\n'
+     '\t// More weapons of the Purple Death\'s creatures.\n'
+     '\tPD_LatcherSting UMETA(DisplayName = "Roof Sting (Purple Death Latcher)"),\n'
+     '\tPD_BursterBurst UMETA(DisplayName = "Burst (Purple Death Burster)"),\n'
+     '\tPD_SporePod UMETA(DisplayName = "Spore Pod (Purple Death Mortar Bloom)"),\n'
+     '\tPD_BurrowerBite UMETA(DisplayName = "Bite (Purple Death Burrower)"),\n'
+     '\tPD_ReclaimerBite UMETA(DisplayName = "Bite (Purple Death Reclaimer)"),\n'
+     '\tPD_LasherStylet UMETA(DisplayName = "Stylet (Purple Death Lasher)"),\n'
+     '\tPD_RootRunnerDrill UMETA(DisplayName = "Drill (Purple Death Root Runner)")\n'),
+    ("Weapons/WeaponData/WeaponSystems.h", 'case EWeaponName::PD_SporePod: return "Spore Pod";',
+     '\tcase EWeaponName::PD_Quill: return "Quill";\n',
+     '@' + "".join('\tcase EWeaponName::PD_%s: return "%s";\n' % pair for pair in (
+         ("LatcherSting", "Roof Sting"), ("BursterBurst", "Burst"), ("SporePod", "Spore Pod"),
+         ("BurrowerBite", "Bite"), ("ReclaimerBite", "Bite"), ("LasherStylet", "Stylet"), ("RootRunnerDrill", "Drill")))),
+    ("Weapons/WeaponData/WeaponSystems.h", 'return "PD_SporePod";',
+     '\tcase EWeaponName::PD_Quill:\n\t\treturn "PD_Quill";\n',
+     '@' + "".join('\tcase EWeaponName::PD_%s:\n\t\treturn "PD_%s";\n' % (name, name) for name in (
+         "LatcherSting", "BursterBurst", "SporePod", "BurrowerBite", "ReclaimerBite", "LasherStylet", "RootRunnerDrill"))),
+    # ---- Vehicles that ride on another one or travel below the ground (Units/Tanks/VehicleFooting.h) ----
+    ("Units/Tanks/TankMaster.h", 'Units/Tanks/VehicleFooting.h"',
+     '#include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeTypes.h"\n',
+     '@#include "RTS_Survival/Units/Tanks/VehicleFooting.h"\n'),
+    ("Units/Tanks/TankMaster.h", "void SetFooting(",
+     '\tbool GetIsSwallowed() const { return bM_IsSwallowed; }\n',
+     '@\n\t/**\n'
+     '\t * @brief Says what carries this vehicle. While it is not on the ground nothing steers round it and it runs over\n'
+     '\t * nobody; below the ground nothing sees it or can aim at it either. The caller moves it and switches its collision.\n'
+     '\t * @note Host and guest. Below the ground its engine flag CanBeDamaged is off; surfacing gives back the old value.\n'
+     '\t */\n'
+     '\tvoid SetFooting(EVehicleFooting NewFooting);\n'
+     '\tEVehicleFooting GetFooting() const { return M_Footing; }\n'
+     '\tbool GetIsOnGround() const { return M_Footing == EVehicleFooting::OnGround; }\n'
+     '\tbool GetIsUnderGround() const { return M_Footing == EVehicleFooting::UnderGround; }\n'),
+    ("Units/Tanks/TankMaster.h", "EVehicleFooting M_Footing",
+     '\tbool bM_IsSwallowed = false;\n',
+     '@\tEVehicleFooting M_Footing = EVehicleFooting::OnGround;\n'
+     '\t// CanBeDamaged of the actor from before it went below the ground.\n'
+     '\tbool bM_CouldBeDamagedAboveGround = true;\n'),
+    ("Utils/FunctionLibary.cpp", 'VehicleFooting.h"',
+     '#include "RTS_Survival/RTSCollisionTraceChannels.h"\n',
+     '@#include "RTS_Survival/Units/Tanks/VehicleFooting.h"\n'),
+    ("Utils/FunctionLibary.cpp", "RTSVehicleFooting::GetIsUnderGround(*ActorToCheck)",
+     '\tif (not ActorToCheck->IsUnitAlive())\n\t{\n\t\treturn false;\n\t}\n'
+     '\t// Off in every game with one human player: one test of a flag, then the path below as it always was.\n',
+     '\tif (not ActorToCheck->IsUnitAlive() || RTSVehicleFooting::GetIsUnderGround(*ActorToCheck))\n\t{\n\t\treturn false;\n\t}\n'
+     '\t// Off in every game with one human player: one test of a flag, then the path below as it always was.\n'),
+    ("Utils/FunctionLibary.cpp", "AliveActor == nullptr || RTSVehicleFooting::GetIsUnderGround(*AliveActor)",
+     '                                                   const int32 ViewerPlayer)\n{\n\tif (AliveActor == nullptr)\n',
+     '                                                   const int32 ViewerPlayer)\n{\n'
+     '\tif (AliveActor == nullptr || RTSVehicleFooting::GetIsUnderGround(*AliveActor))\n'),
+    ("Utils/FunctionLibary_Visibility.inl", "RTSVehicleFooting::GetIsUnderGround(*AliveActor)",
+     '\tif (AliveActor == nullptr)\n',
+     '\tif (AliveActor == nullptr || RTSVehicleFooting::GetIsUnderGround(*AliveActor))\n'),
+    ("Units/Tanks/VehicleAvoidance/RTSVehicleAvoidanceSubsystem.cpp", "not Tank->GetIsOnGround()",
+     '\t\tconst USkeletalMeshComponent* Chassis = IsValid(Tank) ? Tank->GetTankMesh() : nullptr;\n',
+     '\t\tif (IsValid(Tank) && not Tank->GetIsOnGround())\n\t\t{\n\t\t\treturn false;\n\t\t}\n@'),
+    ("Units/Tanks/VehicleCrush/RTSVehicleCrushSubsystem.cpp", "not Vehicle->GetIsOnGround()",
+     '\tif (not IsValid(Vehicle) || not Vehicle->IsUnitAlive())\n',
+     '\tif (not IsValid(Vehicle) || not Vehicle->IsUnitAlive() || not Vehicle->GetIsOnGround())\n'),
+    # A gun cannot reach what clings to its own hull; it would point at it and hit nobody else.
+    ("Weapons/Turret/CPPTurretsMaster.cpp", "Clings to the hull that carries this turret",
+     '\t\tif (not GetCanEngageTargetActor(Target))\n\t\t{\n\t\t\tcontinue;\n\t\t}\n\t\tif (GetIsOutsideEngagementArea(Target->GetActorLocation())\n',
+     '\t\tconst AActor* const Carrier = Target->GetAttachParentActor();\n'
+     '\t\tif (Carrier != nullptr && Carrier == GetAttachParentActor())\n\t\t{\n'
+     '\t\t\t// Clings to the hull that carries this turret: out of its reach, for others to shoot off.\n\t\t\tcontinue;\n\t\t}\n@'),
+    ("Weapons/HullWeaponComponent/HullWeaponComponent.cpp", "Clings to the hull of this weapon",
+     '\t\tif (RTSFunctionLibrary::RTSIsVisibleTarget(Target, M_OwningPlayer))\n',
+     '\t\t// Clings to the hull of this weapon: out of its reach, for others to shoot off.\n'
+     '\t\tconst bool bIsOnOwnHull = IsValid(Target) && Target->GetAttachParentActor() == GetOwner();\n'
+     '\t\tif (not bIsOnOwnHull && RTSFunctionLibrary::RTSIsVisibleTarget(Target, M_OwningPlayer))\n'),
+    # ---- Minimap ----
+    ("FOWSystem/FowComponent/FowComp.h", "void SetIsKeptOffMiniMap(",
+     '\tvoid SetShouldDrawMiniMapIcon(const bool bShouldDrawMiniMapIcon);\n',
+     '@\n\t/** @brief Leaves the icon of this unit off the minimap for everybody, whoever sees it, until it is set to false. */\n'
+     '\tvoid SetIsKeptOffMiniMap(bool bIsKeptOff);\n'
+     '\tbool GetIsKeptOffMiniMap() const { return bM_IsKeptOffMiniMap; }\n'),
+    ("FOWSystem/FowComponent/FowComp.h", "bool bM_IsKeptOffMiniMap",
+     '    bool bM_Retired = false;\n', '@    bool bM_IsKeptOffMiniMap = false;\n'),
+    ("FOWSystem/FowComponent/FowComp.cpp", "void UFowComp::SetIsKeptOffMiniMap(",
+     '\tM_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon = bShouldDrawMiniMapIcon;\n}\n',
+     '\tM_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon = bShouldDrawMiniMapIcon && not bM_IsKeptOffMiniMap;\n}\n\n'
+     'void UFowComp::SetIsKeptOffMiniMap(const bool bIsKeptOff)\n{\n\tbM_IsKeptOffMiniMap = bIsKeptOff;\n'
+     '\tif (bIsKeptOff)\n\t{\n\t\t// The fog of war decides again at its next update once it may be drawn.\n'
+     '\t\tM_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon = false;\n\t}\n}\n'),
+    ("Game/Net/Vision/RTSVisionView.cpp", "Component->GetIsKeptOffMiniMap()",
+     '\tif (not Entry.bShown || Settings.M_IconSizePixels <= 0.f\n',
+     '\tif (not Entry.bShown || Component->GetIsKeptOffMiniMap() || Settings.M_IconSizePixels <= 0.f\n'),
+    # ---- Mortar Bloom: every machine hears when an arced shell has left, for the mark where it lands ----
+    ("Weapons/WeaponData/WeaponData.h", "FOnArchShellLaunched OnShellLaunched;",
+     '\t\tconst FArchProjectileSettings& NewArchSettings = FArchProjectileSettings());\n\nprotected:\n\tvirtual void FireWeaponSystem() override;\n\nprivate:\n'
+     '\tUPROPERTY()\n\tFArchProjectileSettings M_ArchSettings;\n',
+     '\t\tconst FArchProjectileSettings& NewArchSettings = FArchProjectileSettings());\n\n'
+     '\t/** Told right after a shell has left in its arc; also on the machine of a co-op guest, with the shell it draws. */\n'
+     '\tDECLARE_DELEGATE_OneParam(FOnArchShellLaunched, const AProjectile& /*Shell*/);\n'
+     '\tFOnArchShellLaunched OnShellLaunched;\n\nprotected:\n\tvirtual void FireWeaponSystem() override;\n\nprivate:\n'
+     '\tUPROPERTY()\n\tFArchProjectileSettings M_ArchSettings;\n'),
+    ("Weapons/WeaponData/WeaponData.cpp", "OnShellLaunched.ExecuteIfBound(*Projectile);",
+     '\tif (IsValid(M_ArchSettings.ProjectileMesh))\n\t{\n\t\tProjectile->SetupAttachedRocketMesh(M_ArchSettings.ProjectileMesh);\n\t}\n',
+     '@\tOnShellLaunched.ExecuteIfBound(*Projectile);\n'),
+    ("Weapons/Net/ProjectileReplay.cpp", "OnShellLaunched.ExecuteIfBound(*this);",
+     '\tNetCopy_Course(Launch, FMath::Min(double(Late), RTSWeaponReplay::StopTime(0, Launch.FlightMs)));\n',
+     '@\tif (const auto* const Arched = Cast<UWeaponStateArchProjectile>(LocalWeapon))\n\t{\n'
+     '\t\tArched->OnShellLaunched.ExecuteIfBound(*this);\n\t}\n'),
+    # ---- Husk Tank: a T-34/85 with nobody in it ----
+    ("Units/Tanks/TrackedTank/TrackedTankMaster.cpp", "PDUnits::GetIsCreature(this)",
+     '\tif (not PDUnits::GetIsOfGrowth(this))\n', '\tif (not PDUnits::GetIsCreature(this))\n'),
+    ("RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.cpp", "Tank_PD_HuskTank",
+     '\t\tcase ETankSubtype::Tank_T34_85:\n', '@\t\tcase ETankSubtype::Tank_PD_HuskTank:\n'),
+    ("Units/Tanks/TankMaster.cpp", "// A vehicle that is set to have no crew",
+     'bool ATankMaster::GetCanThrowCrewOnDeath() const\n{\n\treturn true;\n}\n',
+     'bool ATankMaster::GetCanThrowCrewOnDeath() const\n{\n'
+     '\t// A vehicle that is set to have no crew also throws no bodies.\n'
+     '\treturn not (bM_OverrideCrewEscapeSizeClass && M_CrewEscapeSizeClassOverride == ECrewEscapeSizeClass::None);\n}\n'),
+    # ==== Third wave: what floats ====
+    ("Units/Enums/Enum_UnitType.h", "Tank_PD_Carrier UMETA",
+     '\tTank_PD_RootRunner UMETA(DisplayName = "Purple Death Root Runner"),\n',
+     '@\tTank_PD_Carrier UMETA(DisplayName = "Purple Death Carrier"),\n'
+     '\tTank_PD_PurpleSwarm UMETA(DisplayName = "Purple Death Purple Swarm"),\n'
+     '\tTank_PD_RustSwarm UMETA(DisplayName = "Purple Death Rust Swarm"),\n'
+     '\tTank_PD_SporeFog UMETA(DisplayName = "Purple Death Spore Fog"),\n'),
+    ("Units/Enums/Enum_UnitType.h", 'return "Spore Fog";',
+     '\tif (TankSubtype == ETankSubtype::Tank_PD_RootRunner)\n\t{\n\t\treturn "Root Runner";\n\t}\n',
+     '@' + "".join('\tif (TankSubtype == ETankSubtype::Tank_PD_%s)\n\t{\n\t\treturn "%s";\n\t}\n' % pair for pair in (
+         ("Carrier", "Carrier"), ("PurpleSwarm", "Purple Swarm"), ("RustSwarm", "Rust Swarm"), ("SporeFog", "Spore Fog")))),
+    ("Units/Enums/Enum_UnitType.h", "case ETankSubtype::Tank_PD_Carrier:",
+     '\tcase ETankSubtype::Tank_PD_RootRunner:\n\t\treturn true;\n',
+     '\tcase ETankSubtype::Tank_PD_RootRunner:\n\tcase ETankSubtype::Tank_PD_Carrier:\n'
+     '\tcase ETankSubtype::Tank_PD_PurpleSwarm:\n\tcase ETankSubtype::Tank_PD_RustSwarm:\n'
+     '\tcase ETankSubtype::Tank_PD_SporeFog:\n\t\treturn true;\n'),
+    ("Weapons/WeaponData/WeaponSystems.h", "PD_PurpleSwarmBite UMETA",
+     '\tPD_RootRunnerDrill UMETA(DisplayName = "Drill (Purple Death Root Runner)")\n',
+     '\tPD_RootRunnerDrill UMETA(DisplayName = "Drill (Purple Death Root Runner)"),\n'
+     '\tPD_PurpleSwarmBite UMETA(DisplayName = "Bite (Purple Death Purple Swarm)"),\n'
+     '\tPD_RustSwarmBite UMETA(DisplayName = "Bite (Purple Death Rust Swarm)")\n'),
+    ("Weapons/WeaponData/WeaponSystems.h", 'case EWeaponName::PD_PurpleSwarmBite: return "Bite";',
+     '\tcase EWeaponName::PD_RootRunnerDrill: return "Drill";\n',
+     '@\tcase EWeaponName::PD_PurpleSwarmBite: return "Bite";\n\tcase EWeaponName::PD_RustSwarmBite: return "Rust";\n'),
+    ("Weapons/WeaponData/WeaponSystems.h", 'return "PD_PurpleSwarmBite";',
+     '\tcase EWeaponName::PD_RootRunnerDrill:\n\t\treturn "PD_RootRunnerDrill";\n',
+     '@' + "".join('\tcase EWeaponName::PD_%s:\n\t\treturn "PD_%s";\n' % (name, name) for name in ("PurpleSwarmBite", "RustSwarmBite"))),
+    ("Units/Tanks/VehicleFooting.h", "AboveGround",
+     '\tUnderGround\n};\n',
+     '\tUnderGround,\n\t// Floats over soldiers, vehicles and walls. Weapons find and hit it like any vehicle.\n\tAboveGround\n};\n'),
+    # ---- Hiding in the Spore Fog ----
+    ('FOWSystem/FowComponent/FowComp.h', 'SetHiddenFromHostilesUntil(double WorldSeconds);',
+     '    void SetTemporaryVisionMultiplier(const float Multiplier);\n',
+     '    void SetTemporaryVisionMultiplier(const float Multiplier);\n'
+     '\n'
+     '\t/**\n'
+     '\t * @brief Hides the owner from everybody who is not on its side, wherever they have vision, as in a cloud.\n'
+     '\t * A moment and not a switch: two clouds over one unit cannot end each other\'s hiding, and a cloud that dies\n'
+     '\t * leaves nobody hidden for good.\n'
+     '\t * @param WorldSeconds Time of the world it lasts until; 0 ends it now.\n'
+     '\t */\n'
+     '\tvoid SetHiddenFromHostilesUntil(double WorldSeconds);\n'
+     '\tbool GetIsHiddenFromHostiles() const;\n'
+     '\n'
+     '\t/**\n'
+     '\t * @brief What a visibility grid says about the spot of a unit, without those the unit is hidden from.\n'
+     '\t * @param SeenBy Bits of the players whose vision reaches the spot.\n'
+     '\t * @return The same bits, unless the unit is hidden: then only those of its own side.\n'
+     '\t */\n'
+     '\tstatic uint8 GetMaskThroughHiding(const AActor& Unit, uint8 SeenBy);\n'),
+    ('FOWSystem/FowComponent/FowComp.h', 'static bool bM_HasHiddenAnybody;',
+     '    float M_TemporaryVisionMultiplier = 1.f;\n',
+     '    float M_TemporaryVisionMultiplier = 1.f;\n'
+     '\tdouble M_HiddenFromHostilesUntil = 0.0;\n'
+     '\t// Nobody was ever hidden this way: the readers need not look for the component.\n'
+     '\tstatic bool bM_HasHiddenAnybody;\n'
+     '\n'
+     '\t// The answer of the fog, or 0 while the owner is hidden from those that answer is about.\n'
+     '\tfloat GetVisibilityThroughHiding(float FogVisibility) const;\n'),
+    ('FOWSystem/FowComponent/FowComp.cpp', 'bool UFowComp::bM_HasHiddenAnybody',
+     '\tM_TemporaryVisionMultiplier = Multiplier;\n'
+     '}\n',
+     '\tM_TemporaryVisionMultiplier = Multiplier;\n'
+     '}\n'
+     '\n'
+     'bool UFowComp::bM_HasHiddenAnybody = false;\n'
+     '\n'
+     'void UFowComp::SetHiddenFromHostilesUntil(const double WorldSeconds)\n'
+     '{\n'
+     '\tM_HiddenFromHostilesUntil = WorldSeconds;\n'
+     '\tbM_HasHiddenAnybody = true;\n'
+     '}\n'
+     '\n'
+     'bool UFowComp::GetIsHiddenFromHostiles() const\n'
+     '{\n'
+     '\tif (M_HiddenFromHostilesUntil <= 0.0)\n'
+     '\t{\n'
+     '\t\treturn false;\n'
+     '\t}\n'
+     '\tconst UWorld* const World = GetWorld();\n'
+     '\treturn World != nullptr && World->GetTimeSeconds() < M_HiddenFromHostilesUntil;\n'
+     '}\n'
+     '\n'
+     'uint8 UFowComp::GetMaskThroughHiding(const AActor& Unit, const uint8 SeenBy)\n'
+     '{\n'
+     '\tif (not bM_HasHiddenAnybody)\n'
+     '\t{\n'
+     '\t\treturn SeenBy;\n'
+     '\t}\n'
+     '\tconst UFowComp* const Fow = Unit.FindComponentByClass<UFowComp>();\n'
+     '\tif (Fow == nullptr || not Fow->GetIsHiddenFromHostiles())\n'
+     '\t{\n'
+     '\t\treturn SeenBy;\n'
+     '\t}\n'
+     '\treturn SeenBy & FRTSPlayers::GetFriendlyMask(FRTSPlayers::GetOwningPlayerOfActor(&Unit));\n'
+     '}\n'
+     '\n'
+     'float UFowComp::GetVisibilityThroughHiding(const float FogVisibility) const\n'
+     '{\n'
+     '\tif (not GetIsHiddenFromHostiles())\n'
+     '\t{\n'
+     '\t\treturn FogVisibility;\n'
+     '\t}\n'
+     '\t// For player 1\'s own units the fog says whether the enemy sees them, for all others whether player 1 does.\n'
+     '\tconst bool bIsAskedByOwnSide = M_FowBehaviour != EFowBehaviour::Fow_Active\n'
+     '\t\t&& FRTSPlayers::AreAllied(RTSPlayers::HumanPlayer, GetVisionOwner());\n'
+     '\treturn bIsAskedByOwnSide ? FogVisibility : 0.f;\n'
+     '}\n'),
+    ('FOWSystem/FowComponent/FowComp.cpp', 'GetVisibilityThroughHiding(FogVisibility);',
+     'void UFowComp::OnFowVisibilityUpdated(const float Visibility)\n'
+     '{\n',
+     'void UFowComp::OnFowVisibilityUpdated(const float FogVisibility)\n'
+     '{\n'
+     '\tconst float Visibility = GetVisibilityThroughHiding(FogVisibility);\n'),
+    ('Utils/FunctionLibary.cpp', '#include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"',
+     '#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"\n',
+     '#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"\n'
+     '#include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"\n'),
+    ('Utils/FunctionLibary.cpp', 'UFowComp::GetMaskThroughHiding(AliveActor',
+     '\t\tOutGridAnswer.HumanPlayersMask = Grid->GetHumanPlayersMask();\n'
+     '\t\treturn true;\n',
+     '\t\tOutGridAnswer.GridMask = UFowComp::GetMaskThroughHiding(AliveActor, OutGridAnswer.GridMask);\n'
+     '\t\tOutGridAnswer.HumanPlayersMask = Grid->GetHumanPlayersMask();\n'
+     '\t\treturn true;\n'),
+    ('Game/Net/Vision/RTSVisionView.cpp', 'UFowComp::GetMaskThroughHiding(Actor, Bits)',
+     '\tuint8 Result = 0;\n'
+     '\tfor (uint8 Viewer = RTSVision::Host; Viewer <= RTSVision::Last; ++Viewer)\n'
+     '\t{\n'
+     '\t\tif (CanSee(true, Bits, FRTSPlayers::GetFriendlyMask(Viewer), not Entry || Known(*Entry, Viewer)))\n',
+     '\tBits = UFowComp::GetMaskThroughHiding(Actor, Bits);\n'
+     '\tuint8 Result = 0;\n'
+     '\tfor (uint8 Viewer = RTSVision::Host; Viewer <= RTSVision::Last; ++Viewer)\n'
+     '\t{\n'
+     '\t\tif (CanSee(true, Bits, FRTSPlayers::GetFriendlyMask(Viewer), not Entry || Known(*Entry, Viewer)))\n'),
+    # What creatures leave in the ground
+    ('Units/Tanks/TrackedTank/TrackedTankMaster.h', 'GetLeavesTrackRuts()',
+     '\tvoid PlayEngineGasSoundEffect(float LateSeconds = 0.f);\n',
+     '\tvoid PlayEngineGasSoundEffect(float LateSeconds = 0.f);\n\t/** @return Whether its tracks press ruts into the landscape (UTankTrailSubsystem); creatures walk or float. */\n\tvirtual bool GetLeavesTrackRuts() const { return true; }\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.h', 'struct FTankTrailMark',
+     '/** What the trail writer did so far; read by the trail benchmark. */\n',
+     '/** A single mark in the ground, such as of one foot. */\nstruct FTankTrailMark\n{\n\tFVector2D Place = FVector2D::ZeroVector;\n\tfloat WidthCm = 0.f;\n};\n\n/** What the trail writer did so far; read by the trail benchmark. */\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.h', 'void AddMark(',
+     '\tUTextureRenderTarget2D* GetTrailRenderTarget() const { return M_RenderTarget; }\n',
+     '\tUTextureRenderTarget2D* GetTrailRenderTarget() const { return M_RenderTarget; }\n\n\t/** @brief Presses one separate mark into the ground, drawn with the next ruts; nothing while trails are off. */\n\tvoid AddMark(const FVector2D& Place, float WidthCm);\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.h', 'M_Marks;',
+     '\tTArray<FTankTrailVehicle> M_Vehicles;\n',
+     '\tTArray<FTankTrailVehicle> M_Vehicles;\n\t// Since the last update.\n\tTArray<FTankTrailMark> M_Marks;\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.h', 'AddMarkTriangles(',
+     '\t/**\n\t * @brief One piece of rut with soft side edges',
+     '\tvoid AddMarkTriangles(const FTankTrailMark& Mark, TArray<FCanvasUVTri>& OutTriangles) const;\n\n\t/**\n\t * @brief One piece of rut with soft side edges'),
+    ('Environment/TankTrails/TankTrailSubsystem.cpp', 'Tank->GetLeavesTrackRuts()',
+     '\tif (not IsValid(Tank))\n\t{\n\t\treturn;\n\t}\n\tFTankTrailVehicle& Vehicle = M_Vehicles.AddDefaulted_GetRef();\n',
+     '\tif (not IsValid(Tank) || not Tank->GetLeavesTrackRuts())\n\t{\n\t\treturn;\n\t}\n\tFTankTrailVehicle& Vehicle = M_Vehicles.AddDefaulted_GetRef();\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.cpp', 'MarkSlopeFraction',
+     '\tconstexpr int32 TrianglesPerStrip = 6;\n',
+     '\t// Of a single mark: this share of its width at the front and at the back is slope.\n\tconstexpr float MarkSlopeFraction = 0.25f;\n\tconstexpr int32 TrianglesPerStrip = 6;\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.cpp', 'AddMarkTriangles(Mark, Triangles)',
+     '\tif (Triangles.Num() > 0)\n\t{\n\t\tDrawTriangles(Triangles);\n',
+     '\tfor (const FTankTrailMark& Mark : M_Marks)\n\t{\n\t\tAddMarkTriangles(Mark, Triangles);\n\t}\n\tM_Marks.Reset();\n\tif (Triangles.Num() > 0)\n\t{\n\t\tDrawTriangles(Triangles);\n'),
+    ('Environment/TankTrails/TankTrailSubsystem.cpp', 'UTankTrailSubsystem::AddMark(',
+     'void UTankTrailSubsystem::AddRutStrip(',
+     'void UTankTrailSubsystem::AddMark(const FVector2D& Place, const float WidthCm)\n{\n\tif (GetIsTrailRenderingActive() && WidthCm > 0.f)\n\t{\n\t\tM_Marks.Add({Place, WidthCm});\n\t}\n}\n\nvoid UTankTrailSubsystem::AddMarkTriangles(const FTankTrailMark& Mark, TArray<FCanvasUVTri>& OutTriangles) const\n{\n\tusing namespace TankTrailPrivate;\n\tconst FVector2D Side(0.0, 1.0);\n\tconst FVector2D Half(Mark.WidthCm * 0.5f, 0.0);\n\tconst FVector2D Flat = Half - FVector2D(Mark.WidthCm * MarkSlopeFraction, 0.0);\n\tAddRutStrip(Mark.Place - Half, Mark.Place - Flat, Side, Mark.WidthCm, 0.f, RutAlpha, OutTriangles);\n\tAddRutStrip(Mark.Place - Flat, Mark.Place + Flat, Side, Mark.WidthCm, RutAlpha, RutAlpha, OutTriangles);\n\tAddRutStrip(Mark.Place + Flat, Mark.Place + Half, Side, Mark.WidthCm, RutAlpha, 0.f, OutTriangles);\n}\n\nvoid UTankTrailSubsystem::AddRutStrip('),
 ]
 
 

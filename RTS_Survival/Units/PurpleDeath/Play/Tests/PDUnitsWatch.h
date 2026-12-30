@@ -25,4 +25,7 @@ private:
 
 	void LogCrawlers(UWorld& World) const;
 	void LogVehicles(UWorld& World) const;
+	void LogHusks(UWorld& World) const;
+	/** What the creature is doing that only it can do. */
+	static FString DescribeWork(const class APDVehicle& Creature);
 };

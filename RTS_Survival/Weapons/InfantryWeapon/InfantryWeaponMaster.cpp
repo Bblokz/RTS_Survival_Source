@@ -16,6 +16,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadAnimationEnums/SquadAnimationEnums.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
@@ -792,6 +793,12 @@ bool AInfantryWeaponMaster::AllowWeaponToReload(const int32 /*WeaponIndex*/) con
 
 void AInfantryWeaponMaster::OnWeaponKilledActor(const int32 /*WeaponIndex*/, AActor* KilledActor)
 {
+	// Every kill, also of a body that was not the target.
+	if (IsValid(M_OwningSquadUnit) && M_OwningSquadUnit->GetHasSquadController())
+	{
+		M_OwningSquadUnit->GetSquadControllerChecked()->OnSquadWeaponKill.Broadcast(KilledActor);
+	}
+
 	// Common helper that checks if the killed actor was the active target.
 	CheckTargetKilled(KilledActor);
 }

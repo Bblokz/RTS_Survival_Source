@@ -530,6 +530,16 @@ void ATankMaster::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const
 {
 	OutLocalOffsets.Reset();
 	OutLocalOffsets = AimOffsetPoints;
+	for (FVector& Offset : OutLocalOffsets)
+	{
+		Offset.Z += M_AimPointLiftCm;
+	}
+}
+
+void ATankMaster::SetAimPointLift(const float LiftCm)
+{
+	M_AimPointLiftCm = LiftCm;
+	bM_HasHadAimPointLift |= LiftCm != 0.f;
 }
 
 void ATankMaster::Tick(float DeltaSeconds)
@@ -1735,7 +1745,8 @@ void ATankMaster::SetUnitOptimizationEnabled(const bool bEnable)
 
 bool ATankMaster::GetCanThrowCrewOnDeath() const
 {
-	return true;
+	// A vehicle that is set to have no crew also throws no bodies.
+	return not (bM_OverrideCrewEscapeSizeClass && M_CrewEscapeSizeClassOverride == ECrewEscapeSizeClass::None);
 }
 
 ECrewEscapeSizeClass ATankMaster::GetCrewEscapeSizeClass() const

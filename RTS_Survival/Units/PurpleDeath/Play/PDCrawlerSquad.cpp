@@ -3,9 +3,11 @@
 #include "PDCrawlerSquad.h"
 
 #include "Engine/World.h"
+#include "PDCarrier.h"
 #include "PDUnitNumbers.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathTarget.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/RTSComponents/CargoMechanic/CargoSquad/CargoSquad.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/SquadTargetAcquisition/SquadTargetAcquisition.h"
@@ -30,6 +32,20 @@ namespace PDCrawlerSquadStatics
 float APDCrawlerSquad::GetSquadRange()
 {
 	return PDUnitNumbers::Crawler::HuntRangeCm;
+}
+
+ECommandQueueError APDCrawlerSquad::EnterCargo(AActor* const CarrierActor, const bool bSetUnitToIdle)
+{
+	if (not IsValid(CarrierActor) || not CarrierActor->IsA<APDCarrier>())
+	{
+		return ECommandQueueError::AbilityNotAllowed;
+	}
+	return Super::EnterCargo(CarrierActor, bSetUnitToIdle);
+}
+
+bool APDCrawlerSquad::GetIsCarried() const
+{
+	return IsValid(CargoSquad) && CargoSquad->GetIsInsideCargo();
 }
 
 void APDCrawlerSquad::PostInitializeComponents()
@@ -70,7 +86,7 @@ void APDCrawlerSquad::HuntNextPrey()
 {
 	const UWorld* const World = GetWorld();
 	if (not IsValid(World) || FRTSNetRole::BlockClientFire(World) || World->GetTimeSeconds() < M_NextHuntTime
-		|| GetEngagementStance() != ERTSAggroBehaviour::Stance_Aggressive)
+		|| GetIsCarried() || GetEngagementStance() != ERTSAggroBehaviour::Stance_Aggressive)
 	{
 		return;
 	}
@@ -97,7 +113,7 @@ void APDCrawlerSquad::HuntNextPrey()
 
 void APDCrawlerSquad::AttackIfStillIdle(AActor* const Prey)
 {
-	if (GetIsUnitIdle() && IsValid(Prey))
+	if (GetIsUnitIdle() && not GetIsCarried() && IsValid(Prey))
 	{
 		IssueAutonomousAttack(Prey);
 	}

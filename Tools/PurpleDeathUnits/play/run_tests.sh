@@ -2,7 +2,9 @@
 # Tests on the DebugGame build without the graphics card.
 #   run_tests.sh unit [filter]      automation tests, default RTS.PurpleDeath.Units
 #   run_tests.sh map [arguments]    -PDUnitsTest on RTS_ToCopySmall, e.g. -PDUnitsOnly=Ram -PDUnitsNoCover
-# Logs: Saved/PurpleFaction/units/play/test_unit.log and test_map.log
+#   run_tests.sh float [arguments]  -PDFloatTest on the same map: the Carrier with its pack
+#   run_tests.sh reach [arguments]  -PDReachTest on the same map: distances of what has to touch, time to the first damage
+# Logs: Saved/PurpleFaction/units/play/test_unit.log, test_map.log and test_float.log
 R=D:/UE5Projects/RTS_Survival; OUT=$R/Saved/PurpleFaction/units/play
 if [ -z "$PDP_INSIDE" ]; then
   export PDP_INSIDE=1
@@ -16,7 +18,8 @@ if [ $KIND = unit ]; then
   timeout 900 $UE $R/RTS_Survival.uproject "-ExecCmds=Automation RunTests ${1:-RTS.PurpleDeath.Units}; Quit" $COMMON -abslog=$LOG > /dev/null 2>&1
   grep -aE "Test Completed|LogAutomationController: Error|Error: .*(Units|PD)|TEST COMPLETE" $LOG | sed 's/^\[[^]]*\]\[[^]]*\]//' | cut -c1-300
 else
-  timeout 1500 $UE $R/RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -game -windowed -ResX=1280 -ResY=720 $COMMON -PDUnitsTest "-LogCmds=LogPDSting Verbose" "$@" -abslog=$LOG > /dev/null 2>&1
+  FLAG=-PDUnitsTest; [ $KIND = float ] && FLAG=-PDFloatTest; [ $KIND = reach ] && FLAG=-PDReachTest
+  timeout 2700 $UE $R/RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -game -windowed -ResX=1280 -ResY=720 $COMMON $FLAG "-LogCmds=LogPDSting Verbose, LogPDLatcher Verbose" "$@" -abslog=$LOG > /dev/null 2>&1
   echo "exit $?"
-  grep -aE "PD_UNITS_TEST (CHECK|RESULT|SPAWNED|LOSS|CLEARED|ARMOR|SHOT)" $LOG | sed 's/^.*PD_UNITS_TEST //' | cut -c1-260
+  grep -aE "(PD_REACH_|PD_UNITS_TEST )(CHECK|RESULT|SPAWNED|LOSS|CLEARED|ARMOR|SHOT|WAY|GEO|COST)" $LOG | sed 's/^.*PD_UNITS_TEST //' | cut -c1-260
 fi

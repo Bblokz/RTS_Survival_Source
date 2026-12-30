@@ -495,7 +495,19 @@ enum class
 	Gun61K_37MM UMETA(DisplayName = "37 mm 61-K (ZiS-42 AA)"),
 	M1_57MM UMETA(DisplayName = "57 mm M1 (SU-57)"),
 	M2_12_7MM_Quad UMETA(DisplayName = "4x M2 12.7MM (M17)"),
-	M2_12_7MM UMETA(DisplayName = "M2 12.7MM (M3 Halftrack)")
+	M2_12_7MM UMETA(DisplayName = "M2 12.7MM (M3 Halftrack)"),
+	// More weapons of the Purple Death's creatures.
+	PD_LatcherSting UMETA(DisplayName = "Roof Sting (Purple Death Latcher)"),
+	PD_BursterBurst UMETA(DisplayName = "Burst (Purple Death Burster)"),
+	PD_SporePod UMETA(DisplayName = "Spore Pod (Purple Death Mortar Bloom)"),
+	PD_BurrowerBite UMETA(DisplayName = "Bite (Purple Death Burrower)"),
+	PD_ReclaimerBite UMETA(DisplayName = "Bite (Purple Death Reclaimer)"),
+	PD_LasherStylet UMETA(DisplayName = "Stylet (Purple Death Lasher)"),
+	PD_RootRunnerDrill UMETA(DisplayName = "Drill (Purple Death Root Runner)"),
+	PD_PurpleSwarmBite UMETA(DisplayName = "Bite (Purple Death Purple Swarm)"),
+	PD_RustSwarmBite UMETA(DisplayName = "Bite (Purple Death Rust Swarm)"),
+	// The bow on the Glass Kiln.
+	PD_HornBow UMETA(DisplayName = "Horn Bow (Purple Death Glass Kiln)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -630,6 +642,16 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::PD_CrawlerSting: return "Sting";
 	case EWeaponName::PD_RamDrill: return "Drill";
 	case EWeaponName::PD_Quill: return "Quill";
+	case EWeaponName::PD_LatcherSting: return "Roof Sting";
+	case EWeaponName::PD_BursterBurst: return "Burst";
+	case EWeaponName::PD_SporePod: return "Spore Pod";
+	case EWeaponName::PD_BurrowerBite: return "Bite";
+	case EWeaponName::PD_ReclaimerBite: return "Bite";
+	case EWeaponName::PD_LasherStylet: return "Stylet";
+	case EWeaponName::PD_RootRunnerDrill: return "Drill";
+	case EWeaponName::PD_PurpleSwarmBite: return "Bite";
+	case EWeaponName::PD_HornBow: return "Horn Bow";
+	case EWeaponName::PD_RustSwarmBite: return "Rust";
 	case EWeaponName::Gun61K_37MM: return "61-K";
 	case EWeaponName::M1_57MM: return "57mm M1";
 	case EWeaponName::M2_12_7MM_Quad: return "4x M2 .50";
@@ -1183,6 +1205,26 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "PD_RamDrill";
 	case EWeaponName::PD_Quill:
 		return "PD_Quill";
+	case EWeaponName::PD_LatcherSting:
+		return "PD_LatcherSting";
+	case EWeaponName::PD_BursterBurst:
+		return "PD_BursterBurst";
+	case EWeaponName::PD_SporePod:
+		return "PD_SporePod";
+	case EWeaponName::PD_BurrowerBite:
+		return "PD_BurrowerBite";
+	case EWeaponName::PD_ReclaimerBite:
+		return "PD_ReclaimerBite";
+	case EWeaponName::PD_LasherStylet:
+		return "PD_LasherStylet";
+	case EWeaponName::PD_RootRunnerDrill:
+		return "PD_RootRunnerDrill";
+	case EWeaponName::PD_PurpleSwarmBite:
+		return "PD_PurpleSwarmBite";
+	case EWeaponName::PD_HornBow:
+		return "PD_HornBow";
+	case EWeaponName::PD_RustSwarmBite:
+		return "PD_RustSwarmBite";
 	case EWeaponName::Gun61K_37MM:
 		return "Gun61K_37MM";
 	case EWeaponName::M1_57MM:

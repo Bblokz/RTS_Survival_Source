@@ -14,8 +14,11 @@
 #include "PDUnitsMapTest.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/PurpleDeath/Play/PDUnits.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPDUnitsDuels, Log, All);
 
@@ -23,8 +26,9 @@ namespace PDUnitsDuelsPrivate
 {
 	constexpr double LookEverySeconds = 0.5;
 	constexpr float ArenaCm = 6000.f;
+	constexpr float ClearCm = 20000.f;
 	// A squad has all its soldiers, and the picture stands still for a moment before they start.
-	constexpr float WaitSeconds = 2.5f;
+	constexpr float WaitSeconds = 1.2f;
 	constexpr float SpawnedTogetherSeconds = 0.5f;
 
 	/** @return What it is doing, and where its bodies are. */
@@ -81,6 +85,7 @@ void UPDUnitsDuels::Tick(const float DeltaTime)
 		return;
 	}
 	AActor* const Opponent = FindOpponent(*Creature);
+	ClearBystanders(*Creature);
 	if (not IsValid(Opponent) || Creature->GetGameTimeSinceCreation() < WaitSeconds)
 	{
 		return;
@@ -129,6 +134,29 @@ AActor* UPDUnitsDuels::FindOpponent(const AActor& Creature) const
 		NearestCm = FMath::Min(Cm, NearestCm);
 	}
 	return Nearest;
+}
+
+void UPDUnitsDuels::ClearBystanders(const AActor& Creature) const
+{
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		const float SpawnedApart = FMath::Abs(It->GetGameTimeSinceCreation() - Creature.GetGameTimeSinceCreation());
+		// The parts of a unit and the soldiers of a squad go with it; those of the pair must stay.
+		const bool bIsPart = IsValid(It->GetParentActor()) || It->IsA<ASquadUnit>();
+		const bool bIsNear = FVector::Dist2D(It->GetActorLocation(), Creature.GetActorLocation()) < PDUnitsDuelsPrivate::ClearCm;
+		// Without its headquarters a side has lost, and the match ends in the middle of the film.
+		if (bIsPart || not bIsNear || SpawnedApart <= PDUnitsDuelsPrivate::SpawnedTogetherSeconds || It->IsA<ANomadicVehicle>()
+			|| not IsValid(It->FindComponentByClass<URTSComponent>()))
+		{
+			continue;
+		}
+		UE_LOG(LogPDUnitsDuels, Display, TEXT("PD_DUELS clears %s"), *It->GetName());
+		for (AActor* const Body : UPDUnitsMapTest::GetBodies(*It))
+		{
+			Body->Destroy();
+		}
+		It->Destroy();
+	}
 }
 
 void UPDUnitsDuels::ClearDuel()

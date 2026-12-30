@@ -18,6 +18,8 @@ class RTS_SURVIVAL_API APDCrawlerSquad : public ASquadController
 
 public:
 	virtual float GetSquadRange() override;
+	/** A Crawler hooks its legs into a Carrier; it can sit in no vehicle or house. */
+	virtual ECommandQueueError EnterCargo(AActor* CarrierActor, const bool bSetUnitToIdle) override;
 
 protected:
 	virtual void PostInitializeComponents() override;
@@ -35,6 +37,7 @@ private:
 	// When it may look for its next prey, so that prey it cannot get does not make it ask every frame.
 	double M_NextHuntTime = 0.0;
 
+	bool GetIsCarried() const;
 	void HuntNextPrey();
 	void AttackIfStillIdle(AActor* Prey);
 

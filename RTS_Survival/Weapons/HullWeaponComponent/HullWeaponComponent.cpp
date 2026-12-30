@@ -1129,7 +1129,9 @@ void UHullWeaponComponent::OnTargetsFound(const TArray<AActor*>& Targets)
 	bM_IsPendingTargetSearch = false;
 	for (AActor* Target : Targets)
 	{
-		if (RTSFunctionLibrary::RTSIsVisibleTarget(Target, M_OwningPlayer))
+		// Clings to the hull of this weapon: out of its reach, for others to shoot off.
+		const bool bIsOnOwnHull = IsValid(Target) && Target->GetAttachParentActor() == GetOwner();
+		if (not bIsOnOwnHull && RTSFunctionLibrary::RTSIsVisibleTarget(Target, M_OwningPlayer))
 		{
 			M_TargetingData.SetTargetActor(Target);
 			return;

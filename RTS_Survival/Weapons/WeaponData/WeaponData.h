@@ -1852,6 +1852,10 @@ public:
 		const bool bNewCreateShellCasingOnEveryRandomBurst = false,
 		const FArchProjectileSettings& NewArchSettings = FArchProjectileSettings());
 
+	/** Told right after a shell has left in its arc; also on the machine of a co-op guest, with the shell it draws. */
+	DECLARE_DELEGATE_OneParam(FOnArchShellLaunched, const AProjectile& /*Shell*/);
+	FOnArchShellLaunched OnShellLaunched;
+
 protected:
 	virtual void FireWeaponSystem() override;
 
