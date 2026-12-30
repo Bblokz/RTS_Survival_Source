@@ -1,0 +1,33 @@
+{
+ "C": {
+  "vertices": 10969,
+  "triangles": 21566,
+  "moving": 10730,
+  "rows": 167,
+  "texture": "4096 x 501",
+  "MB_offset_light": 16.4,
+  "MB_normal": 8.2,
+  "largest_move_m": {
+   "idle": 3.47,
+   "research": 3.25,
+   "sleep": 5.29,
+   "alarm": 5.43
+  },
+  "alarm_shape_error_m": 0.865,
+  "constant_vertices": "OK",
+  "finite": "OK",
+  "loops_close": "OK",
+  "sleep_starts_at_idle_0": "OK",
+  "alarm_ends_at_zero": "OK",
+  "fixed_still": "OK",
+  "fixed_count": 451,
+  "sleep_dark": "OK",
+  "stretch_999": 1.74,
+  "lowest": -0.09,
+  "seam_speed": [
+   0.83,
+   0.48
+  ],
+  "idle_to_research_gap_m": 0.22
+ }
+}
