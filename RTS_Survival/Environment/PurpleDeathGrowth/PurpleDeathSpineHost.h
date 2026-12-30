@@ -163,6 +163,8 @@ private:
 		// Seconds of the attack up to which it has been looked at.
 		float Done = 0.f;
 		TArray<TWeakObjectPtr<AActor>, TInlineAllocator<8>> Struck;
+		// Squads that this blow has thrown flat: their other men follow when the blade reaches them.
+		TArray<TWeakObjectPtr<AActor>, TInlineAllocator<4>> Thrown;
 	};
 
 	TArray<FFlyingNeedle> M_Needles;
@@ -271,7 +273,11 @@ private:
 	bool GetIsUnderBlade(const UPurpleDeathGrowthSubsystem& Growth, const FPurpleDeathSpine& Spine, const FVictim& Victim) const;
 	void ThrowNeedles(const FPurpleDeathSpine& Spine);
 	void LandNeedles(UPurpleDeathGrowthSubsystem& Growth);
-	bool Hurt(UPurpleDeathGrowthSubsystem& Growth, const FPurpleDeathSpine& Spine, const FVictim& Victim, float Damage);
+	/** @param Push Way the blow goes, for the fall of a soldier it kills; zero for a blow without one. @return Whether there was somebody to hurt. */
+	bool Hurt(UPurpleDeathGrowthSubsystem& Growth, const FPurpleDeathSpine& Spine, const FVictim& Victim, float Damage,
+	          const FVector& Push = FVector::ZeroVector);
+	/** @brief Throws the soldiers flat that survived the blade. A squad that lies already, or has just stood up, is left alone. */
+	void ThrowDown(const FPurpleDeathSpine& Scythe, TConstArrayView<FVictim> Struck);
 	void Jolt(const FVictim& Victim, const FVector& From) const;
 	/** @return Whether something of the street stands between this point and the body of the victim. */
 	bool GetIsWallBefore(const UPurpleDeathGrowthSubsystem& Growth, const FVector& From, const FVictim& Victim) const;

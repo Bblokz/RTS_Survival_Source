@@ -8,6 +8,9 @@
 #include "PurpleDeathDevour.h"
 #include "PurpleDeathGrowthSubsystem.h"
 #include "PurpleDeathTarget.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadKnockedDown.h"
+#include "RTS_Survival/Behaviours/Derived/Suppression/InfantryKnockdown.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -18,6 +21,7 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
+#include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/RTSPushDamageEvent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPurpleDeathSpines, Log, All);
 
@@ -169,6 +173,22 @@ namespace PurpleDeathSpineHost
 			return Tested != 0;
 		}
 		return Numbers.bAimsAtHull;
+	}
+
+	bool GetDoesScytheThrow(const FPurpleDeathSpineNumbers& Numbers)
+	{
+		int32 Tested = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("PurpleDeathScytheThrows="), Tested))
+		{
+			return Tested != 0;
+		}
+		return Numbers.bScytheThrowsDown;
+	}
+
+	UBehSquadKnockedDown* FindKnockedDown(const ASquadController& Squad)
+	{
+		const UBehaviourComp* const Behaviours = Squad.GetBehaviourComponentOfSquad();
+		return IsValid(Behaviours) ? Cast<UBehSquadKnockedDown>(Behaviours->GetBehaviourByClass(UBehSquadKnockedDown::StaticClass())) : nullptr;
 	}
 
 	float GetCooldown(const FPurpleDeathSpineNumbers& Numbers, const EPurpleDeathSpineKind Kind)
@@ -1653,17 +1673,63 @@ bool FPurpleDeathSpineHost::SweepScythe(UPurpleDeathGrowthSubsystem& Growth, con
 		}
 	}
 	Sweep.Done = Since;
+	// After this a death can change the lists above.
+	for (const FVictim& Victim : Struck)
+	{
+		const AActor* const Unit = Victim.Unit.Get();
+		const bool bCanFall = IsValid(Unit) && not Victim.bIsVehicle;
+		const FVector Push = bCanFall ? FPurpleDeathSpine::GetScythePush(Unit->GetActorLocation() - Spine.Location) : FVector::ZeroVector;
+		(void)Hurt(Growth, Spine, Victim, Victim.bIsVehicle ? Numbers.ScytheVehicleDamage : Numbers.ScytheInfantryDamage, Push);
+	}
+	if (GetDoesScytheThrow(Numbers))
+	{
+		ThrowDown(Spine, Struck);
+	}
 	const bool bIsThrough = Since >= SweepEnd;
 	if (bIsThrough)
 	{
 		M_Sweeps.Remove(Spine.Id);
 	}
-	// Last: a death can change the lists above.
+	return bIsThrough;
+}
+
+void FPurpleDeathSpineHost::ThrowDown(const FPurpleDeathSpine& Scythe, const TConstArrayView<FVictim> Struck)
+{
+	using namespace PurpleDeathSpineHost;
+	// They fall away from a point, so it lies on the side the blade comes from.
+	constexpr float BehindCm = 100.f;
 	for (const FVictim& Victim : Struck)
 	{
-		(void)Hurt(Growth, Spine, Victim, Victim.bIsVehicle ? Numbers.ScytheVehicleDamage : Numbers.ScytheInfantryDamage);
+		ASquadUnit* const Soldier = Cast<ASquadUnit>(Victim.Unit.Get());
+		if (not GetIsAlive(Soldier) || not Soldier->GetHasSquadController() || not FInfantryKnockdown::GetIsSoldierInTheOpen(*Soldier))
+		{
+			continue;
+		}
+		ASquadController* const Squad = Soldier->GetSquadControllerChecked();
+		const FVector From = Soldier->GetActorLocation() - FPurpleDeathSpine::GetScythePush(Soldier->GetActorLocation() - Scythe.Location) * BehindCm;
+		FSweep& Sweep = M_Sweeps.FindOrAdd(Scythe.Id);
+		if (Sweep.Thrown.Contains(Squad))
+		{
+			if (UBehSquadKnockedDown* const Down = FindKnockedDown(*Squad))
+			{
+				Down->KnockDownSoldier(Soldier, From);
+			}
+			continue;
+		}
+		if (UBehSquadSuppressed::GetIsSquadSuppressed(*Squad))
+		{
+			continue;
+		}
+		TMap<ASquadController*, TArray<ASquadUnit*>> First;
+		First.FindOrAdd(Squad).Add(Soldier);
+		(void)FInfantryKnockdown::KnockDownSquads(First, From);
+		if (FindKnockedDown(*Squad) == nullptr)
+		{
+			continue;
+		}
+		Sweep.Thrown.Add(Squad);
+		UE_LOG(LogPurpleDeathSpines, Log, TEXT("PD_SPINE throws scythe id=%d %s"), Scythe.Id, *Squad->GetName());
 	}
-	return bIsThrough;
 }
 
 void FPurpleDeathSpineHost::ThrowNeedles(const FPurpleDeathSpine& Spine)
@@ -1702,7 +1768,7 @@ void FPurpleDeathSpineHost::LandNeedles(UPurpleDeathGrowthSubsystem& Growth)
 }
 
 bool FPurpleDeathSpineHost::Hurt(UPurpleDeathGrowthSubsystem& Growth, const FPurpleDeathSpine& Spine,
-                                 const FVictim& Victim, const float Damage)
+                                 const FVictim& Victim, const float Damage, const FVector& Push)
 {
 	AActor* const Unit = Victim.Unit.Get();
 	if (not PurpleDeathSpineHost::GetIsAlive(Unit) || FPurpleDeathDevour::GetIsTaken(*Unit))
@@ -1717,7 +1783,12 @@ bool FPurpleDeathSpineHost::Hurt(UPurpleDeathGrowthSubsystem& Growth, const FPur
 	const float Limited = FPurpleDeathDevour::LimitSpineDamage(*Unit, Damage * Growth.GetDifficulty().SpineDamageMlt);
 	if (Limited > 0.f)
 	{
-		(void)Unit->TakeDamage(Limited, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, nullptr);
+		FRTSPushDamageEvent Blow;
+		Blow.DamageTypeClass = FRTSWeaponHelpers::GetDamageTypeClass(ERTSDamageType::Kinetic);
+		Blow.Direction = Push;
+		const FDamageEvent Plain = FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic);
+		const FDamageEvent& Hit = Push.IsNearlyZero() ? Plain : static_cast<const FDamageEvent&>(Blow);
+		(void)Unit->TakeDamage(Limited, Hit, nullptr, nullptr);
 	}
 	const bool bDied = not PurpleDeathSpineHost::GetIsAlive(Victim.Unit.Get());
 	const float After = bDied || not IsValid(Health) ? 0.f : Health->GetCurrentHealth();

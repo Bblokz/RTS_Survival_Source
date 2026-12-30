@@ -11,7 +11,7 @@ class ACameraActor;
 /**
  * @brief Plays a text file of timed growth commands in a game run and measures and photographs the result. Started
  * with -PurpleDeathScript=<file>; Source/Tools/PurpleDeathGrowth/run_script.sh does that. One command per line, the
- * first word is its second: warn, nest, artery, heart, vulnerable, kill, hit, shell, danger, spine, unit, hold, move, attack, cut, view, shot, hide, measure,
+ * first word is its second: warn, nest, artery, heart, vulnerable, kill, hit, shell, danger, spine, unit, hold, mend, look, falls, move, attack, cut, view, shot, hide, measure,
  * report, quit. Not in a shipping build.
  */
 UCLASS()
@@ -62,6 +62,15 @@ private:
 	// Tags of units that must not shoot, * for all.
 	TSet<FString> M_Holding;
 	TSet<TWeakObjectPtr<AActor>> M_Silenced;
+	/** A soldier that died, until it is known which way his body went. */
+	struct FFall
+	{
+		FVector From = FVector::ZeroVector;
+		float Time = 0.f;
+	};
+
+	bool bM_WatchesFalls = false;
+	TMap<TWeakObjectPtr<AActor>, FFall> M_Falls;
 	// Units and nests whose end was logged.
 	TSet<FString> M_Ended;
 	TWeakObjectPtr<ACameraActor> M_Camera;
@@ -91,6 +100,11 @@ private:
 	/** @return Whether the unit is on its way out or rests, so it does not shoot now. */
 	bool TickRest(FRootCutter& Cutter, AActor& Unit) const;
 	void OrderMove(const FString& Tag, const FVector& Place) const;
+	/** @brief Heals a unit, or every man of a squad, so that it outlives more blows than it would. */
+	void Mend(const FString& Tag) const;
+	/** @brief Logs of each soldier of a player near a place whether he stands or lies. Works on both PCs of a match. */
+	void LookAtSoldiers(int32 Player, const FVector& Place, float Radius) const;
+	void TickFalls();
 	void LogEnds();
 	void SelectUnit(const FString& Tag) const;
 	void SetCoverParameter(FName Parameter, float Value) const;

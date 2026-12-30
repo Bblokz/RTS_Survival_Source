@@ -59,7 +59,7 @@ column number (0 to 47), and the material turns and moves the vertex as that col
 **Only the movement:** `python moves.py`, then `bash apply_moves.sh apply verify compile` in `Source/Tools/PurpleDeathGrowth/spines/`. `plot_moves.py side|game new <png> Scythe:204 Quill:206` draws frames
 without Unreal. An import with `sp_import.py` (below) brings the older clips back: run `apply_moves.sh` after it.
 **See it attack:** `bash film.sh all gpu` (or one kind; `null` for a dry run) films real spines in Coop_Paris: near and low, then from the camera of a match. One place in the queue for the
-graphics card, about 25 minutes for all four. Places, times and cameras are in `film.py`. In such a script `hold <tag>` stops a unit from shooting, `hold *` all tanks and squads: gun smoke hides the blow.
+graphics card, about 25 minutes for all four. Places, times and cameras are in `film.py`. `edge_scythe` and `edge_quill` film an attack with the foot outside the picture (is the box of the mesh large enough?). In such a script `hold <tag>` stops a unit from shooting, `hold *` all tanks and squads: gun smoke hides the blow. `mend <tag>` heals a squad, `look <player> <x> <y> <radius>` logs which soldiers stand or lie (also on a guest), `falls 1` logs which way the dead went.
 The game compiles a material when it is first drawn and shows a grey one until then, so every film begins with an attack that is not filmed.
 
 1. In `D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/Environment/ParisDeathSpines/`: `blender -b --factory-startup --python generate_spines.py -- Scythe Quill ...`

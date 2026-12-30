@@ -23,7 +23,7 @@ FAR = (2200, -56, 90)                                                        # t
 KINDS = dict(
     lancet=dict(number=0, nest=(-500, 1150), near=(1150, -20, (0, 0, 60)), far=(0, 0), cuts=(9.4, 6.4),
                 spines=[(WARM + 1, 0, 0), (4.8, 0, 0), (10.2, 0, 0)],        # the first one comes by itself as soon as men stand on the cover
-                targets=[(WARM, SQUAD, 0, 0, 90), (-.5, SQUAD, 0, 0, 90), (9.3, SQUAD, 0, 0, 90)]),
+                targets=[(WARM, SQUAD, 0, 0, 90), (-.5, SQUAD, 0, 0, 90), (4.4, SQUAD, 0, 0, 90), (9.3, SQUAD, 0, 0, 90)]),
     # it comes up at the back half of a hull, left or right by chance: seen from behind, both sides are in the picture and in the sun. One fresh tank at the edge
     # for every cut, as the cover creeps over parked ones. The first tank is for the warm-up only
     tusk=dict(number=1, nest=(-300, 1450), near=(1300, -20, (0, 0, 110)), far=(-1150, 200), cuts=(10.6, 10.4),
@@ -36,6 +36,10 @@ KINDS = dict(
     quill=dict(number=3, middle=(-11950, 33300), nest=(-1400, 850), near=(1650, -20, (430, 0, 190)), far=(500, 0), cuts=(11.4, 5.0), gap=3.8,
                spines=[(WARM - 4, 0, 0)],
                targets=[(WARM - 1, SQUAD, 0, 700, 180), (-.25, SQUAD, 1000, 0, 180), (14.0, SQUAD, 1000, 0, 180)]))
+
+# the foot 1.5 m outside the left edge: what reaches into the picture must still be drawn
+for standing, up in (("scythe", 270), ("quill", 190)):
+    KINDS["edge_" + standing] = dict(KINDS[standing], near=(1900, -20, (1250, 0, up)), cuts=(4.5, 0), gap=0)
 
 
 def place(right, away, middle=MIDDLE):
@@ -64,8 +68,12 @@ def script(kind):
              "%.3f view %d %d 100 %d %d %d %d" % (START + near + gap, *at(*k["far"]), FAR[0], FAR[1], YAW, FAR[2])]
     for n, (when, cls, right, away, turn) in enumerate(k["targets"]):
         lines.append("%.2f unit %s%d 1 %d %d %d %s" % (START + when, kind, n, *at(right, away), YAW + turn, cls))
-        if stands(k) and when > WARM:                                        # men who may not shoot walk up to the spine: sent back to their place again and again
-            lines += ["%.2f move %s%d %d %d" % (START + when + .6 + 1.5 * r, kind, n, *at(right, away)) for r in range(6)]
+        if cls == SQUAD and when >= WARM and (when > WARM or not stands(k)):  # men who may not shoot walk up to the enemy: sent back to their place again and again
+            # a quill takes aim 1.35 s before it throws: in between nobody may walk
+            first, every = {2: (.6, 1.5), 3: (.1, .25)}.get(k["number"], (.1, .5))
+            lines += ["%.2f move %s%d %d %d" % (START + when + first + every * r, kind, n, *at(right, away)) for r in range(round((10 if gap else 9) / every))]
+    if gap:                                                                  # who still lives after the near cut would draw the next attack to the foot of the spine: sent off
+        lines += ["%.2f move %s1 %d %d" % (START + 9.9 + .5 * r, kind, *at(3800, -900)) for r in range(14)]
     for when, right, away in k["spines"]:
         lines.append("%.2f spine %d %d %d" % (START + when, k["number"], *at(right, away)))
     for f in range(int((near + far) * FPS)):
@@ -73,10 +81,6 @@ def script(kind):
     end = START + near + gap + far
     lines.append("%.2f view %d %d 100 %d %d -90 %d" % (end + .2, *at(*k["far"]), *FAR))
     lines.append("%.2f shot match_%s" % (end + .7, kind))
-    if stands(k):                                                     # its foot 1.5 m outside the left edge: what reaches into the picture must still be drawn
-        lines.append("%.2f view %d %d %d %d %d %d 60" % (end + 1, *at(1250, 0), look[2], 1900, pitch, YAW))
-        lines.append("%.2f shot edge_%s" % (end + 1.5, kind))
-        end += 1
     lines += ["%.2f report %s" % (end + .8, kind), "%.2f quit" % (end + 1.5)]
     return "\n".join(lines) + "\n"
 

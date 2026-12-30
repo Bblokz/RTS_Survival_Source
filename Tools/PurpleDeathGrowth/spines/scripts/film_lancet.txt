@@ -9,8 +9,81 @@
 45.000 view -11950 31500 60 1150 -20 45 60
 56.400 view -11950 31500 100 2200 -56 45 90
 29.00 unit lancet0 1 -11950 31500 135 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+29.10 move lancet0 -11950 31500
+29.60 move lancet0 -11950 31500
+30.10 move lancet0 -11950 31500
+30.60 move lancet0 -11950 31500
+31.10 move lancet0 -11950 31500
+31.60 move lancet0 -11950 31500
+32.10 move lancet0 -11950 31500
+32.60 move lancet0 -11950 31500
+33.10 move lancet0 -11950 31500
+33.60 move lancet0 -11950 31500
+34.10 move lancet0 -11950 31500
+34.60 move lancet0 -11950 31500
+35.10 move lancet0 -11950 31500
+35.60 move lancet0 -11950 31500
+36.10 move lancet0 -11950 31500
+36.60 move lancet0 -11950 31500
+37.10 move lancet0 -11950 31500
+37.60 move lancet0 -11950 31500
 46.50 unit lancet1 1 -11950 31500 135 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
-56.30 unit lancet2 1 -11950 31500 135 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+46.60 move lancet1 -11950 31500
+47.10 move lancet1 -11950 31500
+47.60 move lancet1 -11950 31500
+48.10 move lancet1 -11950 31500
+48.60 move lancet1 -11950 31500
+49.10 move lancet1 -11950 31500
+49.60 move lancet1 -11950 31500
+50.10 move lancet1 -11950 31500
+50.60 move lancet1 -11950 31500
+51.10 move lancet1 -11950 31500
+51.60 move lancet1 -11950 31500
+52.10 move lancet1 -11950 31500
+52.60 move lancet1 -11950 31500
+53.10 move lancet1 -11950 31500
+53.60 move lancet1 -11950 31500
+54.10 move lancet1 -11950 31500
+54.60 move lancet1 -11950 31500
+55.10 move lancet1 -11950 31500
+51.40 unit lancet2 1 -11950 31500 135 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+51.50 move lancet2 -11950 31500
+52.00 move lancet2 -11950 31500
+52.50 move lancet2 -11950 31500
+53.00 move lancet2 -11950 31500
+53.50 move lancet2 -11950 31500
+54.00 move lancet2 -11950 31500
+54.50 move lancet2 -11950 31500
+55.00 move lancet2 -11950 31500
+55.50 move lancet2 -11950 31500
+56.00 move lancet2 -11950 31500
+56.50 move lancet2 -11950 31500
+57.00 move lancet2 -11950 31500
+57.50 move lancet2 -11950 31500
+58.00 move lancet2 -11950 31500
+58.50 move lancet2 -11950 31500
+59.00 move lancet2 -11950 31500
+59.50 move lancet2 -11950 31500
+60.00 move lancet2 -11950 31500
+56.30 unit lancet3 1 -11950 31500 135 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+56.40 move lancet3 -11950 31500
+56.90 move lancet3 -11950 31500
+57.40 move lancet3 -11950 31500
+57.90 move lancet3 -11950 31500
+58.40 move lancet3 -11950 31500
+58.90 move lancet3 -11950 31500
+59.40 move lancet3 -11950 31500
+59.90 move lancet3 -11950 31500
+60.40 move lancet3 -11950 31500
+60.90 move lancet3 -11950 31500
+61.40 move lancet3 -11950 31500
+61.90 move lancet3 -11950 31500
+62.40 move lancet3 -11950 31500
+62.90 move lancet3 -11950 31500
+63.40 move lancet3 -11950 31500
+63.90 move lancet3 -11950 31500
+64.40 move lancet3 -11950 31500
+64.90 move lancet3 -11950 31500
 30.00 spine 0 -11950 31500
 51.80 spine 0 -11950 31500
 57.20 spine 0 -11950 31500

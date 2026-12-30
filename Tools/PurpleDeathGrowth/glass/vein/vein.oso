@@ -1,6 +1,6 @@
 OpenShadingLanguage 1.00
 # Compiled by oslc 1.13.0.1dev
-# options: -o C:\Users\basbl\AppData\Local\Temp\tmpv513uuw3.oso -ID:\Blender\BlenderSoftware\4.0\4.0\scripts\addons\cycles\shader
+# options: -o C:\Users\basbl\AppData\Local\Temp\tmpz87hxg52.oso -ID:\Blender\BlenderSoftware\4.0\4.0\scripts\addons\cycles\shader
 shader vein
 param	point	Uv	0 0 0		%read{18,107} %write{2147483647,-1}
 param	vector	Tan	0 0 0		%read{2,4} %write{2147483647,-1}

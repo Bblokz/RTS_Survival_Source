@@ -151,6 +151,8 @@ struct FPurpleDeathSpine
 	 * @return Seconds after the start of the attack at which the blade passes there.
 	 */
 	static float GetScytheHitSeconds(float DegreesBeside);
+	/** @param FromFoot Way from the foot of the scythe to a unit. @return Direction in which the blade moves there. */
+	static FVector GetScythePush(const FVector& FromFoot);
 	/** @param Needle Number of the needle. @return Where it ends. */
 	FVector GetNeedleEnd(int32 Needle) const;
 	// From here the host looks whether a wall is in the way.

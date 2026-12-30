@@ -9,6 +9,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/MeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "DynamicRHI.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -30,6 +31,7 @@
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
@@ -160,6 +162,11 @@ bool UPurpleDeathScriptSubsystem::GetIsReady()
 void UPurpleDeathScriptSubsystem::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	// A match of two PCs is paused until both are ready; whoever lets it run before that ends it.
+	if (not GetWorld()->HasBegunPlay())
+	{
+		return;
+	}
 	if (UGameplayStatics::IsGamePaused(GetWorld()))
 	{
 		(void)UGameplayStatics::SetGamePaused(GetWorld(), false);
@@ -174,6 +181,7 @@ void UPurpleDeathScriptSubsystem::Tick(const float DeltaTime)
 	RecordFrame();
 	TickCutters();
 	TickHolding();
+	TickFalls();
 	LogEnds();
 	while (M_Commands.IsValidIndex(M_NextCommand) && M_Commands[M_NextCommand].Time <= M_ScriptTime)
 	{
@@ -285,6 +293,19 @@ void UPurpleDeathScriptSubsystem::RunToolCommand(const FCommand& Command)
 	{
 		// hold tag: it never shoots, so that no smoke hides what is filmed. hold *: every tank and squad of the map.
 		M_Holding.Add(GetWord(Words, 1));
+	}
+	else if (Words[0] == TEXT("mend"))
+	{
+		Mend(GetWord(Words, 1));
+	}
+	else if (Words[0] == TEXT("look"))
+	{
+		// look player x y radius
+		LookAtSoldiers(int32(GetNumber(Words, 1)), GetPlace(Words, 2), GetNumber(Words, 4));
+	}
+	else if (Words[0] == TEXT("falls"))
+	{
+		bM_WatchesFalls = GetNumber(Words, 1) > 0.f;
 	}
 	else if (Words[0] == TEXT("attack"))
 	{
@@ -546,6 +567,85 @@ void UPurpleDeathScriptSubsystem::OrderMove(const FString& Tag, const FVector& P
 		{
 			(void)Ordered->MoveToLocation(Place, true, FRotator::ZeroRotator);
 		}
+	}
+}
+
+void UPurpleDeathScriptSubsystem::Mend(const FString& Tag) const
+{
+	const auto Heal = [](const AActor* const Unit)
+	{
+		UHealthComponent* const Health = IsValid(Unit) ? Unit->FindComponentByClass<UHealthComponent>() : nullptr;
+		if (IsValid(Health) && Health->GetCurrentHealth() > 0.f)
+		{
+			(void)Health->Heal(Health->GetMaxHealth());
+		}
+	};
+	for (const FTrackedUnit& Unit : M_Units)
+	{
+		if (Unit.Tag != Tag)
+		{
+			continue;
+		}
+		Heal(Unit.Actor.Get());
+		ASquadController* const Squad = Cast<ASquadController>(Unit.Actor.Get());
+		if (Squad == nullptr || not Squad->GetIsSquadFullyLoadedAndInitialized())
+		{
+			continue;
+		}
+		for (const ASquadUnit* const Soldier : Squad->GetSquadUnitsChecked())
+		{
+			Heal(Soldier);
+		}
+	}
+}
+
+void UPurpleDeathScriptSubsystem::LookAtSoldiers(const int32 Player, const FVector& Place, const float Radius) const
+{
+	for (TActorIterator<ASquadUnit> It(GetWorld()); It; ++It)
+	{
+		ASquadUnit& Soldier = **It;
+		if (Soldier.GetOwningPlayer() != Player || FVector::Dist2D(Soldier.GetActorLocation(), Place) > Radius)
+		{
+			continue;
+		}
+		const USquadUnitAnimInstance* const Anim = Soldier.GetAnimBP_SquadUnit();
+		const UHealthComponent* const Health = Soldier.FindComponentByClass<UHealthComponent>();
+		const bool bIsProne = IsValid(Anim) && Anim->GetIdleAnimationPose() == ESquadIdleAnimationPose::ProneCover;
+		const bool bPlaysFall = IsValid(Anim) && Anim->IsSlotActive(TEXT("FullBody"));
+		UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_LOOK %.2f %s alive=%d health=%.0f prone=%d fall=%d yaw=%.0f at %.0f %.0f"), M_ScriptTime,
+		       *Soldier.GetName(), Soldier.IsUnitAlive(), IsValid(Health) ? Health->GetCurrentHealth() : 0.f, bIsProne, bPlaysFall,
+		       Soldier.GetActorRotation().Yaw, Soldier.GetActorLocation().X, Soldier.GetActorLocation().Y);
+	}
+}
+
+void UPurpleDeathScriptSubsystem::TickFalls()
+{
+	constexpr float LieSeconds = 0.6f;
+	if (not bM_WatchesFalls)
+	{
+		return;
+	}
+	for (TActorIterator<ASquadUnit> It(GetWorld()); It; ++It)
+	{
+		// Without a graphics card the bones stand still, the bodies move.
+		const FBodyInstance* const Body = It->GetMesh() != nullptr ? It->GetMesh()->GetBodyInstance() : nullptr;
+		const FVector Now = Body != nullptr && Body->IsValidBodyInstance() ? Body->GetUnrealWorldTransform().GetLocation() : It->GetActorLocation();
+		FFall* const Known = M_Falls.Find(*It);
+		if (Known == nullptr && not It->IsUnitAlive())
+		{
+			FFall& Fall = M_Falls.Add(*It);
+			Fall.From = It->GetActorLocation();
+			Fall.Time = M_ScriptTime;
+		}
+		if (Known == nullptr || Known->Time < 0.f || M_ScriptTime < Known->Time + LieSeconds)
+		{
+			continue;
+		}
+		const FVector Way = Now - Known->From;
+		UE_LOG(LogPurpleDeathScript, Display, TEXT("PD_FALL %.2f %s died at %.0f %.0f body went yaw=%.0f by=%.0f looked=%.0f"), Known->Time, *It->GetName(),
+		       Known->From.X, Known->From.Y, Way.Rotation().Yaw, Way.Size2D(), It->GetActorRotation().Yaw);
+		// Told once.
+		Known->Time = -1.f;
 	}
 }
 

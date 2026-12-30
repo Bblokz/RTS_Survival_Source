@@ -145,6 +145,7 @@ size of the hull (`FPurpleDeathTuskHull`), 0 = no hull. No swelling where a hous
   `DA_ParisNestTuning` instead ([ParisNestTuning.md](ParisNestTuning.md)); there add `-PurpleDeathProjectSettings`.
 - The cover does half damage to vehicles near these nests.
 - **Line of sight to a vehicle:** goes to its pivot on the street, so bumps count as a wall and scythes and quills often do not attack. `bAimsAtHull` in the spine numbers (off; project settings or `DA_ParisNestTuning`) sends it to the middle of the hull: harder. `-PurpleDeathAimAtHull=0|1` for one run; `damage.sh` and `damage.py` in `Source/Tools/PurpleDeathGrowth/spines/` measure it.
+- **The blow of a scythe:** who dies falls along the sweep of the blade (`FRTSPushDamageEvent`). `bScytheThrowsDown` beside `bAimsAtHull` (off) also throws the soldiers flat who survive, 3.2 s, as a large HE shell does: harder. `-PurpleDeathScytheThrows=0|1` for one run; `throw.sh` checks it, `throw_net.sh` with two PCs, `damage.sh` with `men0 men1 mix0 mix1 run0 run1` and `men.py` measure it.
 - **The spines leave the creatures of the Purple Death alone** (Crawler, Ram, Quill Walker), whoever owns them: `PDUnits::GetIsOfGrowth`.
 - **Movement, timing of the damage and how to film it:** [ParisDeathSpines.md](ParisDeathSpines.md). `PD_SPINE wall` and `blocked` (what stood in the way) need `exec Log LogPurpleDeathSpines Verbose`.
 - **In a log:** `PD_SPINE`, `PD_TARGET` (both PCs), `PD_SLOW` (a frame above 2 ms, by part), `PD_MISSING` (an asset with its path).

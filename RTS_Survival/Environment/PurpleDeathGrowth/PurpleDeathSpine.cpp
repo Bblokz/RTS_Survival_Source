@@ -308,6 +308,12 @@ float FPurpleDeathSpine::GetScytheHitSeconds(const float DegreesBeside)
 	return Blade[UE_ARRAY_COUNT(Blade) - 1].Seconds;
 }
 
+FVector FPurpleDeathSpine::GetScythePush(const FVector& FromFoot)
+{
+	// The blade comes from the left, see above: along its circle, towards more degrees.
+	return FVector(-FromFoot.Y, FromFoot.X, 0.f).GetSafeNormal2D();
+}
+
 float FPurpleDeathSpine::GetYaw(const float Time) const
 {
 	using namespace PurpleDeathSpineTimes;

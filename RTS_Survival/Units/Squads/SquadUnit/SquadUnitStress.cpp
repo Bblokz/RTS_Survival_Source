@@ -21,6 +21,7 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
+#include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/RTSPushDamageEvent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSSquadUnitStress, Log, All);
 
@@ -70,6 +71,10 @@ void ASquadUnit::RecordDeathHit(const float DamageAmount, FDamageEvent const& Da
 		{
 			M_DeathHit.ThrowSpeedScale = BlastThrow->InfantryThrowScale;
 		}
+	}
+	else if (DamageEvent.IsOfType(FRTSPushDamageEvent::ClassID))
+	{
+		M_DeathHit.PushDirection = static_cast<const FRTSPushDamageEvent&>(DamageEvent).Direction.GetSafeNormal2D();
 	}
 	else if (IsValid(DamageCauser))
 	{

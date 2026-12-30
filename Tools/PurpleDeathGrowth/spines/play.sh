@@ -1,7 +1,7 @@
 #!/bin/bash
 # Plays a growth script (UPurpleDeathScriptSubsystem) in the DebugGame game. usage: MAP=/Game/... EXTRA="-Switch" play.sh <script.txt> <run name> [null|gpu]
 # LOCKED=1 = the caller holds the slot already. null (default) = without the graphics card. Output: Saved/PurpleFaction/units/spines/runs/<run name>/ and <run name>.log beside it.
-# PurpleDeathDifficulty=0..3, PurpleDeathAmbush=0|1, PurpleDeathAimAtHull=0|1, see the docs.
+# PurpleDeathDifficulty=0..3, PurpleDeathAmbush=0|1, PurpleDeathAimAtHull=0|1, PurpleDeathScytheThrows=0|1, see the docs.
 R=D:/UE5Projects/RTS_Survival; SCRIPT="$1"; NAME="$2"; MODE="${3:-null}"
 MAP="${MAP:-/Game/RTS_Survival/Environment/PurpleDeathGrowth/Tests/PD_TestMap}"
 OUT=$R/Saved/PurpleFaction/units/spines/runs/$NAME; mkdir -p "$OUT"; LOG=$OUT.log

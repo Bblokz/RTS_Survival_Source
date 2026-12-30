@@ -86,6 +86,25 @@ namespace PurpleDeathSpineMoveTests
 		return float(Sum.Rotation().Yaw);
 	}
 
+	/** @return Way in which the drawn blade moves over the ground at this distance from the foot, for a scythe that aims along X. */
+	FVector GetBladeWay(const FStrip& Scythe, const float SinceAttack, const float DistanceCm)
+	{
+		constexpr float DrawFrame = 168.f;
+		constexpr float FramesPerSecond = 30.f;
+		constexpr float Step = 0.01f;
+		FPurpleDeathSpinePose Before;
+		FPurpleDeathSpinePose After;
+		Before.Frame = DrawFrame + (SinceAttack - Step) * FramesPerSecond;
+		After.Frame = DrawFrame + (SinceAttack + Step) * FramesPerSecond;
+		int32 Nearest = 0;
+		for (int32 Column = 1; Column < NumColumns; ++Column)
+		{
+			const bool bIsNearer = FMath::Abs(Scythe.Get(Column, Before).Size2D() - DistanceCm) < FMath::Abs(Scythe.Get(Nearest, Before).Size2D() - DistanceCm);
+			Nearest = bIsNearer ? Column : Nearest;
+		}
+		return (Scythe.Get(Nearest, After) - Scythe.Get(Nearest, Before)).GetSafeNormal2D();
+	}
+
 	/** @return Seconds after the start of the attack at which the drawn blade passes this direction. */
 	float FindBladeSeconds(const FStrip& Scythe, const float DegreesBeside)
 	{
@@ -492,7 +511,11 @@ bool FPurpleDeathSpineMomentTest::RunTest(const FString& Parameters)
 			const float Late = Victim->Hits[0].Time - Spine.AttackTime - Drawn;
 			TestTrue(FString::Printf(TEXT("at %.0f degrees the damage lands %.3f s after the blade"), Beside, Late), FMath::Abs(Late) <= MostLate);
 			TestEqual(TEXT("damage as it was"), Victim->Hits[0].Damage, Damage, 0.1f);
+			const FVector Way = FRotator(0.f, Spine.AttackYaw, 0.f).RotateVector(GetBladeWay(Scythe, Drawn, float(FVector::Dist2D(Victim->GetActorLocation(), Place))));
+			const float Apart = FMath::RadiansToDegrees(FMath::Acos(float(FVector::DotProduct(Way, Victim->Hits[0].Push))));
+			TestTrue(FString::Printf(TEXT("at %.0f degrees the dead fall %.0f degrees beside the way of the blade"), Beside, Apart), Apart < 45.f);
 		}
+		TestFalse(TEXT("throws nobody down until the owner wants it"), Map.Growth().GetBalance().Spines.bScytheThrowsDown);
 	}
 	const FOneWorld Map;
 	TArray<APurpleDeathSpineTestVictim*> Victims;
@@ -513,6 +536,7 @@ bool FPurpleDeathSpineMomentTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("a needle to %.0f cm lands %.3f s after the throw"), Distance, Since),
 			         FMath::Abs(Away - Distance) / PurpleDeathSpineTimes::NeedleCmPerSecond <= MostLate);
 			TestEqual(TEXT("damage as it was"), Hit.Damage, Damage, 0.1f);
+			TestTrue(TEXT("a needle pushes nobody"), Hit.Push.IsNearlyZero());
 		}
 	}
 	return true;

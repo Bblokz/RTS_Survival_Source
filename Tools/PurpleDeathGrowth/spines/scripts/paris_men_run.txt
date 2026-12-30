@@ -1,0 +1,55 @@
+# Coop_Paris: 8 squads (24 men) are ordered to run past four scythes to the other side, then back. Nobody shoots, so the scythes live: the worst case for infantry. For damage.sh, settings run0 and run1.
+1 start
+1 hold *
+1 falls 1
+1 danger 1
+2 nest Nest_Arc -10359 31111 1900 700
+25 spine 2 -11950 31500
+25 spine 2 -10960 31782
+25 spine 2 -12232 30510
+25 spine 2 -11030 30580
+31 unit men1 1 -14212 32489 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men2 1 -13788 32914 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men3 1 -13364 33338 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men4 1 -12939 33762 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men5 1 -14707 32984 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men6 1 -14283 33409 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men7 1 -13859 33833 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men8 1 -13434 34257 225 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+33 move men1 -10747 29025
+33 move men2 -10323 29449
+33 move men3 -9899 29873
+33 move men4 -9475 30297
+33 move men5 -10747 29025
+33 move men6 -10323 29449
+33 move men7 -9899 29873
+33 move men8 -9475 30297
+34 report t34
+36 report t36
+38 report t38
+40 report t40
+42 report t42
+44 report t44
+46 report t46
+48 report t48
+50 report t50
+52 move men1 -14424 32702
+52 move men2 -14000 33126
+52 move men3 -13576 33550
+52 move men4 -13152 33974
+52 move men5 -14424 32702
+52 move men6 -14000 33126
+52 move men7 -13576 33550
+52 move men8 -13152 33974
+52 report t52
+54 report t54
+56 report t56
+58 report t58
+60 report t60
+62 report t62
+64 report t64
+66 report t66
+68 report t68
+70 report t70
+72 report t72
+74 quit

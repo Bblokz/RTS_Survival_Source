@@ -10,15 +10,15 @@ export MSYS_NO_PATHCONV=1
 # A list beside the patch wins: it can still be changed while the build waits for its turn.
 [ -n "$1" ] && [ -f "$1.files" ] && PATCH_FILES=$(cat "$1.files")
 if [ -n "$1" ]; then
-  mkdir -p $KEEP/Tests
-  for f in $PATCH_FILES; do cp -p $S/$f $KEEP/$f || exit 9; done
+  mkdir -p $KEEP
+  for f in $PATCH_FILES; do cp -p $S/$f $KEEP/$(echo $f | tr / _) || exit 9; done
   python "$1" || { echo "PATCH REFUSED"; exit 8; }
 fi
 build $UBT; CODE=$?
 [ $CODE = 0 ] && { echo "BUILT"; exit 0; }
 if [ -n "$1" ]; then
   # Without a new date the build would not see that they are back.
-  for f in $PATCH_FILES; do cp $KEEP/$f $S/$f; done
+  for f in $PATCH_FILES; do cp $KEEP/$(echo $f | tr / _) $S/$f; done
   echo "FAILED, change taken out"; build $UBT.undo; echo "build without it: $?"
 fi
 exit $CODE

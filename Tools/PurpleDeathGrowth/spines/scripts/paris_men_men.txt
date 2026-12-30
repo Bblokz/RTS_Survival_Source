@@ -1,0 +1,104 @@
+# Coop_Paris: a normal attack with infantry. 8 squads (24 men) on attack move to a grown nest, until it is dead or they are. For damage.sh, settings men0 and men1.
+1 start
+1 falls 1
+2 danger 1
+3 nest Nest_Arc 16200 -2700 9000 50
+31 unit men1 1 12400 -4050 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men2 1 12400 -3150 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men3 1 12400 -2250 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men4 1 12400 -1350 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men5 1 11300 -4050 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men6 1 11300 -3150 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men7 1 11300 -2250 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+31 unit men8 1 11300 -1350 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C
+33 exec ke Squad_Ger_Mauser_C_0 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_1 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_2 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_3 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_4 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_5 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_6 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+33 exec ke Squad_Ger_Mauser_C_7 AttackMoveToLocation (X=16200,Y=-2700,Z=20) True (Pitch=0,Yaw=0,Roll=0) False
+36 report t36
+38 report t38
+40 report t40
+42 report t42
+44 report t44
+46 report t46
+48 report t48
+50 report t50
+52 report t52
+54 report t54
+56 report t56
+58 report t58
+60 report t60
+62 report t62
+64 report t64
+66 report t66
+68 report t68
+70 report t70
+72 report t72
+74 report t74
+76 report t76
+78 report t78
+80 report t80
+82 report t82
+84 report t84
+86 report t86
+88 report t88
+90 report t90
+92 report t92
+94 report t94
+96 report t96
+98 report t98
+100 report t100
+102 report t102
+104 report t104
+106 report t106
+108 report t108
+110 report t110
+112 report t112
+114 report t114
+116 report t116
+118 report t118
+120 report t120
+122 report t122
+124 report t124
+126 report t126
+128 report t128
+130 report t130
+132 report t132
+134 report t134
+136 report t136
+138 report t138
+140 report t140
+142 report t142
+144 report t144
+146 report t146
+148 report t148
+150 report t150
+152 report t152
+154 report t154
+156 report t156
+158 report t158
+160 report t160
+162 report t162
+164 report t164
+166 report t166
+168 report t168
+170 report t170
+172 report t172
+174 report t174
+176 report t176
+178 report t178
+180 report t180
+182 report t182
+184 report t184
+186 report t186
+188 report t188
+190 report t190
+192 report t192
+194 report t194
+196 report t196
+198 report t198
+200 quit

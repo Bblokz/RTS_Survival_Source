@@ -1,6 +1,6 @@
 OpenShadingLanguage 1.00
 # Compiled by oslc 1.13.0.1dev
-# options: -o C:\Users\basbl\AppData\Local\Temp\tmprjp77lxh.oso -ID:\Blender\BlenderSoftware\4.0\4.0\scripts\addons\cycles\shader
+# options: -o C:\Users\basbl\AppData\Local\Temp\tmpv0ge8hkv.oso -ID:\Blender\BlenderSoftware\4.0\4.0\scripts\addons\cycles\shader
 shader volcanic
 param	point	Where	0 0 0		%read{5,5} %write{0,0} %initexpr
 param	float	Shimmer	0.439999998		%read{234,234} %write{2147483647,-1}

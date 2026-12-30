@@ -269,6 +269,12 @@ struct FPurpleDeathSpineNumbers
 	UPROPERTY(EditAnywhere, Config, Category = "Number")
 	bool bAimsAtHull = false;
 
+	// Off = soldiers who survive the blow of a scythe stay on their feet. On = it throws them flat, as a large HE shell does: 3.2 s on the
+	// ground, then 2 s in which their squad is not thrown again. On = harder, as they cannot run from the next blow.
+	// -PurpleDeathScytheThrows=0|1 tries it in a run.
+	UPROPERTY(EditAnywhere, Config, Category = "Number")
+	bool bScytheThrowsDown = false;
+
 	// Multiplies what the cover itself does to vehicles. 0.5 = half. Higher = harder. It does not change how fast a vehicle is swallowed.
 	UPROPERTY(EditAnywhere, Config, Category = "Number", meta = (ClampMin = "0"))
 	float CoverVehicleMlt = 0.5f;
