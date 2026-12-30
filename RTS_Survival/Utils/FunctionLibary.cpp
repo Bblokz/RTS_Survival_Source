@@ -16,10 +16,12 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
+#include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Units/Tanks/VehicleFooting.h"
 
 class ARecastNavMesh;
 DEFINE_LOG_CATEGORY(LogRTS);
@@ -442,6 +444,7 @@ namespace RTSTargetVisibility
 		{
 			return false;
 		}
+		OutGridAnswer.GridMask = UFowComp::GetMaskThroughHiding(AliveActor, OutGridAnswer.GridMask);
 		OutGridAnswer.HumanPlayersMask = Grid->GetHumanPlayersMask();
 		return true;
 	}
@@ -561,7 +564,7 @@ bool RTSFunctionLibrary::RTSIsVisibleTarget(AActor* ActorToCheck, const int32 Vi
 	{
 		return false;
 	}
-	if (not ActorToCheck->IsUnitAlive())
+	if (not ActorToCheck->IsUnitAlive() || RTSVehicleFooting::GetIsUnderGround(*ActorToCheck))
 	{
 		return false;
 	}
@@ -587,7 +590,7 @@ bool RTSFunctionLibrary::RTSIsVisibleTarget(AActor* ActorToCheck, const int32 Vi
 bool RTSFunctionLibrary::RTSIsVisibleTargetOfOwner(const AActor* AliveActor, const int32 TargetOwner,
                                                    const int32 ViewerPlayer)
 {
-	if (AliveActor == nullptr)
+	if (AliveActor == nullptr || RTSVehicleFooting::GetIsUnderGround(*AliveActor))
 	{
 		return false;
 	}

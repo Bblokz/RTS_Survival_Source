@@ -1,5 +1,11 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/UI/PDMergePanel.h"
+#include "RTS_Survival/Units/PurpleDeath/Abilities/Core/PDAbilityInput.h"
+#if RTS_WITH_MAP_TESTS
+#include "RTS_Survival/Units/PurpleDeath/Merge/Tests/PDMergePlayerInput.h"
+#include "RTS_Survival/Units/PurpleDeath/Merge/Tests/PDMergePair.h"
+#endif
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -1342,6 +1348,10 @@ void ACPPController::Tick(float DeltaTime)
 	Tick_UpdateActionCursorIndicator(MouseScreenPosition);
 	Tick_UpdateSellMode(MouseScreenPosition, HitResultCursorProjection, bHit);
 	UpdateAimAbilityAtCursorProjection(DeltaTime, HitResultCursorProjection);
+	if (M_PDMergePanel)
+	{
+		TickPDMergePanel(bHit ? &HitResultCursorProjection : nullptr);
+	}
 
 	M_LastFrameMousePosition = MouseScreenPosition;
 }
@@ -1992,6 +2002,10 @@ void ACPPController::TabThroughActionUIHierarchy()
 
 void ACPPController::CPPMarqueeSelectionStart()
 {
+	if (bM_IsActionButtonActive && PDMergeUI::IsPanelAbility(M_ActiveAbility))
+	{
+		return;
+	}
 	if (M_PrimaryClickContext == ERTSPrimaryClickContext::SecondaryActive ||
 		M_PrimaryClickContext == ERTSPrimaryClickContext::FormationTypePrimaryClick)
 	{
@@ -2015,6 +2029,7 @@ void ACPPController::CPPMarqueeSelectionStart()
 	}
 	if (HUDRef != nullptr)
 	{
+		MarkPDMergeSelectionInput();
 		HUDRef->StartSelection();
 	}
 } //MarqueeSelectionStart
@@ -2162,6 +2177,7 @@ void ACPPController::ApplyMarquee(
 
 void ACPPController::ResetSelectionArrays()
 {
+	MarkPDMergeSelectionInput();
 	if (IsInspectingAlly())
 	{
 		ClearInspection();
@@ -2981,6 +2997,7 @@ void ACPPController::ClickedStartGameButton()
 
 void ACPPController::UseControlGroup(const int32 GroupIndex)
 {
+	MarkPDMergeSelectionInput();
 	if (not GetIsValidPlayerControlGroupManager())
 	{
 		return;
@@ -3665,9 +3682,20 @@ void ACPPController::HandleBxpPlacementVoiceLine(const TScriptInterface<IBuildin
 void ACPPController::RegularPrimaryClick()
 {
 	FHitResult HitUnderCursor;
-	if (not GetHitResultUnderCursorOrHealthBar(HitUnderCursor))
+	const bool bHit = GetHitResultUnderCursorOrHealthBar(HitUnderCursor);
+	const bool bMergeTargeting = bM_IsActionButtonActive && PDMergeUI::IsPanelAbility(M_ActiveAbility);
+	if (not bHit)
 	{
+		if (bMergeTargeting)
+		{
+			HandlePDMergeClick(nullptr);
+			DeactivateActionButton();
+		}
 		return;
+	}
+	if (not bMergeTargeting)
+	{
+		MarkPDMergeSelectionInput();
 	}
 
 	EnsureSelectionsAreRTSValid();
@@ -3689,6 +3717,12 @@ void ACPPController::RegularPrimaryClick()
 
 	if (TryHandleActiveGlobalAbilityPrimaryClick(ClickedLocation))
 	{
+		return;
+	}
+	if (bMergeTargeting && not GetIsPreviewBuildingActive())
+	{
+		HandlePDMergeClick(&HitUnderCursor);
+		DeactivateActionButton();
 		return;
 	}
 	// Neither a unit nor another click that was asked for: a cut in the track is repaired.
@@ -4715,6 +4749,16 @@ bool ACPPController::GetSecondaryClickHitActorAndLocation(AActor*& OutClickedAct
 
 bool ACPPController::GetHitResultUnderCursorOrHealthBar(FHitResult& OutHit) const
 {
+#if RTS_WITH_MAP_TESTS
+	if (PDMergePlayerInputTest::IsRequested() && PDMergePlayerInputTest::TryReadWorldCursor(*this, OutHit))
+	{
+		return true;
+	}
+	if (UPDMergePair::TryReadCursor(*this, OutHit))
+	{
+		return true;
+	}
+#endif
 	if (FRTSVisionBindings::Matches)
 	{
 		return FRTSLocalFog::Cursor(*this, OutHit);
@@ -4871,6 +4915,7 @@ void ACPPController::RemovePawnFromSelectionAndUpdateUI(ASelectablePawnMaster* P
 // If the type is not present in any selection array, report an error.
 void ACPPController::OnlySelectUnitsOfType(const FTrainingOption& UnitID)
 {
+	MarkPDMergeSelectionInput();
 	if (IsInspectingAlly())
 	{
 		return;
@@ -4906,6 +4951,7 @@ void ACPPController::OnlySelectUnitsOfType(const FTrainingOption& UnitID)
 
 void ACPPController::RemoveUnitAtIndex(const FTrainingOption& UnitID, int32 SelectionArrayIndex)
 {
+	MarkPDMergeSelectionInput();
 	if (IsInspectingAlly())
 	{
 		return;
@@ -4974,6 +5020,7 @@ void ACPPController::RemoveUnitAtIndex(const FTrainingOption& UnitID, int32 Sele
 // Returns true on success; reports an error if the type is not found.
 bool ACPPController::TryAdvancePrimaryToUnitType(const FTrainingOption& UnitID, const int32 SelectionArrayIndex)
 {
+	MarkPDMergeSelectionInput();
 	if (IsInspectingAlly())
 	{
 		return false;
@@ -6279,6 +6326,35 @@ void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 	}
 	EnsureSelectionsAreRTSValid();
 	M_ActiveAbility = ActiveAbilityEntry.AbilityId;
+	if (PDMergeUI::IsPanelAbility(M_ActiveAbility))
+	{
+		bM_IsActionButtonActive = ArmPDMergeAction(M_ActiveAbility, ActiveAbilityEntry.CustomType);
+		if (bM_IsActionButtonActive)
+		{
+			ShowActionCursorIndicator(ActionButtonAbilityIndex, ActiveAbilityEntry);
+		}
+		else
+		{
+			M_ActiveAbility = EAbilityID::IdNoAbility;
+		}
+		return;
+	}
+	if (M_ActiveAbility == EAbilityID::IdPDAbility)
+	{
+		TArray<AActor*> PDUnits;
+		PDUnits.Append(TSelectedPawnMasters);
+		PDUnits.Append(TSelectedSquadControllers);
+		bM_IsActionButtonActive = PDAbilityInput::Press(*this, PDUnits, ActiveAbilityEntry.CustomType);
+		if (bM_IsActionButtonActive)
+		{
+			ShowActionCursorIndicator(ActionButtonAbilityIndex, ActiveAbilityEntry);
+		}
+		else
+		{
+			M_ActiveAbility = EAbilityID::IdNoAbility;
+		}
+		return;
+	}
 	// switch to determine if ability needs to be executed immediately
 	switch (M_ActiveAbility)
 	{
@@ -6525,6 +6601,15 @@ bool ACPPController::ExecuteActionButtonSecondClick(
 	case EAbilityID::IdAttackGround:
 		this->ActionButtonAttackGround(ClickedLocation);
 		break;
+	case EAbilityID::IdPDAbility:
+		{
+			EnsureSelectionsAreRTSValid();
+			TArray<AActor*> PDUnits;
+			PDUnits.Append(TSelectedPawnMasters);
+			PDUnits.Append(TSelectedSquadControllers);
+			PDAbilityInput::Click(*this, PDUnits, ClickedActor, ClickedLocation);
+			break;
+		}
 	case EAbilityID::IdPatrol:
 	case EAbilityID::IdMarch:
 		this->ActionButtonPatrol(ClickedLocation, M_ActiveAbility);
@@ -9901,6 +9986,10 @@ bool ACPPController::TryCancelActiveActionButton()
 
 void ACPPController::DeactivateActionButton()
 {
+	if (PDMergeUI::IsPanelAbility(M_ActiveAbility))
+	{
+		ClearPDMergeTargeting();
+	}
 	bM_IsActionButtonActive = false;
 	OutlinerResetAfterActionButton(M_ActiveAbility);
 	M_ActiveAbility = EAbilityID::IdNoAbility;

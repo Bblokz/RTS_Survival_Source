@@ -120,6 +120,7 @@ class UTechnologyEffect;
 class UPlayerTechManager;
 class UPlayerUnitVariantManager;
 class ASquadUnit;
+struct FPDMergePanelState;
 union FTargetUnion;
 class UPlayerCommandTypeDecoder;
 class UPlayerCameraController;
@@ -1094,6 +1095,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PostInitializeComponents() override;
 	void PostInitializeComponents_SetupPlayer();
 	void SetupSeatInput();
@@ -1761,6 +1763,14 @@ private:
 	 * @pre All references to all selected units are valid.
 	 */
 	bool ExecuteActionButtonSecondClick(AActor* ClickedActor, FVector& ClickedLocation);
+
+	friend struct FPDMergePanelState;
+	TSharedPtr<FPDMergePanelState> M_PDMergePanel;
+	bool ArmPDMergeAction(EAbilityID Ability, int32 Subtype);
+	void HandlePDMergeClick(const FHitResult* Hit);
+	void TickPDMergePanel(const FHitResult* Hit);
+	void ClearPDMergeTargeting();
+	void MarkPDMergeSelectionInput();
 
 	/**
 	 * @brief Ability from Action button, sub-function from main RightClick

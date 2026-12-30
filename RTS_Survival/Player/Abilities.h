@@ -82,6 +82,10 @@ enum class EAbilityID : uint8
 	IdGrapple,
 	// A bridge layer without a bridge takes back the one it laid.
 	IdPickUpBridge,
+	IdPDMerge,
+	IdPDGift,
+	// Subtype: EPDAbility. See Units/PurpleDeath/Abilities.
+	IdPDAbility,
 };
 
 inline static FString Global_GetAbilityIDAsString(const EAbilityID Ability)
@@ -144,6 +148,9 @@ inline static FString Global_GetAbilityIDAsString(const EAbilityID Ability)
 	case EAbilityID::IdHeal: return TEXT("Heal");
 	case EAbilityID::IdEnterCoverAndHold: return TEXT("Enter Cover And Hold");
 	case EAbilityID::IdMarch: return TEXT("March");
+	case EAbilityID::IdPDMerge: return TEXT("Merge");
+	case EAbilityID::IdPDGift: return TEXT("Gift");
+	case EAbilityID::IdPDAbility: return TEXT("Purple Death Ability");
 	case EAbilityID::IdGrapple: return TEXT("Grapple & Rappel");
 	case EAbilityID::IdPickUpBridge: return TEXT("Pick Up Bridge");
 	case EAbilityID::IdRegisterUnitAsBlackboardIdle: return TEXT("Register Unit As Blackboard Idle");

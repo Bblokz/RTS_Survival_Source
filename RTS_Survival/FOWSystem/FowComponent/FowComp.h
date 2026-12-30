@@ -113,6 +113,22 @@ public:
      */
     void SetTemporaryVisionMultiplier(const float Multiplier);
 
+	/**
+	 * @brief Hides the owner from everybody who is not on its side, wherever they have vision, as in a cloud.
+	 * A moment and not a switch: two clouds over one unit cannot end each other's hiding, and a cloud that dies
+	 * leaves nobody hidden for good.
+	 * @param WorldSeconds Time of the world it lasts until; 0 ends it now.
+	 */
+	void SetHiddenFromHostilesUntil(double WorldSeconds);
+	bool GetIsHiddenFromHostiles() const;
+
+	/**
+	 * @brief What a visibility grid says about the spot of a unit, without those the unit is hidden from.
+	 * @param SeenBy Bits of the players whose vision reaches the spot.
+	 * @return The same bits, unless the unit is hidden: then only those of its own side.
+	 */
+	static uint8 GetMaskThroughHiding(const AActor& Unit, uint8 SeenBy);
+
     /**
      * @brief Gets the Fog of War behavior of the component.
      *
@@ -148,6 +164,10 @@ public:
 
 	void SetShouldDrawMiniMapIcon(const bool bShouldDrawMiniMapIcon);
 
+	/** @brief Leaves the icon of this unit off the minimap for everybody, whoever sees it, until it is set to false. */
+	void SetIsKeptOffMiniMap(bool bIsKeptOff);
+	bool GetIsKeptOffMiniMap() const { return bM_IsKeptOffMiniMap; }
+
 protected:
     /**
      * @brief Called when the game starts.
@@ -171,7 +191,14 @@ protected:
 
 private:
     float M_TemporaryVisionMultiplier = 1.f;
+	double M_HiddenFromHostilesUntil = 0.0;
+	// Nobody was ever hidden this way: the readers need not look for the component.
+	static bool bM_HasHiddenAnybody;
+
+	// The answer of the fog, or 0 while the owner is hidden from those that answer is about.
+	float GetVisibilityThroughHiding(float FogVisibility) const;
     bool bM_Retired = false;
+    bool bM_IsKeptOffMiniMap = false;
 	void BeginPlay_InitMiniMapIconSettings();
 
 	void UpdateMiniMapIconSettingsFromOwnerRTSComponent();

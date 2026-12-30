@@ -42,6 +42,50 @@ void UFowComp::SetTemporaryVisionMultiplier(const float Multiplier)
 	M_TemporaryVisionMultiplier = Multiplier;
 }
 
+bool UFowComp::bM_HasHiddenAnybody = false;
+
+void UFowComp::SetHiddenFromHostilesUntil(const double WorldSeconds)
+{
+	M_HiddenFromHostilesUntil = WorldSeconds;
+	bM_HasHiddenAnybody = true;
+}
+
+bool UFowComp::GetIsHiddenFromHostiles() const
+{
+	if (M_HiddenFromHostilesUntil <= 0.0)
+	{
+		return false;
+	}
+	const UWorld* const World = GetWorld();
+	return World != nullptr && World->GetTimeSeconds() < M_HiddenFromHostilesUntil;
+}
+
+uint8 UFowComp::GetMaskThroughHiding(const AActor& Unit, const uint8 SeenBy)
+{
+	if (not bM_HasHiddenAnybody)
+	{
+		return SeenBy;
+	}
+	const UFowComp* const Fow = Unit.FindComponentByClass<UFowComp>();
+	if (Fow == nullptr || not Fow->GetIsHiddenFromHostiles())
+	{
+		return SeenBy;
+	}
+	return SeenBy & FRTSPlayers::GetFriendlyMask(FRTSPlayers::GetOwningPlayerOfActor(&Unit));
+}
+
+float UFowComp::GetVisibilityThroughHiding(const float FogVisibility) const
+{
+	if (not GetIsHiddenFromHostiles())
+	{
+		return FogVisibility;
+	}
+	// For player 1's own units the fog says whether the enemy sees them, for all others whether player 1 does.
+	const bool bIsAskedByOwnSide = M_FowBehaviour != EFowBehaviour::Fow_Active
+		&& FRTSPlayers::AreAllied(RTSPlayers::HumanPlayer, GetVisionOwner());
+	return bIsAskedByOwnSide ? FogVisibility : 0.f;
+}
+
 
 void UFowComp::StartFow(const EFowBehaviour FowComponentBehaviour, const bool bStartImmediately)
 {
@@ -97,8 +141,9 @@ void UFowComp::StartFowNowHiddenUntilSeen()
 	OnFowStartParticipation();
 }
 
-void UFowComp::OnFowVisibilityUpdated(const float Visibility)
+void UFowComp::OnFowVisibilityUpdated(const float FogVisibility)
 {
+	const float Visibility = GetVisibilityThroughHiding(FogVisibility);
 	using DeveloperSettings::GamePlay::FoW::TagUnitHiddenByFog;
 	using DeveloperSettings::GamePlay::FoW::TagUnitInEnemyVision;
 	using DeveloperSettings::GamePlay::FoW::VisibleEnoughToRevealEnemy;
@@ -278,7 +323,17 @@ void UFowComp::CacheMiniMapWorldLocation(const FVector& WorldLocation)
 
 void UFowComp::SetShouldDrawMiniMapIcon(const bool bShouldDrawMiniMapIcon)
 {
-	M_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon = bShouldDrawMiniMapIcon;
+	M_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon = bShouldDrawMiniMapIcon && not bM_IsKeptOffMiniMap;
+}
+
+void UFowComp::SetIsKeptOffMiniMap(const bool bIsKeptOff)
+{
+	bM_IsKeptOffMiniMap = bIsKeptOff;
+	if (bIsKeptOff)
+	{
+		// The fog of war decides again at its next update once it may be drawn.
+		M_MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon = false;
+	}
 }
 
 void UFowComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
