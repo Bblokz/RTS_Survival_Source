@@ -7,6 +7,7 @@
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/GameUI/TacticalIcons/TacticalIconCatalog.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingDescription/SideDescriptionSlide.h"
 #include "RTS_Survival/GameUI/UnitDescription/UnitDescriptionContent.h"
 #include "RTS_Survival/GameUI/UnitDescription/UnitDescriptionWeaponCycle.h"
 
@@ -23,6 +24,44 @@ namespace UnitDescriptionTestsPrivate
 		Weapon.RoundsPerMinute = Rounds;
 		return Weapon;
 	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUnitDescriptionSideSlideTest, "RTS.UI.UnitDescription.SideSlide",
+                                 UnitDescriptionTestsPrivate::Flags)
+
+bool FUnitDescriptionSideSlideTest::RunTest(const FString& Parameters)
+{
+	constexpr float Frame = 1.f / 60.f;
+	FSideDescriptionSlide Slide;
+	TestTrue(TEXT("starts closed"), Slide.GetIsFullyClosed());
+	TestFalse(TEXT("nothing moves while closed"), Slide.Advance(Frame));
+
+	Slide.Open();
+	TestFalse(TEXT("open from the first frame"), Slide.GetIsFullyClosed());
+	TestEqual(TEXT("starts to the right"), Slide.GetOffset(), FSideDescriptionSlide::SlideDistance);
+	float LastOffset = Slide.GetOffset();
+	int32 MovingFrames = 0;
+	while (MovingFrames < 60 && Slide.Advance(Frame))
+	{
+		++MovingFrames;
+		TestTrue(TEXT("never moves back"), Slide.GetOffset() <= LastOffset);
+		LastOffset = Slide.GetOffset();
+	}
+	TestEqual(TEXT("frames of the slide"), static_cast<float>(MovingFrames), FSideDescriptionSlide::OpenSeconds / Frame, 1.f);
+	TestTrue(TEXT("rests exactly in place"), Slide.GetOffset() == 0.f && Slide.GetEasedAlpha() == 1.f);
+
+	// From one training option to the next.
+	Slide.Close();
+	Slide.Advance(Frame);
+	const float AlphaBetweenOptions = Slide.GetEasedAlpha();
+	Slide.Open();
+	TestEqual(TEXT("goes on from where it is"), Slide.GetEasedAlpha(), AlphaBetweenOptions);
+	TestTrue(TEXT("stays readable between two options"), AlphaBetweenOptions > 0.9f);
+
+	Slide.Close();
+	Slide.Advance(1.f);
+	TestTrue(TEXT("a hitch ends the slide"), Slide.GetIsFullyClosed());
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUnitDescriptionSwitchTimingTest, "RTS.UI.UnitDescription.SwitchTiming",

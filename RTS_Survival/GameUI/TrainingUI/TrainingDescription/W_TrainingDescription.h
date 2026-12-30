@@ -6,9 +6,12 @@
 #include "Blueprint/UserWidget.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingUIWidget/TrainingItemState/TrainingWidgetState.h"
+#include "SideDescriptionSlide.h"
 
 #include "W_TrainingDescription.generated.h"
 
+class UCanvasPanel;
+class UCanvasPanelSlot;
 class UImage;
 class UPlayerResourceManager;
 class URichTextBlock;
@@ -21,9 +24,8 @@ class UMainGameUI;
 
 /**
  * Displays text and cost of the training option hovered.
- * Make sure to hide other bottom panel widgets in the main menu, do not use SetTrainingDescriptionVisiblity but
- * use UMainGameUI::SetBottomUIPanel to regulate which widget will be displayed.
- * @note this widget is at the same place as the BXPDescription widget and ActionUI.
+ * Slides out beside the training menu, above the ActionUI, which stays visible. Do not use
+ * SetTrainingDescriptionVisiblity but use UMainGameUI::SetBottomUIPanel to regulate which widget will be displayed.
  */
 
 UCLASS()
@@ -40,10 +42,23 @@ public:
 	void SetTrainingDescriptionVisibility(const bool bVisible,
 	                                      const FTrainingWidgetState& TrainingWidgetState = FTrainingWidgetState());
 
+	/**
+	 * @brief Takes the description out of the bottom panel and puts it between the training menu and the action UI; it
+	 * grows upward from there. For locked options it moves left to leave the requirement panel visible.
+	 * @param HudCanvas The main canvas, which holds the training menu.
+	 * @param ActionBar The plate of the action UI, which the description stays above.
+	 * @param TrainingBuildingColumn The left edge of the training menu.
+	 * @param RequirementPanel Shows why an option is locked.
+	 */
+	void PlaceBesideTrainingMenu(UCanvasPanel* HudCanvas, const UWidget* ActionBar, const UWidget* TrainingBuildingColumn,
+	                             const UWidget* RequirementPanel);
+
 	void SetTrainingMenuManager(UTrainingMenuManager* TrainingMenuManager);
 	void SetResourceManager(TWeakObjectPtr<UPlayerResourceManager> PlayerResourceManager);
 
 protected:
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
 	/** @brief Sets up the description widget of the training option.
 	 * @note Do not call, only called by OnUpdateForWidgetState*/
 	UFUNCTION(BlueprintImplementableEvent, NotBlueprintable, Category="DisplayTrainingDescription")
@@ -97,6 +112,20 @@ protected:
 
 	// The option of the current hover; None while closed. An update during a hover must not restart the weapons.
 	FTrainingOption M_HoveredOption;
+
+	FSideDescriptionSlide M_Slide;
+	void ApplySlide();
+
+	// Where the right edge of the description goes, from the right edge of the screen.
+	struct FSidePlacement
+	{
+		bool bIsPlaced = false;
+		float RightEdge = 0.f;
+		float RightEdgeBesideRequirement = 0.f;
+	};
+
+	FSidePlacement M_SidePlacement;
+	void MoveBesideOpenPanels(const bool bIsRequirementShown) const;
 
 	
 

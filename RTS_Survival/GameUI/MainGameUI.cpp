@@ -53,6 +53,7 @@
 #include "TrainingUI/TrainingDescription/W_TrainingDescription.h"
 #include "Animation/WidgetAnimation.h"
 #include "TrainingUI/TrainingMenuWidget/W_TrainingBuildingColumn.h"
+#include "TrainingUI/TrainingRequirementWidget/W_TrainingRequirement.h"
 #include "FactoryQuickAccess/W_FactoryQuickAccessPanel.h"
 #include "TrainingUI/TrainingMenuWidget/W_TrainingMenu.h"
 #include "RTS_Survival/GameUI/Archive/W_ArchiveNotificationHolder/W_ArchiveNotificationHolder.h"
@@ -465,13 +466,6 @@ void UMainGameUI::SetBottomUIPanel(const EShowBottomRightUIPanel NewBottomRightU
 			"to display bxp description instead. This is not allowed, the training description must be closed first.");
 		return;
 	}
-	if (M_BottomRightUIPanel == EShowBottomRightUIPanel::Show_BxpDescription && NewBottomRightUIPanel ==
-		EShowBottomRightUIPanel::Show_TrainingDescription)
-	{
-		RTSFunctionLibrary::PrintString("Hover Training UI while bxp description is open."
-			"\n will not cancel bxp");
-		return;
-	}
 	bool bShowActionUI, bShowBxpDescription, bShowTrainingDescription;
 	switch (NewBottomRightUIPanel)
 	{
@@ -486,7 +480,8 @@ void UMainGameUI::SetBottomUIPanel(const EShowBottomRightUIPanel NewBottomRightU
 		bShowTrainingDescription = false;
 		break;
 	case EShowBottomRightUIPanel::Show_TrainingDescription:
-		bShowActionUI = false;
+		// The training description stands beside the training menu, so the action UI keeps its place.
+		bShowActionUI = true;
 		bShowBxpDescription = false;
 		bShowTrainingDescription = true;
 		break;
@@ -628,6 +623,11 @@ void UMainGameUI::SetTrainingUIVisibility(const bool bVisible, const bool bPlayA
 		return;
 	}
 	M_TrainingUIBorder->SetVisibility(ESlateVisibility::Hidden);
+	if (M_BottomRightUIPanel == EShowBottomRightUIPanel::Show_TrainingDescription)
+	{
+		// A menu that closes under the cursor does not always report the end of the hover.
+		SetBottomUIPanel(EShowBottomRightUIPanel::Show_ActionUI);
+	}
 	// Unsuppress the archive notification holder so it can show up again.
 	M_ArchiveNotificationHolder->SetSuppressAchive(false);
 	// If we hide the training UI we always want to hide the requirement widget too.
@@ -1874,6 +1874,8 @@ void UMainGameUI::InitMainGameUI(
 	if (IsValid(NewTrainingDescription))
 	{
 		M_TrainingDescription = NewTrainingDescription;
+		M_TrainingDescription->PlaceBesideTrainingMenu(MainUICanvas, ActionUIContainerWidgets.M_ActionUIBorder,
+		                                               M_TrainingBuildingColumn, TrainingRequirementWidget);
 	}
 	else
 	{

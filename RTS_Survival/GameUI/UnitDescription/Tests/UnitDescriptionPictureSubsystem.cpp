@@ -20,6 +20,7 @@
 #include "RTS_Survival/GameUI/BuildingExpansion/BxpDescriptionWidget/W_BxpDescription.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingDescription/W_TrainingDescription.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingRequirementWidget/W_TrainingRequirement.h"
 #include "RTS_Survival/GameUI/UnitDescription/UnitDescriptionCatalog.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
@@ -33,6 +34,8 @@ namespace UnitDescriptionPicturesPrivate
 	const TCHAR* const FileSwitch = TEXT("UnitDescriptionPictures=");
 	// "Field_BTX_GerFlak88Pit" shows the expansion as the training menu does.
 	const TCHAR* const FieldDefensePrefix = TEXT("Field_");
+	// "Locked_Train_Tank_TigerH1" shows the option with the requirement panel.
+	const TCHAR* const LockedPrefix = TEXT("Locked_");
 	const FName PlateName(TEXT("Border_56"));
 	constexpr float StartDelaySeconds = 25.f;
 	constexpr float FirstPictureSeconds = 0.8f;
@@ -157,6 +160,7 @@ void UUnitDescriptionPictureSubsystem::ReadJobs()
 			continue;
 		}
 		Job.Key = *Line;
+		Job.bIsLocked = Line.RemoveFromStart(UnitDescriptionPicturesPrivate::LockedPrefix);
 		const bool bIsFieldDefense = Line.RemoveFromStart(UnitDescriptionPicturesPrivate::FieldDefensePrefix);
 		Job.Option = UnitDescriptionPicturesPrivate::FindOption(*Line);
 		Job.bInTrainingMenu = bIsFieldDefense || Job.Option.UnitType != EAllUnitType::UNType_BuildingExpansion;
@@ -197,6 +201,12 @@ TArray<UUserWidget*> UUnitDescriptionPictureSubsystem::FindDescriptions(const FP
 
 void UUnitDescriptionPictureSubsystem::SetShown(const FPictureJob& Job, const bool bIsShown) const
 {
+	TArray<UUserWidget*> RequirementPanels;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(GetWorld(), RequirementPanels, UW_TrainingRequirement::StaticClass(), false);
+	for (UUserWidget* const RequirementPanel : RequirementPanels)
+	{
+		RequirementPanel->SetVisibility(bIsShown && Job.bIsLocked ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+	}
 	for (UUserWidget* const Widget : FindDescriptions(Job))
 	{
 		if (UW_BxpDescription* const Expansion = Cast<UW_BxpDescription>(Widget))
@@ -210,6 +220,7 @@ void UUnitDescriptionPictureSubsystem::SetShown(const FPictureJob& Job, const bo
 			FTrainingWidgetState State;
 			State.ItemID = Job.Option;
 			State.TotalTrainingTime = 30;
+			State.TrainingStatus = Job.bIsLocked ? ETrainingItemStatus::TS_LockedByTech : ETrainingItemStatus::TS_Unlocked;
 			Training->SetTrainingDescriptionVisibility(bIsShown, State);
 		}
 	}

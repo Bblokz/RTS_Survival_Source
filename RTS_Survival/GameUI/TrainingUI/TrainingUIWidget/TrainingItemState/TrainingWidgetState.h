@@ -90,4 +90,11 @@ struct FTrainingWidgetState
 	// The resource the player is short of while QueueStatus is QS_ShortOfResources.
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
 	ERTSResourceType ShortResource = ERTSResourceType::Resource_None;
+
+	// The requirement panel shows while such an option is hovered.
+	bool GetIsLockedByRequirement() const
+	{
+		return TrainingStatus != ETrainingItemStatus::TS_Unlocked
+			|| TrainingStatusSecondRequirement != ETrainingItemStatus::TS_Unlocked;
+	}
 };

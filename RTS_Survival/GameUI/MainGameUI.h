@@ -427,8 +427,8 @@ protected:
 	AActor* PrimarySelectedActor;
 
 	/**
-	 * @brief Shows the action UI, bxp descrption or the training description in the bottom right panel of the game UI.
-	 * Also has an option to show none of them.
+	 * @brief Shows the action UI or the bxp description in the bottom right panel of the game UI, or none of them. The
+	 * training description opens beside the training menu and leaves the action UI visible.
 	 * @param NewBottomRightUIPanel What the new panel will be.
 	 * @param BxpType Needed if set to display bxp description; the type of building expansion to display.
 	 * @param bIsBuilt Needed if set to display bxp description; whether the bxp is built or not.

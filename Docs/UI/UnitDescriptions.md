@@ -11,6 +11,16 @@ One panel, `UW_UnitDescriptionPanel` (`GameUI/UnitDescription/`), describes unit
 The widgets find it by name (`DescriptionPanel`, and `TacticalIconRows` for the tactical icons under the title). When the panel
 has something to show, the old text block is hidden. A unit without data keeps its old text; `-LogCmds="LogRTSUnitDescription
 Verbose"` names those units and their class. All training and expansion descriptions are 640 wide and grow upward.
+
+**Training description.** It slides out from under the left edge of the training menu while an option is hovered, and stands
+just above the command card, so abilities, weapons and behaviours stay visible. For a locked option it stands left of the
+requirement panel. `UW_TrainingDescription::PlaceBesideTrainingMenu` places it when the HUD starts and takes the positions
+from the training menu, the requirement panel and the command card; its place in `MainGameUI_HUD` has no effect.
+Slide times and distance: `FSideDescriptionSlide` (0.2 s in, 0.12 s out, 70 units). Clicks go through it.
+
+**Expansion description.** It still takes the place of the command card: beside the training menu it would cover the list of
+expansions the player is choosing from.
+
 The info button panel has the same content in its left column and the resistance and armor tables in its right one; it
 stands left of the training menu.
 
@@ -89,5 +99,5 @@ Pictures of any descriptions on the real HUD: `sh Source/Tools/UnitDescriptions/
 (one option or expansion name per line; `*` in front adds a picture after the weapon switch; `Field_` in front of an expansion
 name shows it as the training menu does, where the field defenses are). The info button panel: `info_panel.sh`.
 
-Tests: `RTS.UI.UnitDescription` (switch timing, fade, dot scales, what is left out, and every weapon in the catalog has a name and
+Tests: `RTS.UI.UnitDescription` (switch timing, fade, slide of the training description, dot scales, what is left out, and every weapon in the catalog has a name and
 an icon).

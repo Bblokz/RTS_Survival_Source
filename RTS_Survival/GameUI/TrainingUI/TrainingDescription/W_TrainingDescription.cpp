@@ -1,5 +1,7 @@
 ﻿#include "W_TrainingDescription.h"
 
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/RichTextBlock.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
@@ -10,16 +12,113 @@
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 
+namespace TrainingDescriptionPlacement
+{
+	// PLATE_WIDTH in place_unit_descriptions.py.
+	constexpr float PlateWidth = 640.f;
+	// The plates' art starts this far inside their widgets, so two plates that touch overlap by this much each.
+	constexpr float PlateRim = 12.f;
+	// BP_W_Requirement draws its plate to the left of its slot's right edge, wider than the slot itself.
+	constexpr float RequirementPlateReach = 320.f;
+	// Under the training menu (99), its building column (98) and the requirement panel, so it slides out from behind them.
+	constexpr int32 RequirementLayersBelowColumn = 1;
+	constexpr int32 DescriptionLayersBelowColumn = 2;
+}
 
 void UW_TrainingDescription::SetTrainingDescriptionVisibility(const bool bVisible, const FTrainingWidgetState& TrainingWidgetState)
 {
-	const ESlateVisibility NewVisibility = bVisible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed;
-	SetVisibility(NewVisibility);
 	if(bVisible)
 	{
+		// It lies over the battlefield and has nothing to click.
+		SetVisibility(ESlateVisibility::HitTestInvisible);
 		OnUpdateForWidgetState(TrainingWidgetState);
+		MoveBesideOpenPanels(TrainingWidgetState.GetIsLockedByRequirement());
+		M_Slide.Open();
+		ApplySlide();
+	}
+	else
+	{
+		// NativeTick collapses it at the end of the slide.
+		M_Slide.Close();
+		if (M_Slide.GetIsFullyClosed())
+		{
+			SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 	M_HoveredOption = bVisible ? TrainingWidgetState.ItemID : FTrainingOption();
+}
+
+void UW_TrainingDescription::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (not M_Slide.Advance(InDeltaTime))
+	{
+		return;
+	}
+	ApplySlide();
+	if (M_Slide.GetIsFullyClosed())
+	{
+		SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UW_TrainingDescription::ApplySlide()
+{
+	SetRenderTranslation(FVector2D(M_Slide.GetOffset(), 0.f));
+	SetRenderOpacity(M_Slide.GetEasedAlpha());
+}
+
+void UW_TrainingDescription::PlaceBesideTrainingMenu(UCanvasPanel* HudCanvas, const UWidget* ActionBar,
+                                                     const UWidget* TrainingBuildingColumn,
+                                                     const UWidget* RequirementPanel)
+{
+	using namespace TrainingDescriptionPlacement;
+	const UCanvasPanelSlot* const ActionBarSlot = IsValid(ActionBar) ? Cast<UCanvasPanelSlot>(ActionBar->Slot) : nullptr;
+	const UCanvasPanelSlot* const ColumnSlot = IsValid(TrainingBuildingColumn)
+		                                           ? Cast<UCanvasPanelSlot>(TrainingBuildingColumn->Slot)
+		                                           : nullptr;
+	UCanvasPanelSlot* const RequirementSlot = IsValid(RequirementPanel)
+		                                          ? Cast<UCanvasPanelSlot>(RequirementPanel->Slot)
+		                                          : nullptr;
+	if (not IsValid(HudCanvas) || not ActionBarSlot || not ColumnSlot || not RequirementSlot)
+	{
+		RTSFunctionLibrary::ReportError("The training description needs the training menu, the requirement panel and the "
+			"action UI on canvases.\n See UW_TrainingDescription::PlaceBesideTrainingMenu");
+		return;
+	}
+	const auto GetLeftEdge = [](const UCanvasPanelSlot& PanelSlot)
+	{
+		return PanelSlot.GetPosition().X - PanelSlot.GetAlignment().X * PanelSlot.GetSize().X;
+	};
+	const float RequirementRightEdge = GetLeftEdge(*RequirementSlot) + RequirementSlot->GetSize().X;
+	M_SidePlacement.RightEdge = GetLeftEdge(*ColumnSlot) + PlateRim;
+	M_SidePlacement.RightEdgeBesideRequirement = RequirementRightEdge - RequirementPlateReach + 2.f * PlateRim;
+	M_SidePlacement.bIsPlaced = true;
+
+	// The height only has to be there: the plate stands on the bottom edge and grows upward.
+	const float SlotHeight = -ActionBarSlot->GetPosition().Y;
+	UCanvasPanelSlot* const DescriptionSlot = HudCanvas->AddChildToCanvas(this);
+	const FVector2D BottomRight(1.f, 1.f);
+	DescriptionSlot->SetAnchors(FAnchors(BottomRight.X, BottomRight.Y));
+	DescriptionSlot->SetAlignment(BottomRight);
+	DescriptionSlot->SetAutoSize(false);
+	DescriptionSlot->SetSize(FVector2D(PlateWidth, SlotHeight));
+	DescriptionSlot->SetPosition(FVector2D(M_SidePlacement.RightEdge, ActionBarSlot->GetPosition().Y));
+	DescriptionSlot->SetZOrder(ColumnSlot->GetZOrder() - DescriptionLayersBelowColumn);
+	RequirementSlot->SetZOrder(ColumnSlot->GetZOrder() - RequirementLayersBelowColumn);
+}
+
+void UW_TrainingDescription::MoveBesideOpenPanels(const bool bIsRequirementShown) const
+{
+	UCanvasPanelSlot* const DescriptionSlot = Cast<UCanvasPanelSlot>(Slot);
+	if (not M_SidePlacement.bIsPlaced || not DescriptionSlot)
+	{
+		return;
+	}
+	const float RightEdge = bIsRequirementShown
+		                        ? M_SidePlacement.RightEdgeBesideRequirement
+		                        : M_SidePlacement.RightEdge;
+	DescriptionSlot->SetPosition(FVector2D(RightEdge, DescriptionSlot->GetPosition().Y));
 }
 
 void UW_TrainingDescription::SetTrainingMenuManager(UTrainingMenuManager* TrainingMenuManager)

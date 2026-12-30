@@ -3,7 +3,8 @@
   BP_W_TrainingDescription, W_BP_BXP_Description: TacticalIconRows under the title, DescriptionPanel where the text was,
       a 112 x 112 picture, and the box anchored to the bottom so that taller descriptions grow upward.
   BP_W_UnitDescription_Horizontal: TacticalIconRows and DescriptionPanel in a column left of the resistance and armor tables.
-  MainGameUI_HUD: the training description and the info panel stand beside the training menu; both grow upward.
+  MainGameUI_HUD: the info panel stands beside the training menu and grows upward. The training description gets its place
+      from UW_TrainingDescription::PlaceBesideTrainingMenu when the game starts, whatever its slot here says.
 
 Can be rerun. Without UNITDESC_SAVE=1 it only reports. Each Blueprint is saved only when it compiles without errors.
 Run: UNITDESC_SAVE=1 run_headless.sh place_unit_descriptions.py [dev]     (UECP must stay enabled)

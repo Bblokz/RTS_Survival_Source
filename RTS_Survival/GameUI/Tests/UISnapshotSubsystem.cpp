@@ -75,6 +75,8 @@ namespace UISnapshotConstants
 	const TCHAR* const CommandLineSwitch = TEXT("UISnapshot");
 	// Only the capture height given here, e.g. 1080 (default: all three).
 	const TCHAR* const HeightSwitch = TEXT("UISnapshotHeight=");
+	// Another screen shape: "-UISnapshotHeight=1440 -UISnapshotWidth=3440" is an ultrawide screen.
+	const TCHAR* const WidthSwitch = TEXT("UISnapshotWidth=");
 	const TCHAR* const ReflectorSnapshotCommand = TEXT("WidgetReflector.TakeSnapshot 0.2");
 	const FName DifficultyButtonName(TEXT("M_NormalDifficultyButton"));
 	// Leaves the mission difficulty picker open so the captures show it (and its vehicle balance column).
@@ -330,6 +332,7 @@ void UUISnapshotSubsystem::BuildSteps()
 			FSnapshotStep Step;
 			Step.Selection = Selection;
 			Step.Resolution = Resolution;
+			FParse::Value(FCommandLine::Get(), UISnapshotConstants::WidthSwitch, Step.Resolution.X);
 			M_Steps.Add(Step);
 		}
 	}
@@ -1499,6 +1502,11 @@ FString UUISnapshotSubsystem::GetCurrentStepName() const
 	else if (Step.Selection == EUISnapshotSelection::WorldCardMenu)
 	{
 		SelectionName = TEXT("worldcardmenu");
+	}
+	int32 OtherWidth = 0;
+	if (FParse::Value(FCommandLine::Get(), UISnapshotConstants::WidthSwitch, OtherWidth))
+	{
+		return FString::Printf(TEXT("%s_%dx%d"), SelectionName, Step.Resolution.X, Step.Resolution.Y);
 	}
 	return FString::Printf(TEXT("%s_%dp"), SelectionName, Step.Resolution.Y);
 }

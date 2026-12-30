@@ -37,6 +37,8 @@ private:
 		bool bAlsoAfterSwitch = false;
 		// Field defences are hovered in the training menu; other expansions in the expansion menu.
 		bool bInTrainingMenu = true;
+		// As for an option that misses its requirement, with the requirement panel beside it.
+		bool bIsLocked = false;
 	};
 
 	UMainGameUI* TryGetHud() const;
