@@ -18,6 +18,8 @@ class USmallArmsMuzzleVfxBatcher;
 class UAircraftStrafeImpactBatcher;
 class UTankShellTrailBatcher;
 class UBulletFlyByAudioSubsystem;
+class UBulletStreamComponent;
+enum class EWeaponName : uint32;
 struct FSoA_SmallArmsProjectilesPool;
 
 /** @brief Reuses tracer and shell effects and advances remote flights on the render clock. */
@@ -63,6 +65,15 @@ public:
 
 	// Draws the tracer and smoke trail of every tank shell in flight with one Niagara system.
 	UTankShellTrailBatcher* GetTankShellTrailBatcher() const { return M_TankShellTrailBatcher; }
+
+	/** @return True for the trace weapons whose hits also get the MG 42 stream's flash and mist. */
+	static bool GetHasStreamImpactFlash(EWeaponName WeaponName);
+
+	/** @brief Draw the MG 42 stream's flash and mist on top of a trace weapon's own impact.
+	 * @param LaunchLocation Muzzle of the round.
+	 * @param HitLocation Where it landed.
+	 */
+	void DrawStreamImpactFlash(const FVector& LaunchLocation, const FVector& HitLocation);
 	const FSoA_TankProjectilesPool& GetTankProjectilesPool() const { return M_TankProjectilesPool; }
 
 protected:
@@ -123,6 +134,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTankShellTrailBatcher> M_TankShellTrailBatcher;
+
+	// Made on the first flash, so matches without these weapons do not carry it.
+	UPROPERTY(Transient)
+	TObjectPtr<UBulletStreamComponent> M_StreamImpactFlash;
 
 	bool EnsureSystemIsValid(TObjectPtr<UNiagaraSystem> System) const;
 	bool EnsureWorldIsValid();

@@ -13,6 +13,8 @@
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/TraceImpactVfx/TraceImpactVfxBatcher.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/TankShellTrail/TankShellTrailBatcher.h"
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/AircraftStrafeImpactBatcher.h"
+#include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 namespace SmallArmsProjectileManagerPrivate
 {
@@ -338,6 +340,27 @@ void ASmallArmsProjectileManager::Debug_ProjectilePooling(const FString& Message
 	{
 		RTSFunctionLibrary::PrintString(Message, FColor::Purple);
 	}
+}
+
+bool ASmallArmsProjectileManager::GetHasStreamImpactFlash(const EWeaponName WeaponName)
+{
+	return WeaponName == EWeaponName::STG44_7_92MM;
+}
+
+void ASmallArmsProjectileManager::DrawStreamImpactFlash(const FVector& LaunchLocation, const FVector& HitLocation)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (not IsValid(M_StreamImpactFlash))
+	{
+		// Not attached: the glows are placed in world space, away from the manager.
+		M_StreamImpactFlash = NewObject<UBulletStreamComponent>(this);
+		M_StreamImpactFlash->Configure(FWeaponVFX(), 0.f, EBulletStreamStyle::ImpactFlash);
+		M_StreamImpactFlash->RegisterComponent();
+	}
+	M_StreamImpactFlash->Emit(LaunchLocation, HitLocation, true);
 }
 
 void ASmallArmsProjectileManager::Debug_AmountProjectilesActive() const

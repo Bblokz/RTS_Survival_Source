@@ -18,6 +18,8 @@ namespace BulletStream
 	// Aircraft cannon: two guns at 10 rounds/s each, up to 0.6 s in the air plus the burst.
 	constexpr int32 CannonMaxPulses = 24;
 	constexpr int32 CannonGlowsPerPulse = 12;
+	// One emitter serves every StG 44: about 30 of them hitting at 10 rounds/s.
+	constexpr int32 ImpactFlashMaxPulses = 48;
 	constexpr float Travel = .145f;
 	constexpr float Flash = .045f;
 	constexpr float Bloom = .145f;
@@ -82,7 +84,7 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 	{
 		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/SmallCaliber/Flakvierling_Recorded/SingleBarrel/Cue_Flak38_Barrel_Recorded.Cue_Flak38_Barrel_Recorded"));
 	}
-	else if (GetIsAircraftCannon())
+	else if (GetIsAircraftCannon() || Style == EBulletStreamStyle::ImpactFlash)
 	{
 		M_Sound = nullptr;
 	}
@@ -113,6 +115,10 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 
 int32 UBulletStreamComponent::GetMaxPulses() const
 {
+	if (M_Style == EBulletStreamStyle::ImpactFlash)
+	{
+		return BulletStream::ImpactFlashMaxPulses;
+	}
 	return GetIsAircraftCannon() ? BulletStream::CannonMaxPulses : BulletStream::MaxPulses;
 }
 
@@ -126,6 +132,10 @@ int32 UBulletStreamComponent::GetVertexCount() const
 
 float UBulletStreamComponent::GetLifetime(const FBulletStreamPulse& Pulse) const
 {
+	if (M_Style == EBulletStreamStyle::ImpactFlash)
+	{
+		return BulletStream::Bloom;
+	}
 	return GetIsAircraftCannon()
 		       ? Pulse.Flight + (Pulse.bContact ? CannonBurstSeconds : 0.f)
 		       : BulletStream::Lifetime;
@@ -209,6 +219,11 @@ void UBulletStreamComponent::PlayShellReport(const FVector& Start, const double 
 
 bool UBulletStreamComponent::GetIsSourceVisible() const
 {
+	if (M_Style == EBulletStreamStyle::ImpactFlash)
+	{
+		// Shared and not attached to a gun; the weapon checks its own visibility before it emits.
+		return true;
+	}
 	if (not GetAttachParent() || not GetAttachParent()->IsVisible())
 	{
 		return false;
@@ -426,6 +441,11 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 		DrawCannonRound(Pulse, Age, Camera);
 		return;
 	}
+	if (M_Style == EBulletStreamStyle::ImpactFlash)
+	{
+		DrawContactBloom(Pulse, Age / Bloom, Camera);
+		return;
+	}
 	if (M_Style == EBulletStreamStyle::EmplacedDShK)
 	{
 		if (Age < Travel)
@@ -478,7 +498,19 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 	{
 		return;
 	}
-	const float Progress = (Age - Travel) / Bloom;
+	DrawContactBloom(Pulse, (Age - Travel) / Bloom, Camera);
+}
+
+void UBulletStreamComponent::DrawContactBloom(const FBulletStreamPulse& Pulse, const float Progress,
+                                              const FRotationMatrix& Camera)
+{
+	using namespace BulletStream;
+	const FVector Direction = (Pulse.End - Pulse.Start).GetSafeNormal();
+	const FVector Right = Camera.GetUnitAxis(EAxis::Y);
+	const FVector Up = Camera.GetUnitAxis(EAxis::Z);
+	const bool bOverload = M_Style == EBulletStreamStyle::CommanderOverload;
+	const FStreamPalette& Palette = bOverload ? OverloadPalette : HQPalette;
+	const float HaloGain = bOverload ? 2.2f : 1.f;
 	const float Heat = FMath::Square(1.f - Progress);
 	const FVector Center = Pulse.End - Direction * 6 + FVector::UpVector * (8 + ImpactLift * Progress);
 	const float Radius = 52 + 62 * Progress;

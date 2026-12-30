@@ -2404,6 +2404,12 @@ void UWeaponStateTrace::OnAsyncTraceComplete(
 		// If no hits, still create impact at the TraceEnd location
 		OnAsyncTraceNoHit(TraceEnd);
 	}
+	ASmallArmsProjectileManager* const FlashManager = GetTraceProjectileManager();
+	if (TraceDatum.OutHits.Num() > 0 && FlashManager != nullptr
+		&& ASmallArmsProjectileManager::GetHasStreamImpactFlash(WeaponData.WeaponName) && not GetIsWeaponHiddenInGame())
+	{
+		FlashManager->DrawStreamImpactFlash(LaunchLocation, EndLocation);
+	}
 #if RTS_WITH_MAP_TESTS
 	if (bIsAircraftWeapon && GetFiresTracerOnTraceComplete())
 	{
@@ -3255,6 +3261,7 @@ void UWeaponStateArchProjectile::FireProjectileWithShellAdjustedStats(const FWea
 	{
 		Projectile->SetupAttachedRocketMesh(M_ArchSettings.ProjectileMesh);
 	}
+	OnShellLaunched.ExecuteIfBound(*Projectile);
 }
 
 

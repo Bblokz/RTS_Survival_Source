@@ -18,7 +18,9 @@ enum class EBulletStreamStyle : uint8
 	// Ho 229's twin MK 108: fat white-hot 30 mm slugs with a red glow and embers, bursting where they land.
 	AircraftCannon30,
 	// Il-2's twin VYa-23: the same round, thinner, faster and in Soviet green.
-	AircraftCannon23
+	AircraftCannon23,
+	// Only the MG stream's flash and mist where rounds land; silent, shared by the trace weapons that opted in.
+	ImpactFlash
 };
 
 /** @brief Each visual pulse retains its launch position so retargeting leaves the old streak in flight. */
@@ -78,6 +80,12 @@ private:
 	void Glow(const FVector& Center, const FVector& Axis, const FVector& Side, FLinearColor Color, float Bias = 0.f);
 	void StartLoop();
 	void PlayShellReport(const FVector& Start, double Now);
+	/** @brief Draw the MG stream's flash and rising mist at the pulse end.
+	 * @param Pulse Round that landed.
+	 * @param Progress 0 on contact, 1 when faded.
+	 * @param Camera Axes the glows face.
+	 */
+	void DrawContactBloom(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
 	void DrawEmplacedDShK(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawShell(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawShellImpact(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
