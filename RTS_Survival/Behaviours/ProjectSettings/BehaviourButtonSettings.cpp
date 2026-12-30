@@ -16,3 +16,9 @@ const UBehaviourIconStyleDataAsset* UBehaviourButtonSettings::GetBehaviourIconSt
 
 	return BehaviourIconStyleDataAsset.LoadSynchronous();
 }
+
+const FBehaviourIconWidgetStyle* UBehaviourButtonSettings::FindSovietIconStyle(const EBehaviourIcon BehaviourIcon) const
+{
+	const UBehaviourIconStyleDataAsset* const SovietIcons = SovietBehaviourIconStyleDataAsset.LoadSynchronous();
+	return IsValid(SovietIcons) ? SovietIcons->FindBehaviourIconStyle(BehaviourIcon) : nullptr;
+}

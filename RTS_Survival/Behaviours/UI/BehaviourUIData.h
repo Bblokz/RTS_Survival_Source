@@ -32,4 +32,8 @@ struct FBehaviourUIData
 	
 	UPROPERTY()
 	EBuffDebuffType BuffDebuffType = EBuffDebuffType::Neutral;
+
+	// The behaviour is on a unit with Soviet ranks, so its veterancy icon has to be the Soviet one.
+	UPROPERTY()
+	bool bUsesSovietRankIcons = false;
 };

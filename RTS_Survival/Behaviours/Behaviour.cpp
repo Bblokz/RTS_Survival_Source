@@ -3,6 +3,7 @@
 #include "Behaviour.h"
 #include "BehaviourComp.h"
 #include "GameFramework/Actor.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 
 UBehaviour::UBehaviour()
 {
@@ -57,17 +58,13 @@ void UBehaviour::GetUIData(FBehaviourUIData& OutUIData) const
 	OutUIData.BuffDebuffType = M_BuffType;
 	OutUIData.LifeTimeType = BehaviourLifeTime;
 	OutUIData.TotalLifeTime = M_LifeTimeDuration;
+	OutUIData.bUsesSovietRankIcons = GetIsOwnerUsingSovietRankIcons();
 }
 
 FBehaviourUIData UBehaviour::GetUIData() const
 {
 	FBehaviourUIData UIData;
-	UIData.BehaviourIcon = BehaviourIcon;
-	UIData.DescriptionText = M_DisplayText;
-	UIData.TitleText = M_TitleText;
-	UIData.BuffDebuffType = M_BuffType;
-	UIData.LifeTimeType = BehaviourLifeTime;
-	UIData.TotalLifeTime = M_LifeTimeDuration;
+	GetUIData(UIData);
 	return UIData;
 }
 
@@ -159,6 +156,20 @@ bool UBehaviour::IsSameAs(const UBehaviour* OtherBehaviour) const
 UBehaviourComp* UBehaviour::GetOwningBehaviourComp() const
 {
 	return M_OwningComponent.Get();
+}
+
+bool UBehaviour::GetIsOwnerUsingSovietRankIcons() const
+{
+	const AActor* const Owner = GetOwningActor();
+	const URTSExperienceComp* const Experience = IsValid(Owner)
+		                                             ? Owner->FindComponentByClass<URTSExperienceComp>()
+		                                             : nullptr;
+	if (not IsValid(Experience))
+	{
+		return false;
+	}
+	const EVeterancyIconSet Icons = Experience->GetVeterancyIconSet();
+	return Icons == EVeterancyIconSet::EVI_RusVehicles || Icons == EVeterancyIconSet::EVI_RusInfantry;
 }
 
 AActor* UBehaviour::GetOwningActor() const

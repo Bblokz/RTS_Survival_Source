@@ -166,8 +166,13 @@ void UW_Behaviour::ApplyBehaviourIcon()
                 return;
         }
 
-        const FBehaviourIconWidgetStyle* BehaviourIconWidgetStyle =
-                GetBehaviourIconWidgetStyle(BehaviourIconStyleDataAsset);
+        const FBehaviourIconWidgetStyle* BehaviourIconWidgetStyle = M_BehaviourUIData.bUsesSovietRankIcons
+                ? BehaviourButtonSettings->FindSovietIconStyle(M_BehaviourUIData.BehaviourIcon)
+                : nullptr;
+        if (not BehaviourIconWidgetStyle)
+        {
+                BehaviourIconWidgetStyle = GetBehaviourIconWidgetStyle(BehaviourIconStyleDataAsset);
+        }
         if (not BehaviourIconWidgetStyle)
         {
                 ClearBehaviourIconBrush();

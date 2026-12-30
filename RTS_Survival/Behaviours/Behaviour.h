@@ -73,6 +73,7 @@ protected:
 
 	UBehaviourComp* GetOwningBehaviourComp() const;
 	AActor* GetOwningActor() const;
+	bool GetIsOwnerUsingSovietRankIcons() const;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Behaviour|AnimatedText")
 	FRepeatedBehaviourTextSettings AnimatedTextSettings;
