@@ -108,4 +108,22 @@ bool FSquadUnstartedMoveUnderPathTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSquadMoveReportTest, "RTS.Squads.UnstartedMove.ReportsHisMoveOnce",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSquadMoveReportTest::RunTest(const FString& Parameters)
+{
+	FSquadMoveReport Report;
+	Report.BeginMove();
+	TestTrue(TEXT("A walk cut short by evasion still owes its report"), Report.NoteReport(EAbilityID::IdIdle, EAbilityID::IdMove));
+	Report.BeginMove();
+	TestTrue(TEXT("He arrives"), Report.NoteReport(EAbilityID::IdMove, EAbilityID::IdMove));
+	TestFalse(TEXT("He reloads while a mate still climbs"), Report.NoteReport(EAbilityID::IdIdle, EAbilityID::IdMove));
+	TestFalse(TEXT("And again"), Report.NoteReport(EAbilityID::IdIdle, EAbilityID::IdMove));
+	TestTrue(TEXT("Other orders of the squad are not touched"), Report.NoteReport(EAbilityID::IdIdle, EAbilityID::IdRepair));
+	Report.BeginMove();
+	TestTrue(TEXT("The next move counts again"), Report.NoteReport(EAbilityID::IdMove, EAbilityID::IdMove));
+	return true;
+}
+
 #endif

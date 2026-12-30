@@ -1,6 +1,6 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
-#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "LandscapeProxy.h"

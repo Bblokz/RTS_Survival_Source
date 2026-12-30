@@ -2,12 +2,36 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Player/Abilities.h"
 
 enum class ESquadUnstartedMoveStep : uint8
 {
 	TryAgain,
 	PlaceNearMates,
 	ReportDone
+};
+
+/**
+ * @brief A squad's move ends when as many reports came in as it has soldiers. One who has arrived reports again when he ducks
+ * back into cover to reload: counted twice, that would end the move for a mate who is still on the stairs.
+ */
+struct FSquadMoveReport
+{
+	void BeginMove() { bM_HasReported = false; }
+
+	/** @return Whether the squad has to count this report. */
+	bool NoteReport(const EAbilityID OwnCommand, const EAbilityID SquadCommand)
+	{
+		if (OwnCommand == EAbilityID::IdIdle && SquadCommand == EAbilityID::IdMove && bM_HasReported)
+		{
+			return false;
+		}
+		bM_HasReported |= OwnCommand == EAbilityID::IdMove;
+		return true;
+	}
+
+private:
+	bool bM_HasReported = false;
 };
 
 /**

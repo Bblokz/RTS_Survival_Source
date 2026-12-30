@@ -52,6 +52,9 @@ public:
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 
+	/** @brief Removes this host's spots at once, without fading: for a guest who is told of an old death. */
+	void EndSpotsOf(const AActor& Host);
+
 	/** Number of spots bound to a host at begin play (tests). */
 	int32 GetNumBoundSpots() const { return M_Spots.Num(); }
 

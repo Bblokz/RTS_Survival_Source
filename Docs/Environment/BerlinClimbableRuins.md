@@ -61,6 +61,10 @@ Fourteen ruins, the same on both maps, label `RUIN_<piece>_<number>` with the nu
   shares one path and moves its copies sideways; on 1.8 m wide stairs those copies end beside the stairs, or on the floor below.
 - **Held up on the stairs, or stopped on the wrong floor:** he walks on after a second, six times at most per order
   (`TryWalkOnToOrderedFloor`).
+- **Nobody stays on the steps:** free places on a floor come before the steps beside it (`FSquadMovePlanner::ChoosePlaceOnFloor`), and
+  cover the finder sees along a flight is not handed out (`GetIsOnSteps`). A man there blocks the way of all others.
+- **The order lasts until every man is up:** a man who has arrived can report again, often right after he ducks to reload (which call
+  sends it is not known). It ended the move for a mate still on the stairs. `FSquadMoveReport` counts each man once, for moves only.
 - **Beside or under the stairs:** a soldier nobody sees moves in half-second steps and can step past the foot of the stairs. He then
   pushes against them from below. Who comes no nearer to a path point on another floor for 2 s gets a new path (`TryLeaveSpotUnderPath`).
 - **Held up twice at the same spot:** he is put a metre further along his path (`StepAlongPath`). A soldier is 42 cm wide, the infantry

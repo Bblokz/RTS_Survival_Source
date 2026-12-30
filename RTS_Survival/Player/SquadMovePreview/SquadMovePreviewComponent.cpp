@@ -378,7 +378,8 @@ void USquadMovePreviewComponent::GatherAvailableCoverPoints(
 	// The planner measures flat: without this, half the squad would take the cover right above or below the clicked floor.
 	InOutRequest.CoverPoints.RemoveAll([Ruins, &FloorPlace](const FRTSCoverPoint& CoverPoint)
 	{
-		return IsValid(Ruins) && Ruins->GetIsOnOtherFloor(FloorPlace, CoverPoint.Location);
+		return IsValid(Ruins) &&
+			(Ruins->GetIsOnOtherFloor(FloorPlace, CoverPoint.Location) || Ruins->GetIsOnSteps(CoverPoint.Location));
 	});
 	InOutRequest.TakenTrenchSteps.Reset();
 	for (int32 CoverPointIndex = InOutRequest.CoverPoints.Num() - 1; CoverPointIndex >= 0; --CoverPointIndex)
@@ -486,11 +487,7 @@ void USquadMovePreviewComponent::ProjectRegularPositionsToNavigation(
 				Position.Location = FloorPlace;
 				continue;
 			}
-			const FVector Wanted = Position.Location;
-			Position.Location = *Algo::MinElementBy(FreePlaces, [&Wanted](const FVector& Place)
-			{
-				return FVector::DistSquared2D(Place, Wanted);
-			});
+			Position.Location = FSquadMovePlanner::ChoosePlaceOnFloor(FreePlaces, Position.Location, FloorPlace.Z);
 			// Copied: taking the place changes the list.
 			const FVector Taken = Position.Location;
 			TakePlace(Taken);

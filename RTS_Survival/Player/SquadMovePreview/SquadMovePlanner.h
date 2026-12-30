@@ -157,4 +157,13 @@ struct FSquadMovePlanner
 
 	/** @return True when a trench step, free or taken, lies close enough to the anchor for a trench spread. */
 	static bool GetIsAnchorAtTrench(const FSquadMovePlanRequest& Request);
+
+	/**
+	 * @brief On a floor of a ruin the free places include the last steps of the stairs beside it. Who stands there blocks the
+	 * way up, so they are taken only when the floor itself is full.
+	 * @param FreePlaces Places somebody can still stand on; at least one.
+	 * @param Wanted Where the formation would put him.
+	 * @param FloorHeight Height of the place that was clicked.
+	 */
+	static FVector ChoosePlaceOnFloor(const TArray<FVector>& FreePlaces, const FVector& Wanted, double FloorHeight);
 };

@@ -3,6 +3,7 @@
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Components/PrimitiveComponent.h"
+#include "RTS_Survival/Audio/Ambience/RTSHostBoundSpotSubsystem.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinSectionComponent.h"
@@ -118,6 +119,12 @@ void ADestructableEnvActor::NetCopy_ApplyDead(const TConstArrayView<uint8> State
 	M_NetDeath.Flags = State[0];
 	M_NetDeath.Yaw = State[1];
 	RTSWorldEvent::Report(*this, ERTSNetFacet::Dead, State);
+	// Not the presentation delegate: other listeners play the collapse on it, and an old death stays silent.
+	const UWorld* const World = GetWorld();
+	if (URTSHostBoundSpotSubsystem* const Spots = World ? World->GetSubsystem<URTSHostBoundSpotSubsystem>() : nullptr)
+	{
+		Spots->EndSpotsOf(*this);
+	}
 	const URuinSectionComponent* const Ruin = FindComponentByClass<URuinSectionComponent>();
 	if (IsValid(Ruin) && Ruin->GetIsUsable())
 	{

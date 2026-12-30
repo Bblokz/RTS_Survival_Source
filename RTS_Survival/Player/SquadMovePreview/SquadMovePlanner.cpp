@@ -1083,6 +1083,25 @@ bool FSquadMovePlanner::GetIsAnchorAtTrench(const FSquadMovePlanRequest& Request
 	return FindTrenchSpreadStart(Request, TrenchSteps, Request.Facing.GetSafeNormal2D()) != INDEX_NONE;
 }
 
+FVector FSquadMovePlanner::ChoosePlaceOnFloor(
+	const TArray<FVector>& FreePlaces, const FVector& Wanted, const double FloorHeight)
+{
+	constexpr double LevelCm = 25.0;
+	const auto GetIsLevel = [FloorHeight](const FVector& Place) { return FMath::Abs(Place.Z - FloorHeight) <= LevelCm; };
+	const FVector* Best = nullptr;
+	for (const FVector& Place : FreePlaces)
+	{
+		const bool bIsBetterGround = Best != nullptr && GetIsLevel(Place) && not GetIsLevel(*Best);
+		const bool bIsWorseGround = Best != nullptr && not GetIsLevel(Place) && GetIsLevel(*Best);
+		const bool bIsNearer = Best == nullptr || FVector::DistSquared2D(Place, Wanted) < FVector::DistSquared2D(*Best, Wanted);
+		if (bIsBetterGround || (bIsNearer && not bIsWorseGround))
+		{
+			Best = &Place;
+		}
+	}
+	return Best != nullptr ? *Best : Wanted;
+}
+
 float FSquadMovePlanner::GetCoverQueryRadius(const FSquadMovePlanRequest& Request)
 {
 	float FurthestSlotDistanceSquared = 0.0f;

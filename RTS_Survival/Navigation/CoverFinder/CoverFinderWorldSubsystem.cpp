@@ -1980,7 +1980,8 @@ bool URTSCoverFinderWorldSubsystem::GetIsCoverPointAvailableToUnit(
 	}
 	const UClimbableRuinSubsystem* const ClimbableRuins = GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
 	const FVector UnitFeet = SquadUnit.GetActorLocation() - FVector::UpVector * SquadUnit.GetSimpleCollisionHalfHeight();
-	if (IsValid(ClimbableRuins) && ClimbableRuins->GetIsOnOtherFloor(UnitFeet, CoverPoint.Location))
+	if (IsValid(ClimbableRuins) && (ClimbableRuins->GetIsOnOtherFloor(UnitFeet, CoverPoint.Location) ||
+		ClimbableRuins->GetIsOnSteps(CoverPoint.Location)))
 	{
 		return false;
 	}

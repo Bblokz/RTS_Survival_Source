@@ -833,4 +833,26 @@ bool FSquadMovePlannerTrenchSpreadTakenStepsTest::RunTest(const FString& Paramet
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerFloorBeforeStairsTest,
+	"RTS.SquadMovePlanner.FloorBeforeTheStepsBesideIt",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FSquadMovePlannerFloorBeforeStairsTest::RunTest(const FString& Parameters)
+{
+	constexpr double FloorHeight = 720.0;
+	const FVector Step(100.0, 0.0, 604.0);
+	const FVector HighStep(180.0, 0.0, 660.0);
+	const FVector Near(300.0, 0.0, 722.0);
+	const FVector Far(600.0, 0.0, 720.0);
+	const FVector Wanted(110.0, 0.0, FloorHeight);
+	TestEqual(TEXT("The nearest place on the floor, though a step is nearer"),
+	          FSquadMovePlanner::ChoosePlaceOnFloor({Step, Far, Near, HighStep}, Wanted, FloorHeight), Near);
+	TestEqual(TEXT("Whatever the order of the places"),
+	          FSquadMovePlanner::ChoosePlaceOnFloor({Near, HighStep, Step, Far}, Wanted, FloorHeight), Near);
+	TestEqual(TEXT("On a full floor the nearest step"),
+	          FSquadMovePlanner::ChoosePlaceOnFloor({HighStep, Step}, Wanted, FloorHeight), Step);
+	return true;
+}
+
 #endif

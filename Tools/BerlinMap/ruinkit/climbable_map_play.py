@@ -133,7 +133,8 @@ def before():
         missing = [p for p in points if not any((l - at(key, p)).length() < 60 for l in there)]
         check(key, 'cover points known', not missing, '%d/%d' % (len(points) - len(missing), len(points)))
         if alive(ruin['squad']):
-            ruin['men'] = len(men(key))
+            # Without a controller he was shot in the yard, before the order.
+            ruin['men'] = len([u for u in men(key) if u.get_controller()])
             top = [c['at'] for c in ruin['row']['zones'][-1]['cover']]
             middle = [sum(p[i] for p in top) / len(top) for i in range(3)]
             goal = min(top, key=lambda p: math.hypot(p[0] - middle[0], p[1] - middle[1]))

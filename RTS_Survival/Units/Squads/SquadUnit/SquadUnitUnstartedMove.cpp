@@ -246,9 +246,11 @@ bool ASquadUnit::TryWalkOnToOrderedFloor(const EPathFollowingResult::Type Result
 	const bool bHasOwnPlace = M_PlayerPlannedPosition.Type != ESquadPlannedPositionType::None;
 	const FVector Goal = bHasOwnPlace ? GetArrivalLocationForPlannedPosition(M_PlayerPlannedPosition) : M_UnstartedMove.Goal;
 	const FVector Feet = GetActorLocation() - FVector::UpVector * GetSimpleCollisionHalfHeight();
-	const bool bIsHeldUp = Result == EPathFollowingResult::Blocked && FVector::Dist2D(Feet, Goal) > IsThereCm
+	// On the last steps of a stairs he is close to his place on the floor beside it, but not there.
+	const bool bIsBehindRailing = GetIsBehindRailing(Goal);
+	const bool bIsHeldUp = Result == EPathFollowingResult::Blocked && (bIsBehindRailing || FVector::Dist2D(Feet, Goal) > IsThereCm)
 		&& (Ruins->GetIsUpstairs(Goal) || Ruins->GetIsUpstairs(Feet));
-	if (not (bIsHeldUp || Ruins->GetIsOnOtherFloor(Feet, Goal)) || not M_UnstartedMove.TryNoteFloorTry())
+	if (not (bIsHeldUp || bIsBehindRailing || Ruins->GetIsOnOtherFloor(Feet, Goal)) || not M_UnstartedMove.TryNoteFloorTry())
 	{
 		return false;
 	}

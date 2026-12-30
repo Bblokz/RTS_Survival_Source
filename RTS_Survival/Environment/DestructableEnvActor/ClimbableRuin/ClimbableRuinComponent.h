@@ -89,6 +89,9 @@ public:
 	/** @return Whether this world place is on a floor or on the stairs, above the ground, while they stand. */
 	bool GetIsUpstairs(const FVector& Place) const;
 
+	/** @return Whether this place is on the steps between two floors, where nobody should stay. */
+	bool GetIsOnSteps(const FVector& Place) const;
+
 	/** @brief Brings this zone down, and the ones that rest on it a moment later. */
 	UFUNCTION(BlueprintCallable, Category="Climbable Ruin")
 	void DropZone(int32 ZoneIndex);
@@ -108,6 +111,9 @@ public:
 
 	/** @return Whether a soldier with his feet here falls to his death with this zone: on it, and high enough. */
 	static bool GetIsStandingOnZone(const FClimbableRuinZone& Zone, const FVector& LocalFeet, float DeadlyHeight);
+
+	/** @return Whether the zone is a flight of stairs or a ramp and the feet are between its ends. */
+	static bool GetIsOnStepsOfZone(const FClimbableRuinZone& Zone, const FVector& LocalFeet);
 
 protected:
 	virtual void BeginPlay() override;

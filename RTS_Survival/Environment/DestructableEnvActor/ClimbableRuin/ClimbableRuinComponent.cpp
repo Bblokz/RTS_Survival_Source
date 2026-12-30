@@ -96,6 +96,33 @@ bool UClimbableRuinComponent::GetIsUpstairs(const FVector& Place) const
 	return false;
 }
 
+bool UClimbableRuinComponent::GetIsOnSteps(const FVector& Place) const
+{
+	using namespace ClimbableRuinConstants;
+	if (not IsValid(GetOwner()) || FVector::DistSquared2D(GetOwner()->GetActorLocation(), Place) > FMath::Square(RuinReach))
+	{
+		return false;
+	}
+	const FVector LocalPlace = GetOwner()->GetActorTransform().InverseTransformPosition(Place);
+	for (int32 ZoneIndex = 0; ZoneIndex < M_Zones.Num(); ++ZoneIndex)
+	{
+		if (not M_Zones[ZoneIndex].bHasFallen && GetIsOnStepsOfZone(Zones[ZoneIndex], LocalPlace))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UClimbableRuinComponent::GetIsOnStepsOfZone(const FClimbableRuinZone& Zone, const FVector& LocalFeet)
+{
+	// A floor is flat; the first and last step count as the floor they touch.
+	constexpr double FloorSlack = 30.0;
+	const FBox Steps = Zone.StandBox.ExpandBy(FVector(0.0, 0.0, -FloorSlack));
+	const bool bIsStairs = Zone.StandBox.IsValid && Zone.StandBox.GetSize().Z > 2.0 * FloorSlack;
+	return bIsStairs && Steps.IsInsideOrOn(LocalFeet);
+}
+
 float UClimbableRuinComponent::GetLostSupportShare(const FWallHoleField& Field, const FClimbableRuinZone& Zone)
 {
 	using namespace ClimbableRuinConstants;

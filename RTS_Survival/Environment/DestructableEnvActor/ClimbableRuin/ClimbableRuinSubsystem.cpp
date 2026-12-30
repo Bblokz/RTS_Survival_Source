@@ -79,6 +79,14 @@ bool UClimbableRuinSubsystem::TryGetPlaceOnFloor(const FVector& Place, const ANa
 	return false;
 }
 
+bool UClimbableRuinSubsystem::GetIsOnSteps(const FVector& Place) const
+{
+	return M_Ruins.ContainsByPredicate([&Place](const TWeakObjectPtr<const UClimbableRuinComponent>& Ruin)
+	{
+		return Ruin.IsValid() && Ruin->GetIsOnSteps(Place);
+	});
+}
+
 bool UClimbableRuinSubsystem::GetIsUpstairs(const FVector& Place) const
 {
 	return M_Ruins.ContainsByPredicate([&Place](const TWeakObjectPtr<const UClimbableRuinComponent>& Ruin)

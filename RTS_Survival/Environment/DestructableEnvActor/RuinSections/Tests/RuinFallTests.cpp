@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "RTS_Survival/Audio/Ambience/RTSHostBoundSpotSubsystem.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -1678,6 +1679,47 @@ bool FRuinFallDeadCheckTest::RunTest(const FString& Parameters)
 	House->NetCopy_ApplyDead(Death);
 	TestTrue(TEXT("walls stand"), Ruin->GetModel().GetHasStandingWall());
 	TestFalse(TEXT("dead ruin whose walls still stand is refused"), FRTSFacetReadback::Read(*House, ERTSNetFacet::Dead, Seen));
+	return true;
+}
+
+RUIN_FALL_TEST(FRuinFallDeadSpotsTest, "DeadSpots")
+bool FRuinFallDeadSpotsTest::RunTest(const FString& Parameters)
+{
+	using namespace RuinFallTests;
+	const uint8 Death[] = {1, 77};
+	const auto Spawn = [](UWorld& World, const TCHAR* Tag)
+	{
+		ADestructableEnvActor* const House = World.SpawnActor<ADestructableEnvActor>();
+		House->Tags.Add(FName(FString(TEXT("SpotHost_")) + Tag));
+		AActor* const Fire = World.SpawnActor<AActor>();
+		Fire->Tags.Add(FName(FString(TEXT("SpotOf_")) + Tag));
+		return TPair<ADestructableEnvActor*, AActor*>(House, Fire);
+	};
+
+	for (const bool bBoundFirst : {true, false})
+	{
+		FHouseWorld Away;
+		Away.MakeGuest();
+		const auto Dead = Spawn(*Away.World, TEXT("Dead"));
+		const auto Alive = Spawn(*Away.World, TEXT("Alive"));
+		URTSHostBoundSpotSubsystem* const Spots = Away.World->GetSubsystem<URTSHostBoundSpotSubsystem>();
+		if (not TestNotNull(TEXT("spot subsystem"), Spots))
+		{
+			return false;
+		}
+		if (bBoundFirst)
+		{
+			Spots->OnWorldBeginPlay(*Away.World);
+		}
+		Dead.Key->NetCopy_ApplyDead(Death);
+		if (not bBoundFirst)
+		{
+			Spots->OnWorldBeginPlay(*Away.World);
+		}
+		const FString When = bBoundFirst ? TEXT("bound, then dead") : TEXT("dead, then bound");
+		TestTrue(When + TEXT(": the dead house's fire is gone"), Dead.Value->IsActorBeingDestroyed());
+		TestFalse(When + TEXT(": the living house keeps its fire"), Alive.Value->IsActorBeingDestroyed());
+	}
 	return true;
 }
 

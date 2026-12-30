@@ -23,6 +23,9 @@ public:
 	/** @return Whether this place is on a floor or on the stairs of a climbable ruin that still stands. */
 	bool GetIsUpstairs(const FVector& Place) const;
 
+	/** @return Whether this place is on the steps between two floors: who takes cover there blocks the way of all others. */
+	bool GetIsOnSteps(const FVector& Place) const;
+
 	/**
 	 * @return Whether stairs lie between these places: who was sent to a floor of a ruin does not leave it by himself for
 	 * cover right below him, nor does a soldier in the street run up.

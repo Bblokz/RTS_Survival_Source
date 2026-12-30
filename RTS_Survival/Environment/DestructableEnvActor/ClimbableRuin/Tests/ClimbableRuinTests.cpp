@@ -143,4 +143,23 @@ bool FClimbableRuinWalkMeshTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FClimbableRuinStepsTest, "RTS.Environment.ClimbableRuin.NobodyStaysOnTheSteps",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FClimbableRuinStepsTest::RunTest(const FString& Parameters)
+{
+	// The second flight and the second floor of C4.
+	FClimbableRuinZone Stairs;
+	Stairs.StandBox = FBox(FVector(-500.0, -110.0, 360.0), FVector(-320.0, 390.0, 720.0));
+	FClimbableRuinZone Floor;
+	Floor.StandBox = FBox(FVector(-500.0, -270.0, 720.0), FVector(-30.0, 540.0, 720.0));
+	const FVector HalfWayUp(-418.0, 119.0, 575.0);
+	TestTrue(TEXT("Half-way up is on the steps"), UClimbableRuinComponent::GetIsOnStepsOfZone(Stairs, HalfWayUp));
+	TestFalse(TEXT("The floor below the stairs is not"), UClimbableRuinComponent::GetIsOnStepsOfZone(Stairs, FVector(-400.0, 300.0, 365.0)));
+	TestFalse(TEXT("Nor is the floor above them"), UClimbableRuinComponent::GetIsOnStepsOfZone(Stairs, FVector(-370.0, -80.0, 720.0)));
+	TestFalse(TEXT("Nor what is beside them"), UClimbableRuinComponent::GetIsOnStepsOfZone(Stairs, FVector(-237.0, 160.0, 575.0)));
+	TestFalse(TEXT("A floor has no steps"), UClimbableRuinComponent::GetIsOnStepsOfZone(Floor, FVector(-237.0, 160.0, 720.0)));
+	return true;
+}
+
 #endif

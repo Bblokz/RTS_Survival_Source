@@ -3,6 +3,7 @@
 #include "RTSHostBoundSpotSubsystem.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/LightComponent.h"
@@ -87,6 +88,17 @@ bool URTSHostBoundSpotSubsystem::GetHasSpotEnded(const FName Key) const
 	return false;
 }
 
+void URTSHostBoundSpotSubsystem::EndSpotsOf(const AActor& Host)
+{
+	for (int32 SpotIndex = 0; SpotIndex < M_Spots.Num(); ++SpotIndex)
+	{
+		if (M_Spots[SpotIndex].M_Host.Get() == &Host)
+		{
+			EndSpot(SpotIndex, true);
+		}
+	}
+}
+
 void URTSHostBoundSpotSubsystem::BindSpotsInWorld(UWorld& InWorld)
 {
 	TMap<FName, AActor*> HostsByKey;
@@ -126,6 +138,13 @@ void URTSHostBoundSpotSubsystem::BindSpotsInWorld(UWorld& InWorld)
 		Spot.M_SpotActors = MoveTemp(Pair.Value);
 		const int32 SpotIndex = M_Spots.Add(MoveTemp(Spot));
 		BindHostDeath(SpotIndex);
+
+		// A guest can be told that the house is dead before the spots are bound.
+		ADestructableEnvActor* const House = Cast<ADestructableEnvActor>(M_Spots[SpotIndex].M_Host.Get());
+		if (IsValid(House) && FRTSNetRole::GetIsConnectedClient(*House) && not House->IsUnitAlive())
+		{
+			EndSpot(SpotIndex, true);
+		}
 	}
 
 	URuinFallSubsystem* RuinFall = InWorld.GetSubsystem<URuinFallSubsystem>();
