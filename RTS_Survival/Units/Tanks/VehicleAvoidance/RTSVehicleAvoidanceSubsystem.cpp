@@ -34,6 +34,10 @@ namespace RTSVehicleAvoidanceSubsystemPrivate
 			return false;
 		}
 		const ATankMaster* Tank = Cast<ATankMaster>(Pawn);
+		if (IsValid(Tank) && not Tank->GetIsOnGround())
+		{
+			return false;
+		}
 		const USkeletalMeshComponent* Chassis = IsValid(Tank) ? Tank->GetTankMesh() : nullptr;
 		return not IsValid(Chassis) || Chassis->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
 	}

@@ -149,7 +149,7 @@ bool URTSVehicleCrushSubsystem::TryBuildHull(
 	const URTSVehicleCrushSettings& Settings,
 	FRTSVehicleCrushHull& OutHull)
 {
-	if (not IsValid(Vehicle) || not Vehicle->IsUnitAlive())
+	if (not IsValid(Vehicle) || not Vehicle->IsUnitAlive() || not Vehicle->GetIsOnGround())
 	{
 		return false;
 	}

@@ -1,6 +1,6 @@
 uint8 RTSFunctionLibrary::RTSGetVisibleToMask(const AActor* AliveActor, const int32 TargetOwner)
 {
-	if (AliveActor == nullptr)
+	if (AliveActor == nullptr || RTSVehicleFooting::GetIsUnderGround(*AliveActor))
 	{
 		return 0;
 	}
